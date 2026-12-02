@@ -136,3 +136,33 @@ jobs:
       # App-Chunk steht (Anti-Ziel des Entwurfs). Braucht den Build davor.
       - name: Texterkennung im gebauten Bundle
         run: npm run texterkennung:build
+
+  # Was ist neu (Spezifikation 3.64): Erinnerung, keine Sperre. Aendert ein PR
+  # eine Komponente (src/**/*.tsx ohne Tests), aber nicht
+  # src/hilfe/neuigkeiten.ts, steht eine Warnung am PR. Nicht jede Aenderung
+  # an einer Komponente ist fuer Nutzer sichtbar; deshalb bleibt der Lauf gruen.
+  neuigkeiten:
+    name: Was ist neu (Erinnerung)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          # Fuer den Vergleich mit der Basis des PR; ci.yml checkt sonst flach aus.
+          fetch-depth: 0
+
+      - name: Oberflaeche geaendert, Neuigkeiten nicht?
+        env:
+          # Eine Commit-Kennung aus dem Ereignis, kein Freitext.
+          BASIS: ${{ github.event.pull_request.base.sha }}
+        run: |
+          geaendert=$(git diff --name-only "$BASIS"...HEAD)
+          oberflaeche=$(printf '%s\n' "$geaendert" | grep -E '^src/.*\.tsx$' | grep -vE '\.test\.tsx$' || true)
+          if [ -n "$oberflaeche" ] && ! printf '%s\n' "$geaendert" | grep -qx 'src/hilfe/neuigkeiten.ts'; then
+            echo "::warning file=src/hilfe/neuigkeiten.ts::Komponenten geaendert, aber kein Satz unter \"unveroeffentlicht\" in src/hilfe/neuigkeiten.ts. Aendert sich etwas fuer Nutzer, gehoert hier ein Satz hin (Spezifikation 3.64)."
+            printf 'Geaenderte Komponenten:\n%s\n' "$oberflaeche"
+          else
+            echo "Keine Erinnerung noetig."
+          fi
