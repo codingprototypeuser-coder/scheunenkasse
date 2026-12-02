@@ -84,15 +84,17 @@ export const EINSTIEG: ReactNode = (
     </p>
     <p>
       <strong>Als App auf dem Handy:</strong> Bietet der Browser es an, steht oben
-      in dieser Karte der Knopf „Als App installieren“. Sonst geht es so: Ein älteres Symbol der
+      in dieser Karte der Knopf „Als App installieren“, im Samsung-Browser
+      stattdessen der Weg über Chrome. Sonst geht es so: Ein älteres Symbol der
       Scheunenkasse auf dem Startbildschirm vorher löschen. Dann auf Android
       die Scheunenkasse in Chrome öffnen, oben rechts das Menü mit den drei
       Punkten tippen, dann „Zum Startbildschirm hinzufügen“ und im nächsten
       Schritt „Installieren“, nicht „Verknüpfung erstellen“. Danach öffnet das
       Symbol auf dem Startbildschirm die Kasse ohne Adresszeile, und die
       Anmeldung bleibt erhalten. Steht beim Öffnen oben noch eine Adresszeile,
-      ist es nur eine Verknüpfung: Symbol löschen und noch einmal installieren. Andere Browser, etwa Samsung
-      Internet, sind dafür nicht ausprobiert. Auf dem iPhone in Safari
+      ist es nur eine Verknüpfung: Symbol löschen und noch einmal installieren. Im Samsung-Browser
+      kommt beim Installieren eine Warnung von Google, deshalb Chrome
+      nehmen. Auf dem iPhone in Safari
       „Teilen“ tippen, dann „Zum Home-Bildschirm“, und „Als Web-App öffnen“
       eingeschaltet lassen.
     </p>

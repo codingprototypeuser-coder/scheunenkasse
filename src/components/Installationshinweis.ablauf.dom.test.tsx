@@ -70,15 +70,14 @@ describe('Installationshinweis mit dem echten Stand', () => {
     expect(region.textContent).toBe('Installiert. Die Kasse ist jetzt als App auf diesem Gerät.')
   })
 
-  it('zeigt in Samsung Internet waehrend des Dialogs keinen Satz zu Chrome', async () => {
+  // Spezifikation 3.68: Auch ein echtes Angebot des Samsung-Browsers wird
+  // nicht als Knopf weitergereicht; seine App scheitert an Play Protect.
+  it('reicht in Samsung Internet ein echtes Angebot nicht als Knopf weiter', () => {
     angebotMitOffenerWahl()
     render(<Installationshinweis kennung={SAMSUNG} beruehrungspunkte={5} />)
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Als App installieren' }))
-    })
-
-    expect(screen.queryByText('Zum Installieren die Kasse in Chrome öffnen.')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Als App installieren' })).toBeNull()
+    expect(screen.getByText('Zum Installieren die Kasse in Chrome öffnen. Im Samsung-Browser kommt dabei eine Warnung von Google.')).toBeTruthy()
   })
 
   it('laesst den Knopf waehrend des Dialogs stehen, aber gesperrt, damit der Fokus bleibt', async () => {

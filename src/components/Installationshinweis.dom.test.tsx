@@ -31,7 +31,7 @@ const SATZ_KNOPF = 'Dann öffnet sich die Kasse ohne Adresszeile.'
 const SATZ_IPHONE =
   'Auf dem iPhone: „Teilen“ tippen, dann „Zum Home-Bildschirm“, und „Als Web-App öffnen“ eingeschaltet lassen.'
 const SATZ_IPHONE_ANDERER = 'Zum Installieren die Kasse auf dem iPhone in Safari öffnen.'
-const SATZ_SAMSUNG = 'Zum Installieren die Kasse in Chrome öffnen.'
+const SATZ_SAMSUNG = 'Zum Installieren die Kasse in Chrome öffnen. Im Samsung-Browser kommt dabei eine Warnung von Google.'
 const SATZ_ERFOLG = 'Installiert. Die Kasse ist jetzt als App auf diesem Gerät.'
 const SATZ_FEHLER = 'Installieren hat nicht geklappt. Im Menü des Browsers geht es auch.'
 
@@ -108,13 +108,34 @@ describe('Installationshinweis', () => {
     expect(screen.getByText(SATZ_SAMSUNG)).toBeTruthy()
   })
 
-  it('zeigt in Samsung Internet mit Angebot den Knopf statt des Satzes', () => {
+  // Spezifikation 3.68: Samsungs eigene App scheitert an Play Protect.
+  it('schickt aus Samsung Internet auch mit Angebot nach Chrome, ohne Knopf', () => {
     stand({ angebot: true })
 
     render(<Installationshinweis kennung={SAMSUNG} beruehrungspunkte={5} />)
 
-    expect(screen.getByRole('button', { name: 'Als App installieren' })).toBeTruthy()
+    expect(screen.getByText(SATZ_SAMSUNG)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Als App installieren' })).toBeNull()
+  })
+
+  it('meldet in Samsung Internet eine gelungene Installation statt nach Chrome zu schicken', () => {
+    // appinstalled feuert auch, wenn Samsungs eigenes Symbol es geschafft hat.
+    stand({ ergebnis: 'angenommen' })
+
+    render(<Installationshinweis kennung={SAMSUNG} beruehrungspunkte={5} />)
+
+    expect(screen.getByRole('status', { name: 'Installieren' }).textContent).toBe(SATZ_ERFOLG)
     expect(screen.queryByText(SATZ_SAMSUNG)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Als App installieren' })).toBeNull()
+  })
+
+  it('schickt aus Samsung Internet auch nach Ablehnung oder Fehler nach Chrome', () => {
+    for (const ergebnis of ['abgelehnt', 'fehler'] as const) {
+      stand({ ergebnis })
+      render(<Installationshinweis kennung={SAMSUNG} beruehrungspunkte={5} />)
+      expect(screen.getByText(SATZ_SAMSUNG)).toBeTruthy()
+      cleanup()
+    }
   })
 
   it('zeigt in Chrome ohne Angebot nichts', () => {
