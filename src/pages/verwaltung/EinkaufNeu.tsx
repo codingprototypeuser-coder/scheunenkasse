@@ -627,6 +627,8 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       // Endabnahme F7: Der Hinweis „Gemerkt wurde nichts“ gehoerte zu dieser
       // Lieferung; mit ihr ist er abgeschlossen.
       setMerkFehler(null)
+      // Spez 3.71: ebenso der Hinweis zur Kamera, er gehoerte zu diesem Einkauf.
+      setKameraZu(false)
       setVorgangId(neueKennung()) // <- die zweite Haelfte der Kennungsregel
       verteile({ art: 'leeren' })
       // Die Rohtexte gehen mit: `leeren` legt eine Zeile mit FRISCHER
@@ -695,10 +697,17 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                 disabled={laeuft}
                 onDatei={waehleFoto}
                 onNichtGeoeffnet={() => setKameraZu(true)}
+                onAngetippt={() => setKameraZu(false)}
               >
                 Kassenzettel scannen
               </Dateiknopf>
-              <Dateiknopf symbol="bild" accept="image/*" disabled={laeuft} onDatei={waehleFoto}>
+              <Dateiknopf
+                symbol="bild"
+                accept="image/*"
+                disabled={laeuft}
+                onDatei={waehleFoto}
+                onAngetippt={() => setKameraZu(false)}
+              >
                 Foto wählen
               </Dateiknopf>
             </div>

@@ -1477,6 +1477,41 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
     expect(screen.queryByRole('heading', { name: TITEL })).toBeNull()
   })
 
+  it('3.71: nimmt den Hinweis mit dem nächsten Tipp weg, auch auf „Foto wählen“', async () => {
+    const TITEL = 'Die Kamera ging nicht auf'
+    await baue()
+    const kamera = screen.getByLabelText('Kassenzettel scannen')
+    fireEvent.click(kamera)
+    fireEvent(kamera, new Event('cancel'))
+    expect(screen.getByRole('heading', { name: TITEL })).toBeDefined()
+
+    // Diesmal ging die Kamera auf und wurde abgebrochen: kein alter Satz.
+    fireEvent.click(kamera)
+    expect(screen.queryByRole('heading', { name: TITEL })).toBeNull()
+    fireEvent.blur(window)
+    fireEvent(kamera, new Event('cancel'))
+    expect(screen.queryByRole('heading', { name: TITEL })).toBeNull()
+
+    fireEvent.click(kamera)
+    fireEvent(kamera, new Event('cancel'))
+    expect(screen.getByRole('heading', { name: TITEL })).toBeDefined()
+    fireEvent.click(screen.getByLabelText('Foto wählen'))
+    expect(screen.queryByRole('heading', { name: TITEL })).toBeNull()
+  })
+
+  it('3.71: nimmt den Hinweis nach dem Speichern weg', async () => {
+    vi.mocked(bucheWareneingang).mockResolvedValue({ wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1 })
+    await baue()
+    const kamera = screen.getByLabelText('Kassenzettel scannen')
+    fireEvent.click(kamera)
+    fireEvent(kamera, new Event('cancel'))
+    expect(screen.getByRole('heading', { name: 'Die Kamera ging nicht auf' })).toBeDefined()
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
+    await screen.findByText(/Einkauf gespeichert:/)
+    expect(screen.queryByRole('heading', { name: 'Die Kamera ging nicht auf' })).toBeNull()
+  })
+
   it('3.71: schweigt, wenn die Kamera offen war und abgebrochen wurde', async () => {
     await baue()
     const kamera = screen.getByLabelText('Kassenzettel scannen')

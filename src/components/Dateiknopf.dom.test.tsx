@@ -72,6 +72,32 @@ describe('Dateiknopf', () => {
       expect(melde).not.toHaveBeenCalled()
     })
 
+    it('schweigt bei einem spaeten cancel (bewusst abgebrochen, Spez 3.71)', () => {
+      const uhr = vi.spyOn(performance, 'now').mockReturnValue(1000)
+      const melde = mitMeldung()
+      fireEvent.click(feld())
+      uhr.mockReturnValue(3001)
+      fireEvent(feld(), new Event('cancel'))
+      expect(melde).not.toHaveBeenCalled()
+      fireEvent.click(feld())
+      uhr.mockReturnValue(5001)
+      fireEvent(feld(), new Event('cancel'))
+      expect(melde).toHaveBeenCalledTimes(1)
+      uhr.mockRestore()
+    })
+
+    it('meldet jeden Tipp ueber onAngetippt', () => {
+      const onAngetippt = vi.fn()
+      render(
+        <Dateiknopf accept="image/*" onDatei={() => {}} onAngetippt={onAngetippt}>
+          Foto wählen
+        </Dateiknopf>,
+      )
+      fireEvent.click(feld())
+      fireEvent.click(feld())
+      expect(onAngetippt).toHaveBeenCalledTimes(2)
+    })
+
     it('schweigt bei einem cancel ohne vorigen Tipp und nach einer Wahl', () => {
       const melde = mitMeldung()
       fireEvent(feld(), new Event('cancel'))

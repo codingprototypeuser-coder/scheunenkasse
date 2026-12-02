@@ -29,13 +29,21 @@ import type { Symbolname } from './Handlungssymbol'
  * Im Emulator gemessen (Spez 3.71): verweigert kommt `cancel` nach etwa
  * 0,5 s ohne beides; oeffnet sich die Kamera, kommen `blur` und `hidden`
  * vor dem `cancel`. Ein gewoehnliches Abbrechen in der Kamera meldet also
- * nichts.
+ * nichts. Zusaetzlich zaehlt nur ein `cancel` binnen NICHT_GEOEFFNET_MS nach
+ * dem Tipp: Ob Safari auf dem iPhone beim Oeffnen der Kamera `blur` meldet,
+ * ist nicht gemessen, und ein bewusstes Abbrechen dauert laenger.
+ *
+ * `onAngetippt` meldet jeden Tipp, damit die Seite einen alten Hinweis
+ * wegnehmen kann, bevor der neue Versuch ausgeht.
  *
  * Ein inline-Label traegt kein min-height; darum immer inline-flex.
  * `disabled` sitzt am Eingabefeld, also greifen Sperre und Fokus ueber
  * `has-*` am Label. `has-focus-visible` statt `focus-within`, damit der
  * Rahmen nach dem Tippen nicht stehen bleibt.
  */
+/** Spez 3.71: verweigert kam `cancel` im Emulator nach 0,4 bis 0,6 s. */
+const NICHT_GEOEFFNET_MS = 2000
+
 export function Dateiknopf({
   children,
   symbol,
@@ -44,6 +52,7 @@ export function Dateiknopf({
   kamera = false,
   onDatei,
   onNichtGeoeffnet,
+  onAngetippt,
 }: {
   children: ReactNode
   symbol?: Symbolname
@@ -52,13 +61,15 @@ export function Dateiknopf({
   kamera?: boolean
   onDatei: (datei: File) => void
   onNichtGeoeffnet?: () => void
+  onAngetippt?: () => void
 }) {
   const feld = useRef<HTMLInputElement>(null)
   // Ob die Seite seit dem letzten Tipp verdeckt war; null = kein Tipp offen.
   const verdeckt = useRef<boolean | null>(null)
-  const meldeNichtGeoeffnet = useRef(onNichtGeoeffnet)
+  const angetipptUm = useRef(0)
+  const rueckrufe = useRef({ onNichtGeoeffnet, onAngetippt })
   useEffect(() => {
-    meldeNichtGeoeffnet.current = onNichtGeoeffnet
+    rueckrufe.current = { onNichtGeoeffnet, onAngetippt }
   })
 
   useEffect(() => {
@@ -72,12 +83,15 @@ export function Dateiknopf({
     }
     const angetippt = () => {
       verdeckt.current = false
+      angetipptUm.current = performance.now()
+      rueckrufe.current.onAngetippt?.()
     }
     // React kennt `cancel` nur am <dialog>; am Dateifeld haengt er direkt.
     const abgebrochen = () => {
       const warVerdeckt = verdeckt.current
       verdeckt.current = null
-      if (warVerdeckt === false) meldeNichtGeoeffnet.current?.()
+      const schnell = performance.now() - angetipptUm.current <= NICHT_GEOEFFNET_MS
+      if (warVerdeckt === false && schnell) rueckrufe.current.onNichtGeoeffnet?.()
     }
     eingabe.addEventListener('click', angetippt)
     eingabe.addEventListener('cancel', abgebrochen)
