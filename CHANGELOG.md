@@ -2,6 +2,13 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.3.3](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.2...v1.3.3) (2026-12-02)
+
+### Behoben
+
+* **monatsabschluss:** give the month field full width and a calendar icon, spec 3.69 ([77f6393](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/77f63932f1b87ec128239e11a92d00831243ccbc)), closes [#152](https://github.com/codingprototypeuser-coder/scheunenkasse/issues/152)
+* **preisliste:** give the start time field full width on Android, spec 3.69 ([c8cff67](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/c8cff67226bbbb6734b0e10be8170ed42690642e))
+
 ## [1.3.2](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.1...v1.3.2) (2026-12-02)
 
 ### Behoben
