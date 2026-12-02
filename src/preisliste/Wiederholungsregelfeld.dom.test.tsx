@@ -55,6 +55,14 @@ describe('Wiederholungsregelfeld', () => {
     expect(onRegel).toHaveBeenLastCalledWith(null)
   })
 
+  it('gibt dem Zeitfeld die volle Breite (3.69)', () => {
+    // Chrome auf Android gibt type="time" ohne Breite feste 160 px.
+    render(<Wiederholungsregelfeld regel={null} onRegel={vi.fn()} />)
+    const beginn = screen.getByLabelText(/beginn/i)
+    expect(beginn.getAttribute('type')).toBe('time')
+    expect(beginn.className).toContain('w-full')
+  })
+
   it('nennt eine halbe Uhrzeit beim Verlassen und nimmt den Satz mit einer vollen zurück (3.59)', () => {
     const onRegel = vi.fn()
     render(<Wiederholungsregelfeld regel={null} onRegel={onRegel} />)

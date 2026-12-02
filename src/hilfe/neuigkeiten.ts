@@ -36,7 +36,8 @@ export interface Neuigkeiten {
 
 export const NEUIGKEITEN: Neuigkeiten = {
   "unveroeffentlicht": [
-    "Das Monatsfeld unter „Monatsabrechnung“ ist auf Android-Handys wieder so breit wie die Seite und hat wie die Datumsfelder ein Kalendersymbol."
+    "Das Monatsfeld unter „Monatsabrechnung“ ist auf Android-Handys wieder so breit wie die Seite und hat wie die Datumsfelder ein Kalendersymbol.",
+    "Auch das Feld „Beginn“ bei sich wiederholenden Festpreisen ist auf Android-Handys jetzt so breit wie die Seite."
   ],
   "versionen": [
     {
