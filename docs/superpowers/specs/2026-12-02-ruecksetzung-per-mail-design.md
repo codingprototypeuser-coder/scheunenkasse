@@ -477,12 +477,7 @@ bietet „Abmelden und fortfahren“ an, wie `/passwort-neu`.
 ### 5.5 Nach der Änderung
 
 - `PasswortNeu` meldet nach dem Speichern ab. Gedacht ist: alle Geräte des
-  Kontos. **Nicht gemessen:** `signOut()` wird heute ohne `scope` gerufen.
-  Die Vorgabe von auth-js ist `global`, was alle Refresh-Tokens widerruft.
-  Bereits ausgegebene Zugriffstoken gelten aber bis zu `jwt_exp = 3600` s
-  weiter. Der Plan setzt `scope: 'global'` ausdrücklich und misst in dev, dass
-  ein zweites Gerät nach der Rücksetzung keine neue Sitzung mehr bekommt.
-  Die Restlaufzeit des Zugriffstokens wird als Restrisiko benannt.
+  Kontos. **In dev gemessen (02.12.2026, Abnahme):** `signOut({ scope: 'global' })` widerruft die Refresh-Tokens aller Geräte; ein zweites Gerät bekam nach der Rücksetzung `400 refresh_token_not_found`. Bereits ausgegebene Zugriffstoken gelten bis zu `jwt_exp = 3600` s weiter; das bleibt als Restrisiko benannt.
 - **„Dein Passwort wurde geändert“:** Claudes Vorschlag, im Gespräch
   vorgestellt.
   - Ändert sich das Passwort eines Kontos, das schon eines hatte, geht eine
@@ -650,3 +645,7 @@ liegt.
   - Handabnahme in dev mit einer Adresse auf der Positivliste.
 - Reihenfolge der Auslieferung. Fest steht nur: Migration vor dem Deploy, und
   `mail-versand` wird vor dem Merge in dev und prod neu deployt.
+
+## 10. Abnahme in dev (02.12.2026)
+
+Mit eigenem Testkonto `claude.probe` und echten Mails ans App-Postfach (Protokoll `ae_localdocs/handabnahme-2026-12-02-ruecksetzung-per-mail.md`): Startcode-Mail nach etwa 4 s im Postfach, Rücksetzmail in Sekunden, Mail „Passwort geändert“ etwa 4 s nach dem Speichern. Startcode einlösen bestätigt die Adresse, der Link-Weg bestätigt angemeldet, Deaktivieren entwertet offene Codes, vorhandene und unbekannte Namen zeigen am Bildschirm dasselbe.
