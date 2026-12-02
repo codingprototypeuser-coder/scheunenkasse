@@ -7,13 +7,13 @@
 --   G  die Guards (SK001, SK002, SK107) der neuen Funktionen;
 --   A  nutzer_anlegen: Pflichtadresse (SK146), Startcode-Freigabe nur fuer
 --      benutzer;
---   N  nutzer_startcode_schicken (SK114, SK131, SK149, SK150);
+--   N  nutzer_startcode_schicken (SK114, SK131, SK149, SK150; SK157 misst 413);
 --   L  nutzer_rolle_setzen: ueber benutzer erst mit Passwort (SK148);
 --   K  nutzer_kontakt_setzen: eine gesetzte Adresse nicht leeren (SK147);
 --   E  die Adresstrigger: geaendert heisst unbestaetigt, und adresse_geaendert
 --      geht an die ALTE, bestaetigte Adresse;
 --   D  Deaktivieren entwertet offene Codes und schliesst offene Code-Mails;
---   S  adresse_bestaetigung_senden (SK114, SK131, SK151, SK152);
+--   S  adresse_bestaetigung_senden (SK156, SK131, SK151, SK152);
 --   B  adresse_bestaetigen (SK153, SK154, SK155, idempotent);
 --   C  adresse_mit_code_bestaetigen (true nur mit allen Bedingungen);
 --   P  passwort_geaendert_melden: ein geleertes Passwort meldet nichts.
@@ -241,8 +241,8 @@ select pg_temp.rufe_als('anna', 'n_sk150', format('public.nutzer_startcode_schic
 insert into tap (zeile) select is(pg_temp.wert('n_sk149'), 'SK149', 'N2: Konto mit Passwort → SK149');
 insert into tap (zeile) select is(pg_temp.wert('n_sk150'), 'SK150', 'N3: Rolle admin → SK150');
 
--- N2b (Nachtrag 20261202100300): Der SK149-Satz verweist nicht mehr auf den
--- Knopf, der ihn ausgeloest hat; die Oberflaeche laedt die Liste neu.
+-- N2b (Nachtrag 20261202100300, Satz seit 3.67): Der SK149-Satz behauptet
+-- nicht mehr, die Liste sei neu geladen; er nennt den Knopf.
 create or replace function pg_temp.satz_als(p_name text, p_aufruf text)
 returns text language plpgsql as $f$
 declare v_sub text; v_satz text;
@@ -263,8 +263,8 @@ end
 $f$;
 insert into tap (zeile) select is(
   pg_temp.satz_als('anna', format('public.nutzer_startcode_schicken(%L)', pg_temp.pid('bernd'))),
-  'Dieses Konto hat inzwischen ein Passwort. Die Liste ist neu geladen, bitte noch einmal zurücksetzen.',
-  'N2b: der SK149-Satz nennt keinen Knopf');
+  'Dieses Konto hat inzwischen ein Passwort. Bitte noch einmal „Passwort zurücksetzen“ wählen.',
+  'N2b: der SK149-Satz (3.67)');
 
 update public.nutzer_profil set email = null where id = pg_temp.pid('neu');
 select pg_temp.rufe_als('anna', 'n_sk131', format('public.nutzer_startcode_schicken(%L)', pg_temp.pid('neu')));
@@ -438,10 +438,10 @@ insert into tap (zeile) select is(pg_temp.wert('s_sk152'), 'SK152', 'S3: Konto o
 update public.nutzer_profil set email = null where id = pg_temp.pid('neuadmin');
 select pg_temp.rufe_als('anna', 's_sk131', format('public.adresse_bestaetigung_senden(%L)', pg_temp.pid('neuadmin')));
 update public.nutzer_profil set email = 'admin412@example.org', aktiv = false where id = pg_temp.pid('neuadmin');
-select pg_temp.rufe_als('anna', 's_sk114', format('public.adresse_bestaetigung_senden(%L)', pg_temp.pid('neuadmin')));
+select pg_temp.rufe_als('anna', 's_sk156', format('public.adresse_bestaetigung_senden(%L)', pg_temp.pid('neuadmin')));
 update public.nutzer_profil set aktiv = true where id = pg_temp.pid('neuadmin');
 insert into tap (zeile) select is(pg_temp.wert('s_sk131'), 'SK131', 'S4: ohne Adresse → SK131');
-insert into tap (zeile) select is(pg_temp.wert('s_sk114'), 'SK114', 'S5: inaktiv → SK114');
+insert into tap (zeile) select is(pg_temp.wert('s_sk156'), 'SK156', 'S5: inaktiv → SK156 (3.67)');
 
 -- S6: schon bestaetigt: unveraendert, kein Fehler, keine neue Bestaetigung.
 update public.nutzer_profil set email_bestaetigt_am = clock_timestamp() where id = pg_temp.pid('neu');
