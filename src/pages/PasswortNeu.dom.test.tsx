@@ -134,6 +134,29 @@ describe('PasswortNeu — Eingabe', () => {
     expect(setzeNeuesPasswort).not.toHaveBeenCalled()
   })
 
+  it('zaehlt wie GoTrue in UTF-8-Bytes: elf Zeichen mit Umlauten reichen', async () => {
+    baue()
+    // Elf Zeichen, aber 14 Bytes (drei Umlaute bzw. Eszett je zwei). GoTrue zaehlt mit Go
+    // len() Bytes und nimmt das an; die Vorpruefung darf es nicht abweisen.
+    const passwort = 'Grüße-Bär12'
+    expect(passwort.length).toBe(11)
+    expect(new TextEncoder().encode(passwort).length).toBeGreaterThanOrEqual(12)
+    ausfuellenUndSenden('andy', '12345678', passwort)
+    await waitFor(() => expect(loeseCodeEin).toHaveBeenCalled())
+    expect(screen.queryByText('Das Passwort ist zu kurz. Es braucht mindestens 12 Zeichen.')).toBeNull()
+  })
+
+  it('weist elf ASCII-Zeichen (elf Bytes) weiter ab', async () => {
+    baue()
+    const passwort = 'elf-zeichen'
+    expect(new TextEncoder().encode(passwort).length).toBe(11)
+    ausfuellenUndSenden('andy', '12345678', passwort)
+    await waitFor(() => {
+      expect(screen.getByText('Das Passwort ist zu kurz. Es braucht mindestens 12 Zeichen.')).toBeTruthy()
+    })
+    expect(loeseCodeEin).not.toHaveBeenCalled()
+  })
+
   it('laesst ein Passwort mit genau 12 Zeichen durch', async () => {
     baue()
     ausfuellenUndSenden('andy', '12345678', 'zwoelf-zeich')

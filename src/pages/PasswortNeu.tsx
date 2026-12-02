@@ -235,8 +235,10 @@ export function PasswortNeu() {
     // danach updateUser das Passwort als zu kurz ablehnt. Der Nutzer muesste
     // dann einen neuen Code anfordern, nur weil das Passwort kurz war. GoTrue
     // prueft trotzdem (weak_password); diese Zeile spart nur den Umweg.
-    // Ungetrimmt gezaehlt, wie GoTrue zaehlt.
-    if (passwort.length < PASSWORT_MINDESTLAENGE) {
+    // Gezaehlt wie GoTrue: ungetrimmt und in UTF-8-Bytes (Go `len()` auf
+    // einem string). Ein Umlaut zaehlt dort doppelt; zaehlte die Seite
+    // Zeichen, wiese sie ein Passwort ab, das GoTrue annimmt.
+    if (new TextEncoder().encode(passwort).length < PASSWORT_MINDESTLAENGE) {
       setFehler(new AppError(PASSWORT_ZU_KURZ, { klasse: 'dauerhaft', code: 'weak_password' }))
       return
     }
