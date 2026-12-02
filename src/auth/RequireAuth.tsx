@@ -32,7 +32,10 @@ export function RequireAuth() {
       // `replace`, damit der Zurueck-Knopf nicht auf die geschuetzte Seite
       // fuehrt und dort erneut umleitet. `von` merkt sich das Ziel, damit die
       // Anmeldung dorthin zurueckkehren kann statt immer auf die Startseite.
-      return <Navigate to="/anmelden" replace state={{ von: ort.pathname }} />
+      // Samt Fragment (Spezifikation 3.66): Der Bestaetigungslink traegt
+      // seinen Schluessel dort (`/adresse-bestaetigen#…`), und ohne ihn kaeme
+      // der Nutzer nach der Anmeldung auf eine Seite ohne Schluessel.
+      return <Navigate to="/anmelden" replace state={{ von: ort.pathname + ort.hash }} />
 
     case 'laedt':
     case 'profil_laedt':

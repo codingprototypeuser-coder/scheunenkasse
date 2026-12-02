@@ -7,6 +7,7 @@ import { Shell } from './components/Shell'
 import { supabase } from './lib/supabase'
 import { Login } from './pages/Login'
 import { PasswortNeu } from './pages/PasswortNeu'
+import { AdresseBestaetigen } from './pages/AdresseBestaetigen'
 import { Kasse } from './pages/Kasse'
 import { Abschluss } from './pages/Abschluss'
 import { Bestand } from './pages/Bestand'
@@ -167,6 +168,17 @@ export default function App() {
 
                 <Route path="*" element={<NichtGefunden />} />
               </Route>
+
+              {/* Spezifikation 3.66: die Adressbestaetigung aus dem Mail-Link.
+                  INNERHALB von RequireAuth, weil erst die Anmeldung als dieses
+                  Konto beweist, dass die Adresse ihm gehoert; NEBEN Shell wie
+                  die Druckansichten, weil sie auf der Aussenseite steht wie
+                  /passwort-neu; und OHNE RequireRolle, weil jede Rolle ihre
+                  eigene Adresse bestaetigt. */}
+              <Route
+                path="/adresse-bestaetigen"
+                element={<AdresseBestaetigen client={supabase} />}
+              />
 
               {/* Etappe 12 (R7): die Druckansichten liegen NEBEN Shell — keine
                   Navigation, die man per print:hidden verstecken muesste —,

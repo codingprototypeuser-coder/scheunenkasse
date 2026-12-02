@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { RequireAuth } from './RequireAuth'
 import { SitzungKontext } from './sitzungKontext'
 import type { Sitzung } from './sitzungKontext'
@@ -12,7 +12,19 @@ import { AppError } from '../lib/errors'
  * Dadurch kommt in diesem Test weder supabase-js noch ein Zeitverhalten vor —
  * geprueft wird ausschliesslich, WAS eine Phase auf den Bildschirm bringt.
  */
-function baue(phase: AuthPhase, ueberschreibung: Partial<Sitzung> = {}) {
+/** Die Anmeldemaske als Probe: Sie zeigt zusaetzlich, wohin es danach zurueckgeht. */
+function Anmeldeprobe() {
+  const ort = useLocation()
+  const von = (ort.state as { von?: string } | null)?.von
+  return (
+    <>
+      <p>Anmeldemaske</p>
+      <p>zurück nach: {von ?? 'ohne Ziel'}</p>
+    </>
+  )
+}
+
+function baue(phase: AuthPhase, ueberschreibung: Partial<Sitzung> = {}, eintrag = '/geschuetzt') {
   const sitzung: Sitzung = {
     phase,
     profil: null,
@@ -26,11 +38,12 @@ function baue(phase: AuthPhase, ueberschreibung: Partial<Sitzung> = {}) {
 
   render(
     <SitzungKontext.Provider value={sitzung}>
-      <MemoryRouter initialEntries={['/geschuetzt']}>
+      <MemoryRouter initialEntries={[eintrag]}>
         <Routes>
-          <Route path="/anmelden" element={<p>Anmeldemaske</p>} />
+          <Route path="/anmelden" element={<Anmeldeprobe />} />
           <Route element={<RequireAuth />}>
             <Route path="/geschuetzt" element={<p>Geheimer Inhalt</p>} />
+            <Route path="/adresse-bestaetigen" element={<p>Geheimer Inhalt</p>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -55,6 +68,15 @@ describe('durchlassen und umleiten', () => {
 
     expect(anmeldemaskeSichtbar()).toBe(true)
     expect(inhaltSichtbar()).toBe(false)
+  })
+
+  it('merkt sich beim Umleiten das Fragment mit, nicht nur den Pfad', () => {
+    // Der Schluessel des Bestaetigungslinks steht im Fragment (Spez. 3.66).
+    // Ohne ihn kaeme der Nutzer nach der Anmeldung auf eine Seite, der der
+    // Schluessel fehlt.
+    baue('abgemeldet', {}, '/adresse-bestaetigen#abc')
+
+    expect(screen.getByText('zurück nach: /adresse-bestaetigen#abc')).toBeDefined()
   })
 })
 
