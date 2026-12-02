@@ -2,6 +2,29 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.3.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.2.1...v1.3.0) (2026-12-02)
+
+### Neu
+
+* **auth:** confirm a contact address from the mail link while signed in ([db291f4](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/db291f42c196ca8215b70ffd2fa51f665fbc019a))
+* **auth:** request a reset code by mail from the sign-in page ([ddeee91](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/ddeee91d4f3e690aacb8bf6faa34fde1102f4b6e))
+* **data:** wire start codes, address confirmation and global sign-out ([9da92b6](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/9da92b671003d8113dea8e2da275900167006345))
+* **db:** let the auth hook queue reset mails and report password changes ([12083a3](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/12083a33c73ca42a472565b7ee80ac4ceb290ba2))
+* **db:** require and confirm contact addresses, mail start codes to new users ([ec1c42e](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/ec1c42e312e4125531b49bf1f36b6f9ea69f89d3))
+* **db:** teach the mail outbox code mails and confirmed addresses ([62e81b9](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/62e81b99fca30e682f063c70004439d4cde4aea5))
+* **hilfe:** explain reset by mail ([a247037](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/a2470374ec55c101bf30eb5ef84550a53de57d6c))
+* **mail:** texts for start codes, reset codes and address confirmation ([44b374a](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/44b374ad9c30500acf04144aa2196b10f6f8f32c))
+* **nutzer:** mandatory address, start code by mail, confirmation per row ([3e87c10](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/3e87c10020e617725b530461df91662ce0cdf342))
+
+### Behoben
+
+* **hilfe:** a start code also goes to an unconfirmed address, not only the first one ([e703d81](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/e703d817be87016137a3483c3c17a227f993a7b5))
+* **nutzer:** reload the list after a stale-row error so a reset never loops on SK149 ([7b71697](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/7b71697aea650baf1d0ad528a7c9609cb83da042))
+
+### Umgebaut, ohne andere Wirkung
+
+* **nutzer:** drop the unreachable empty-address hint and name the three reset paths ([067ecbf](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/067ecbfa93fb87d6390656865c1fbe4d0fa058cf))
+
 ## [1.2.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.2.0...v1.2.1) (2026-12-02)
 
 ### Behoben
