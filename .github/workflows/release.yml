@@ -5,7 +5,8 @@ name: Release
 # Tag v*, entscheidet ueber Major, Minor oder Patch und schreibt dann Tag,
 # GitHub-Release, CHANGELOG.md und die Version in package.json (samt
 # package-lock.json) als Commit "chore(release): X.Y.Z" zurueck auf main.
-# Kommt nur docs/test/chore an, entsteht keine Version und kein Commit.
+# Kommt nur docs/test/ci an, entsteht keine Version und kein Commit; jeder
+# andere Typ zaehlt (Spezifikation 3.63, lueckenlos).
 #
 # Zwei Dinge sind Absicht und duerfen nicht "aufgeraeumt" werden:
 #

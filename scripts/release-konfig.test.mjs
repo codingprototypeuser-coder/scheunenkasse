@@ -15,6 +15,7 @@
 //   (e) Der Workflow hat Schreibrecht nur auf contents und laeuft nur auf
 //       main, mit der ganzen Geschichte (fetch-depth: 0).
 //   (f) package.json traegt eine gueltige Semver-Version.
+//   (g) refactor, build, chore und style heben PATCH (lueckenlos, 3.63).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -70,4 +71,25 @@ test('(e) der Workflow schreibt nur contents und nur von main', () => {
 test('(f) package.json traegt eine Semver-Version ab 1.0.0', () => {
   const { version } = JSON.parse(lies('package.json'))
   assert.match(version, /^[1-9]\d*\.\d+\.\d+$/)
+})
+
+// (g) Lueckenlos (Spezifikation 3.63, Verfahrensdokumentation 3.7): Jede
+//     Aenderung am ausgelieferten Programm bekommt eine Nummer. Ohne eigene
+//     Regel erzeugten refactor, build, chore und style keine Version, und ein
+//     veraendertes Programm liefe unter der Nummer des vorigen Stands. Nur
+//     docs, test und ci bleiben ohne Nummer; sie aendern das Programm nicht.
+test('(g) refactor, build, chore und style heben PATCH, docs/test/ci nicht', () => {
+  const { releaseRules = [] } = plugin('@semantic-release/commit-analyzer')
+  const patch = releaseRules.filter((r) => r.release === 'patch').map((r) => r.type).sort()
+  assert.deepEqual(patch, ['build', 'chore', 'refactor', 'style'])
+  for (const typ of ['docs', 'test', 'ci']) {
+    assert.ok(!releaseRules.some((r) => r.type === typ), `${typ} darf keine Version ausloesen`)
+  }
+  // Jeder zaehlende Typ braucht einen sichtbaren Abschnitt in den Notizen,
+  // sonst entstuende eine Version mit leerer Aenderungsliste.
+  const sichtbar = plugin('@semantic-release/release-notes-generator')
+    .presetConfig.types.filter((t) => !t.hidden).map((t) => t.type)
+  for (const typ of [...patch, 'feat', 'fix', 'perf', 'revert']) {
+    assert.ok(sichtbar.includes(typ), `${typ} fehlt als Abschnitt in den Release-Notizen`)
+  }
 })

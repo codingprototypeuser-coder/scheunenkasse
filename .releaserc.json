@@ -1,11 +1,31 @@
 {
-  "branches": ["main"],
+  "branches": [
+    "main"
+  ],
   "tagFormat": "v${version}",
   "plugins": [
     [
       "@semantic-release/commit-analyzer",
       {
-        "preset": "conventionalcommits"
+        "preset": "conventionalcommits",
+        "releaseRules": [
+          {
+            "type": "refactor",
+            "release": "patch"
+          },
+          {
+            "type": "build",
+            "release": "patch"
+          },
+          {
+            "type": "chore",
+            "release": "patch"
+          },
+          {
+            "type": "style",
+            "release": "patch"
+          }
+        ]
       }
     ],
     [
@@ -14,17 +34,50 @@
         "preset": "conventionalcommits",
         "presetConfig": {
           "types": [
-            { "type": "feat", "section": "Neu" },
-            { "type": "fix", "section": "Behoben" },
-            { "type": "perf", "section": "Schneller" },
-            { "type": "revert", "section": "Zurückgenommen" },
-            { "type": "docs", "hidden": true },
-            { "type": "test", "hidden": true },
-            { "type": "chore", "hidden": true },
-            { "type": "ci", "hidden": true },
-            { "type": "build", "hidden": true },
-            { "type": "refactor", "hidden": true },
-            { "type": "style", "hidden": true }
+            {
+              "type": "feat",
+              "section": "Neu"
+            },
+            {
+              "type": "fix",
+              "section": "Behoben"
+            },
+            {
+              "type": "perf",
+              "section": "Schneller"
+            },
+            {
+              "type": "revert",
+              "section": "Zurückgenommen"
+            },
+            {
+              "type": "refactor",
+              "section": "Umgebaut, ohne andere Wirkung"
+            },
+            {
+              "type": "build",
+              "section": "Bau und Abhängigkeiten"
+            },
+            {
+              "type": "chore",
+              "section": "Wartung"
+            },
+            {
+              "type": "style",
+              "section": "Form des Quellcodes"
+            },
+            {
+              "type": "docs",
+              "hidden": true
+            },
+            {
+              "type": "test",
+              "hidden": true
+            },
+            {
+              "type": "ci",
+              "hidden": true
+            }
           ]
         }
       }
@@ -45,7 +98,11 @@
     [
       "@semantic-release/git",
       {
-        "assets": ["package.json", "package-lock.json", "CHANGELOG.md"],
+        "assets": [
+          "package.json",
+          "package-lock.json",
+          "CHANGELOG.md"
+        ],
         "message": "chore(release): ${nextRelease.version}\n\n${nextRelease.notes}"
       }
     ],
