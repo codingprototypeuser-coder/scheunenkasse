@@ -82,7 +82,33 @@ Guard — nie durch die Oberflaeche.
   Migration.** Sie reisen mit `db push` nicht mit. Nach jedem Prod-Deploy, der
   sie beruehrt: `node scripts/auth-konfig.mjs prod` (Runbook 1.1). Wer nur den
   Hook schaltet, baut ein Projekt, das beim dritten Ruecksetzversuch eines
-  Abends versagt.
+  Abends versagt. Seit 3.66 steht das Limit auf 100: Mit 30 liesse sich jede
+  Ruecksetzung einer Stunde durch blosses Anfordern sperren.
+- **Seit 3.66 reiht der Hook Mails ein** (Spezifikation 3.66, F-03). Er legt
+  den Code wie bisher ohne Bedingung ab und ruft dann
+  `private.ruecksetz_mail_pruefen` in `begin ... exception when others then
+  raise warning ... end`. Ein Fehler dort wird **nie** zum Fehler des Hooks,
+  sonst unterschiede `/recover` vorhandene von unbekannten Konten. Die
+  Funktion traegt `set lock_timeout = '200ms'` in der Definition: Die
+  Zeitgrenze des Hooks liegt bei etwa 2 s, und `exception when others` faengt
+  einen Abbruch durch sie nicht. Empfaenger ist nie `auth.users.email`, nur die
+  Kontaktadresse nach `private.ist_code_empfaenger`; ein Code steht nie im
+  Postausgang, erst `private.mail_daten` liest ihn beim Abholen.
+- **Wo die Guards der Funktionen aus 3.66 stehen:**
+  `nutzer_startcode_schicken` und `adresse_bestaetigung_senden` pruefen im
+  Rumpf auf Admin (SK001/SK002), mit `revoke all ... from public, anon` und
+  `grant execute ... to authenticated`. `adresse_bestaetigen` und
+  `adresse_mit_code_bestaetigen` sind **nur** fuer `authenticated` frei; ihr
+  Guard ist `auth.uid()`: Sie bestaetigen allein das Profil des angemeldeten
+  Kontos (SK153), denn erst die Anmeldung beweist, wem das Postfach gehoert.
+  Die Helfer in `private` (`ruecksetz_mail_pruefen`, `code_mail_einreihen`,
+  `ist_code_empfaenger`, die Trigger-Funktionen) tragen `revoke all ... from
+  public, anon, authenticated` und kein `grant`.
+- **Ein Trigger auf `auth.users`:** `auth_users_passwort_geaendert` (`after
+  update of encrypted_password`) laeuft in der Transaktion von GoTrue. Seine
+  Funktion `private.passwort_geaendert_melden` wirft deshalb nie (`exception
+  when others then raise warning`) und wartet hoechstens 200 ms auf eine
+  Sperre: Ein Fehler dort braeche jede Passwortaenderung ab.
 - **Die Edge Function `mail-versand` ist die erste von zwei Ausnahmen vom
   Grundsatz** (Spezifikation 3.23, seit 28.11.2026; der Hook oben laeuft in der
   Datenbank und ist keine; die zweite ist `kassenzettel-lesen`, unten). Sie ist Code ausserhalb der Datenbank mit einem

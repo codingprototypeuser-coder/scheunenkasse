@@ -198,7 +198,8 @@ Der Admin vertippt sich bei der Adresse, und der Fremde errät den Namen
 innerhalb der Stunde. Das Risiko wird so klein wie möglich gehalten:
 
 - **Nur auf Anstoß des Admins, nur einmal.** `nutzer_anlegen` setzt eine
-  Freigabe (etwa `startcode_mail_bis = jetzt + 1 h`). Ein späteres Neu-Schicken
+  Freigabe für zehn Minuten (`startcode_mail_bis = jetzt + 10 min`, so im
+  Plan festgelegt und gebaut). Ein späteres Neu-Schicken
   durch den Admin setzt sie erneut. Der Hook reiht die Startcode-Mail nur bei
   offener Freigabe ein und verbraucht sie dabei. Ein `/recover` von außen für
   ein Konto ohne Passwort verschickt also **nichts**. Sonst bliebe jedes nie
@@ -246,7 +247,7 @@ Gespräch vorgestellt.
    Seite, etwa `/adresse-bestaetigen#<schluessel>`. Die Seite liegt **hinter
    der Anmeldung**: Wer nicht angemeldet ist, meldet sich zuerst an und landet
    danach wieder auf ihr.
-3. Der Schlüssel ist zufällig (mindestens 128 Bit). Gespeichert wird nur sein
+3. Der Schlüssel ist zufällig (gebaut: 64 Hexadezimalziffern, also 256 Bit). Gespeichert wird nur sein
    Hash, gebunden an Profil und Adresse, mit einer Frist (Vorschlag: 7 Tage),
    einmalig verwendbar.
 4. Die Seite bestätigt erst nach einem Tipp auf „Bestätigen“. Manche
@@ -368,9 +369,16 @@ Tabelle taugt dafür nicht, weil der Upsert sie stehen lässt.
   - Der Schalter bleibt für die Benachrichtigungen, wie er ist.
 - **Fristen:** Die Abstände 5/15/45/135 Minuten und die 7-Tage-Regel passen
   nicht zu einem Code, der eine Stunde gilt.
-  - Für Code-Mails gilt: schließen ohne Versand, sobald der Code abgelaufen
-    oder ersetzt ist.
-  - Wiederholen in kurzem Abstand, etwa nach 1 und nach 5 Minuten.
+  - Für Code-Mails gilt: schließen ohne Versand, sobald der Code abgelaufen,
+    ersetzt oder eingelöst ist. „Eingelöst“ (`recovery_token` leer) zählt
+    erst, wenn die Anforderung älter als zwei Minuten ist: GoTrue schreibt
+    den Token womöglich erst nach der Transaktion des Hooks, und `pg_net`
+    stößt schon rund 55 ms danach an (gebaut in
+    `20261202100100_ruecksetzung_hook.sql`, `mail_abholen`).
+  - Wiederholen in kurzem Abstand. Gebaut: 3 Minuten mal Zahl der Versuche,
+    also nach 0, 3, 9, 18 und 30 Minuten.
+  - `mail_stoerungen` und `mails_erneut_versuchen` übergehen Code-Mails; sie
+    verfallen binnen einer Stunde von selbst.
   - Die genauen Werte legt der Plan fest. Sie dürfen die Sperrfrist gegen
     Doppelversand nicht unterlaufen (Laufzeitgrenze der Funktion 150 s).
 - **`mail_daten`** liefert für Code-Mails den Code, den Anmeldenamen (nur bei
@@ -453,7 +461,10 @@ bietet „Abmelden und fortfahren“ an, wie `/passwort-neu`.
 - Mailtexte stehen nur in `mailinhalt.ts`.
 - Die Fußzeile der Benachrichtigungen („„E-Mails empfangen“ schaltet ein Admin
   … ab“) passt hier nicht. Code-Mails bekommen eine eigene: „Du hast das nicht
-  angefordert? Dann kannst du diese Mail ignorieren.“
+  angefordert? Dann kannst du diese Mail ignorieren.“ Gebaut: Die beiden
+  Hinweismails (`passwort_geaendert`, `adresse_geaendert`) tragen nur „Diese
+  Mail kommt von der Scheunenkasse.“, ohne „ignorieren“, weil das ihrer
+  Warnung widerspräche.
 - Hilfe: Die Texte in `src/hilfe/inhalt.tsx` werden nachgezogen (Einstieg,
   Begriff „Startcode und Rücksetzcode“, Abschnitt Nutzer). Sie sollen kurz
   bleiben (Hilfe soll später gekürzt werden). Das Suchwort „Rücksetzcode“

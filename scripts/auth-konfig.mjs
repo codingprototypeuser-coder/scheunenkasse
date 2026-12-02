@@ -33,7 +33,15 @@ const PROJEKTE = {
 }
 
 const HOOK_URI = 'pg-functions://postgres/private/auth_mail_abfangen'
-const STUNDENLIMIT = 30
+/**
+ * Seit Spezifikation 3.66 (Ruecksetzung per Mail) 100 statt 30. Das Limit
+ * zaehlt jede Anforderung ueber /recover, auch fuer fremde Namen, und gilt
+ * fuer das ganze Projekt. Mit 30 liesse sich jede Ruecksetzung einer Stunde
+ * sperren, auch die eines Admins, von jemandem, der nur Namen durchprobiert.
+ * Den eigentlichen Versand bremst die Datenbank selbst: hoechstens drei
+ * Ruecksetzmails je Konto und Stunde (private.ruecksetz_mail_pruefen).
+ */
+const STUNDENLIMIT = 100
 
 /** Nur diese Felder werden gezeigt. Die Antwort enthaelt auch Geheimnisse. */
 const FELDER = [

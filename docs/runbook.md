@@ -72,7 +72,7 @@ node scripts/auth-konfig.mjs prod --setzen   # setzen und gegenlesen
 | Einstellung | Wert | Ohne sie |
 | --- | --- | --- |
 | `hook_send_email_uri` | `pg-functions://postgres/private/auth_mail_abfangen` | Niemand faengt den Einmalcode ab; der Admin sieht „Kein Rücksetzcode angekommen" |
-| `rate_limit_email_sent` | `30` | Vorgabe ist **2 je Stunde** — die dritte Ruecksetzung eines Abends scheitert |
+| `rate_limit_email_sent` | `100` (bis 3.65: `30`) | Vorgabe ist **2 je Stunde** — die dritte Ruecksetzung eines Abends scheitert |
 
 Das Stundenlimit ist die Falle. Es greift auch auf dem Hook-Pfad, obwohl gar
 keine Mail hinausgeht (am 15.09.2026 gegen dev gemessen). Wer nur den Hook
@@ -80,12 +80,24 @@ schaltet, baut ein Projekt, das den ersten Probelauf besteht und beim dritten
 Mal versagt — mit einer englischen 429-Meldung, die nach einem Netzproblem
 aussieht.
 
+**Seit Spezifikation 3.66 steht das Limit auf 100.** Es zaehlt jede Anforderung
+ueber `/recover` im ganzen Projekt, auch fuer Namen, die es nicht gibt. Mit 30
+liesse sich jede Ruecksetzung einer Stunde sperren, auch die eines Admins, von
+jemandem, der nur Namen durchprobiert. Den eigentlichen Versand bremst die
+Datenbank selbst (hoechstens drei Ruecksetzmails je Konto und Stunde).
+
 **WICHTIG, UND LEICHT ZU UEBERSEHEN: Ist der Hook aktiv, verlaesst GAR KEINE
 Auth-Mail mehr das Projekt** — auch keine Bestaetigungs- und keine
 Adressaenderungsmail. Hier ist das folgenlos: Anmeldeadressen sind
 Kunstadressen (F-01), Konten werden mit „Auto Confirm User" angelegt (F-02),
 und Magic Link ist nicht gebaut. Wer spaeter einen Mailweg nachruestet, faengt
 bei dieser Zeile an.
+
+*Nachtrag 3.66 (02.12.2026):* Das gilt weiter fuer GoTrue selbst. Neu ist,
+dass der Hook bei einer Ruecksetzung eine Mail in den **eigenen** Postausgang
+einreiht, die `mail-versand` verschickt (Abschnitt „Rücksetzung per Mail“
+unten). Die Anmeldeadresse bekommt dabei nie Post, nur die bestaetigte
+Kontaktadresse.
 
 Eine zweite Kleinigkeit derselben Art: `double_confirm_changes` steht auf
 `true`. Aendert jemand im Dashboard die Anmeldeadresse eines Kontos, feuert der
@@ -394,6 +406,82 @@ auf ausdrückliches Wort des Projektinhabers:
    dann genau die Versionen, die noch fehlen.
 3. **Erst dann der Merge.** Bis zum Netlify-Deploy beschriftet ein Gerät mit
    altem Stand eine Pauschale als „Trinkgeld“; das ist kosmetisch.
+
+#### Rücksetzung per Mail (Spez 3.66)
+
+Wer sein Passwort vergessen hat, holt sich den Code selbst per Mail. Dafür
+reiht der Send-E-Mail-Hook eine Mail in den Postausgang aus „Mails aus der
+App“ ein; verschickt wird über `mail-versand`. **Ohne eingerichtetes Postfach
+geht keine dieser Mails hinaus,** und der Admin-Weg (Code ansehen und
+vorlesen) bleibt der einzige.
+
+**Reihenfolge je Projekt.** In prod nur auf ausdrückliches Wort des
+Projektinhabers und vollständig **vor** dem Merge:
+
+1. **Migrationen** `20261202100000_ruecksetzung_mail_ausgang.sql`,
+   `20261202100100_ruecksetzung_hook.sql` und
+   `20261202100200_ruecksetzung_verwaltung.sql`, in zwei Ausflügen nach dem
+   Muster aus „Mails aus der App“ (Ausflug A, dann B), mit diesen drei
+   Versionen an Stelle der dortigen.
+2. **`mail-versand` neu deployen** (Schritt 2 aus „Mails aus der App“).
+   `src/lib/mailinhalt.ts` und `private.mail_daten` haben sich geändert; eine
+   ältere Funktion kennt die fünf neuen Mailarten nicht, und ihre Mails
+   scheitern mit „Die Daten dieser Mail passen nicht zur Versandfunktion.“
+3. **Auth-Einstellung setzen und gegenlesen:**
+
+   ```sh
+   node scripts/auth-konfig.mjs prod --setzen   # setzt rate_limit_email_sent auf 100
+   node scripts/auth-konfig.mjs prod            # nur lesen; muss mit 0 enden
+   ```
+
+   Der Hook selbst bleibt, wie er ist; die URI hat sich nicht geändert.
+4. **Erst dann der Merge.** Er bringt die Seite „Passwort neu setzen“ mit
+   „Code per Mail schicken“, die Seite `/adresse-bestaetigen`, die
+   Pflichtadresse und „Bestätigung schicken“ in der Nutzerverwaltung.
+
+**Altkonten nachtragen.** Bestehende Konten haben keine oder eine
+unbestätigte Kontaktadresse und bekommen deshalb keinen Code per Mail. Je
+Person, als Admin unter „Nutzer“:
+
+1. Fehlt die Adresse („keine Adresse“): „Bearbeiten“, die Adresse eintragen,
+   speichern. Ein Admin trägt sie bei einem anderen Admin ein; das eigene
+   Konto ändert niemand selbst (SK107).
+2. Steht „nicht bestätigt“: „Bestätigung schicken“. Die Person öffnet den
+   Link in der Mail („Bitte bestätige deine Adresse“), meldet sich an, falls
+   nötig, und tippt auf „Bestätigen“. Danach steht in der Liste „bestätigt“.
+3. Ein Konto ohne Passwort (nie angemeldet) bekommt keine Bestätigung
+   (SK152). Bei der Rolle Benutzer hilft „Passwort zurücksetzen“: Der
+   Startcode geht per Mail, und sein Einlösen bestätigt die Adresse.
+
+Den Stand liest diese Abfrage, nur lesend und ohne Adressen:
+
+```sh
+npx supabase@latest db query --remote=<ref> --read-only -o json "select p.rolle, count(*) filter (where p.email is null) as ohne_adresse, count(*) filter (where p.email is not null and p.email_bestaetigt_am is null) as unbestaetigt, count(*) filter (where p.email_bestaetigt_am is not null) as bestaetigt from public.nutzer_profil p where p.aktiv and p.auth_user_id is not null group by p.rolle order by p.rolle"
+```
+
+**Captcha, als Reserve** (nicht gebaut, nicht gemessen). Gedacht für den
+Fall, dass jemand `/recover` oder das Einlösen der Codes in großem Stil
+durchprobiert (Entwurf, Abschnitt 7). Die Schritte, falls es nötig wird:
+
+1. Bei hCaptcha oder Cloudflare Turnstile ein Konto für die Domain der App
+   anlegen; Site-Key und Secret notieren (das Secret in `ae_localdocs/`, nie
+   ins Repository).
+2. In Supabase die Auth-Einstellungen `security_captcha_enabled` (`true`),
+   `security_captcha_provider` (`hcaptcha` oder `turnstile`) und
+   `security_captcha_secret` setzen, per `PATCH
+   /v1/projects/<ref>/config/auth` mit `fetch` wie in
+   `scripts/auth-konfig.mjs` oder im Dashboard; nie mit dem Secret in einem
+   Shell-Kommando.
+3. Im Frontend das Captcha-Widget einbauen und sein Token mitgeben:
+   `resetPasswordForEmail(…, { captchaToken })` auf „Passwort neu setzen“ und
+   `verifyOtp({ …, options: { captchaToken } })` beim Einlösen. Nach der
+   Doku von Supabase verlangt die Einstellung das Token auch bei der
+   Anmeldung (`signInWithPassword`); das gehört vor dem Einschalten
+   nachgemessen.
+4. Die CSP in `netlify.toml` um die Adressen des Anbieters erweitern
+   (Skript und Frame), sonst blockiert der Browser das Widget lautlos.
+5. Erst Frontend ausliefern, dann die Einstellung einschalten. Andersherum
+   scheitert jede Anforderung bis zum Deploy.
 
 #### Kassenzettel mit KI lesen (Spez 3.41)
 
@@ -1387,7 +1475,8 @@ Post an diese Adresse) und Rolle (F-03) in einem Zug. Das Konto entsteht dabei
 ohne Passwort; das erste holt sich der neue Nutzer ueber den Ruecksetzcode aus
 Etappe 14, den der Admin sofort im Anschluss vorliest. Ein Nutzer meldet sich
 danach mit `name` an — oder, bei einem Konto mit echter Adresse, mit der
-Adresse.
+Adresse. *Seit 3.66:* Die Kontaktadresse ist beim Anlegen Pflicht, und ein
+Konto mit der Rolle Benutzer bekommt den Startcode per Mail statt vorgelesen.
 
 **Mindestens zwei Nutzer mit Rolle `admin`, in verschiedenen Haenden.**
 
@@ -1438,6 +1527,24 @@ damit der SQL-Handgriff vom Anfang dieses Abschnitts. Diese Tür steht Konto 3
 nicht offen. Sie ihm zu öffnen wäre eine Entscheidung über Anbieterkonten,
 nicht über Rollen in der Kasse, und gehörte in die Anlage zur
 Verfahrensdokumentation.
+
+**Nachtrag 3.66 (02.12.2026): Die Selbstrücksetzung ist jetzt der
+Wiederherstellungsweg der Admins.** Wer sein Passwort verliert, holt sich den
+Code auf „Passwort neu setzen“ selbst per Mail, ohne einen zweiten Admin. Das
+gilt auch für Konto 3 und hebt die Grenze oben auf, aber nur unter einer
+Bedingung: **Die Kontaktadresse des Kontos ist echt und bestätigt.** Eine
+Platzhalteradresse (`@example.com`) bekommt nie einen Code. Für jedes
+Admin-Konto also einmal: ein **anderer** Admin trägt die echte Adresse ein
+(SK107 sperrt das eigene Konto) und tippt „Bestätigung schicken“, der Admin
+selbst öffnet den Link und bestätigt angemeldet (Abschnitt 1.1, „Rücksetzung
+per Mail“, Altkonten). Der Satz oben, eine echte Adresse sei „kein
+Wiederherstellungsweg, sondern eine Kontaktangabe“, gilt damit nicht mehr; die
+bestätigte Adresse ist jetzt der Weg. Die Kehrseite: Wer das Postfach eines
+Admins kontrolliert, übernimmt dessen Konto. Deshalb gehören die Adressen der
+Admins zu Postfächern mit Zwei-Faktor-Anmeldung, und jede Passwortänderung
+meldet eine Mail „Dein Passwort wurde geändert“ an dieselbe Adresse. Die
+Messung vom 20.09.2026 unten („eine Mail geht ohnehin nicht hinaus“) beschreibt
+den Stand vor 3.66.
 
 **Damit sind aus zwei Zugaengen zwei Haende geworden** (eingetragen am
 17.09.2026, nachgemessen an prod). Bis dahin stand hier „die Regel ist halb
@@ -1694,6 +1801,8 @@ und „Neu laden“ hilft weiter. So eingrenzen:
 
 **Mails kommen nicht an** (Spezifikation 3.23, F-76).
 Die Buchungen sind davon nie betroffen; es geht nur um die Benachrichtigung.
+Für eine Mail mit Code oder Bestätigung gilt der nächste Punkt, nicht dieser:
+Sie zählt weder im Hinweis auf „Abrechnung“ noch in der Spalte „Mails“.
 So eingrenzen:
 
 1. **Als Admin auf „Abrechnung“ schauen.** Oben stehen zwei mögliche
@@ -1791,6 +1900,42 @@ So eingrenzen:
    Anstoß von Hand, `202`, eine Sekunde später ein neuer `letzter_lauf_am`.
    **Ein alter `letzter_lauf_am` allein ist kein Befund:** Der Zeitplan ruft
    die Funktion nur, wenn etwas fällig ist, und ohne Mails ruht sie tagelang.
+
+**Eine Mail mit Code kommt nicht an** (Rücksetzcode, Startcode oder
+Bestätigung; Spezifikation 3.66). Die Seite „Passwort neu setzen“ sagt für
+jeden Namen dasselbe, auch wenn keine Mail entsteht; das ist Absicht. So
+eingrenzen:
+
+1. **Spam-Ordner.** Die Person schaut zuerst dort nach; Mails eines neuen
+   Absenders landen gern im Spam. Die Seite sagt das selbst („Keine Mail
+   bekommen? Schau im Spam-Ordner nach oder frag einen Admin.“).
+2. **Stand der Adresse auf „Nutzer“.** Ein Rücksetzcode geht nur an eine
+   bestätigte Adresse. Steht dort „nicht bestätigt“ oder „keine Adresse“,
+   entsteht keine Mail: Adresse eintragen, „Bestätigung schicken“ (Abschnitt
+   1.1, „Rücksetzung per Mail“, Altkonten). Ein deaktiviertes Konto bekommt
+   nie eine.
+3. **Mehr als drei Rücksetzmails in der Stunde** für dasselbe Konto legt die
+   Datenbank still nur den Code ab. Der Admin-Weg hilft dann sofort.
+4. **Der Admin-Weg als Rückfall.** „Passwort zurücksetzen“ an der Zeile zeigt
+   einen noch gültigen Code; geht stattdessen ein neuer per Mail, zeigt ihn
+   „Code anzeigen“ im Dialog danach. Den Code vorlesen; wer ihn ansieht, wird mitgeschrieben, und ein Startcode
+   bestätigt die Adresse dann nicht.
+5. **Den Postausgang lesen** (nur lesend, mit ausdrücklicher Referenz):
+
+   ```sh
+   npx supabase@latest db query --remote=<ref> --read-only -o json "select anlass, versuche, letzter_versuch_am, versendet_am, verworfen_am, letzter_fehler, angelegt_am from private.mail_ausgang where anlass in ('startcode', 'ruecksetzcode', 'adresse_bestaetigen', 'passwort_geaendert', 'adresse_geaendert') order by angelegt_am desc limit 10"
+   ```
+
+   Keine Zeile: Die Datenbank hat keine Mail eingereiht (Punkt 2 oder 3),
+   oder der Mailzweig des Hooks ist gescheitert. Das steht nur als `warning`
+   „Rücksetzmail nicht eingereiht: …“ im Postgres-Log, denn `/recover` darf
+   daran nicht scheitern. `versendet_am` gesetzt: Die Mail ist beim Postfach
+   angekommen, weiter mit Punkt 1. Geschlossen mit „Code abgelaufen, ersetzt
+   oder eingelöst“, „Bestätigung nicht mehr gültig“ oder „Konto deaktiviert“:
+   gewollt; neu anfordern. `letzter_fehler` mit einem der Sätze aus dem
+   vorigen Punkt: dort weiter. Eine Code-Mail wird nach 0, 3, 9, 18 und 30
+   Minuten versucht; „Erneut versuchen“ holt sie nicht zurück, weil der Code
+   ohnehin bald verfällt.
 
 **Ein Kassenzettel wird nicht per KI gelesen, oder über der Fortschrittsanzeige
 steht „Der KI-Dienst hat nicht geantwortet. …“ bzw. „Das Limit für das Lesen
@@ -1925,7 +2070,7 @@ Rechten soll keine Minute offen stehen — mit Schritt 2 steht es keine.
    | `password_min_length` | `12` | `6` |
    | `hook_send_email_enabled` | `true` | `false` |
    | `hook_send_email_uri` | `pg-functions://postgres/private/auth_mail_abfangen` | `null` |
-   | `rate_limit_email_sent` | `30` | `2` |
+   | `rate_limit_email_sent` | `100` | `2` |
 
    Zu setzen über `PATCH /v1/projects/{ref}/config/auth`. `scripts/auth-konfig.mjs`
    kennt nur `dev` und `prod` und hilft hier nicht. Die Rechte, an denen der
