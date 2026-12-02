@@ -1853,6 +1853,13 @@ So eingrenzen:
      versuchen“. Bleibt der Satz danach, passt die Form wirklich nicht zu
      `src/lib/mailinhalt.ts`; das ist ein Fehler im Code. Das Protokoll der
      Funktion nennt `mail-versand: content unreadable <id>`.
+   - „Für diese Mail fehlt die Adresse der App (MAIL_APP_URL).“: Eine
+     Bestätigungsmail (3.66) braucht den Link, und der Funktion fehlt das
+     Secret `MAIL_APP_URL`. In dev ist das der Normalfall, dort gibt es keine
+     feste Adresse. Abhilfe in prod: `node scripts/mail-konfig.mjs prod
+     --setzen`. „Erneut versuchen“ holt Code-Mails nicht zurück; der Admin
+     schickt die Bestätigung danach neu. Das Protokoll nennt
+     `mail-versand: content unreadable <id>`.
    - „Versand gescheitert.“: Die Funktion hat einen Fehler gemeldet, aber
      keinen Grund mitgegeben (Ersatzsatz von `public.mail_quittieren`). Mit
      dieser Funktion kommt das nicht vor; es deutet auf einen fremden oder

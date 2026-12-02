@@ -71,7 +71,7 @@ async function bearbeite(a: Abhaengigkeiten, mail: AbgeholteMail): Promise<Ausga
     // Funktion aelter als die Datenbank (neuer Enum-Wert, neue Form von
     // bericht_daten). Nach fuenf Versuchen zaehlt die Zeile im Hinweis; nach
     // einem Redeploy holt „Erneut versuchen“ sie zurueck, aber nur, wenn sie
-    // keine Code-Mail ist (3.66: deren Code ist dann laengst abgelaufen).
+    // keine Code-Mail ist (3.66, private.ist_code_mail: Code-, Bestaetigungs- und Hinweismails zum Konto).
     // Verworfen ginge sie still und endgueltig verloren.
     //
     // Den Satz waehlt mailinhalt, nicht diese Funktion: Ein MailinhaltFehler
