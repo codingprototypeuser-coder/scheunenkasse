@@ -1289,7 +1289,7 @@ ueberhaupt erst rotieren.
 #### Versionen und Releases (seit Spezifikation 3.62)
 
 `.github/workflows/release.yml` vergibt bei jedem Push auf `main` die nächste
-Versionsnummer, falls einer der neuen Commits `feat`, `fix` oder `perf` ist
+Versionsnummer, falls einer der neuen Commits `feat`, `fix`, `perf` oder ein Revert ist
 (Regeln: Spezifikation, Abschnitt 6, Punkt „Versionierung“). Die Action setzt
 das Tag `vX.Y.Z`, legt das GitHub-Release an und schreibt `package.json`,
 `package-lock.json` und `CHANGELOG.md` als Commit `chore(release): X.Y.Z` auf
@@ -1304,7 +1304,7 @@ gesetzt, nur mit dem Wort des Inhabers:
 ```sh
 git tag -a v1.0.0 853f161 -m "1.0.0: erster nummerierter Stand (Spezifikation 3.60)"
 git push origin v1.0.0
-gh release create v1.0.0 --title "1.0.0" --notes-file - <<'NOTES'
+gh release create v1.0.0 --verify-tag --title "1.0.0" --notes-file - <<'NOTES'
 Erste Version mit Nummer: der Stand vom 02.12.2026 (Spezifikation 3.60).
 NOTES
 ```
@@ -1317,14 +1317,28 @@ und Changelog.
 nächste Branch gemergt wird. Sonst lehnt `git push` den Fast-Forward ab, weil
 der Release-Commit fehlt.
 
-**Wenn der Lauf rot ist:** In *Actions > Release* den Schritt „Version
-veröffentlichen“ lesen. Steht dort „local branch main is behind the remote
-one“, kam ein zweiter Merge dazwischen. Das ist harmlos, der nächste Lauf holt
-die Version nach. Bei jedem anderen Fehler bleibt die Kasse unberührt, weil
-Netlify unabhängig davon gebaut hat; es fehlt nur die neue Nummer. Den Lauf
-nach der Behebung mit *Re-run jobs* wiederholen. Ein Tag ohne Release-Commit
-(Abbruch mitten im Push) wird von Hand gelöscht (`git push origin :refs/tags/vX.Y.Z`),
-bevor der Lauf wiederholt wird.
+**Wenn der Lauf rot ist.** semantic-release arbeitet in dieser Reihenfolge:
+erst Release-Commit nach `main` pushen, dann Tag pushen, dann GitHub-Release
+anlegen. Was ein Abbruch hinterlässt, sagt also, wie weit er kam. Die Kasse
+selbst bleibt in jedem Fall unberührt, weil Netlify unabhängig davon baut.
+
+- *Push des Release-Commits abgelehnt* („rejected … fetch first“): Ein zweiter
+  Merge kam dazwischen. Harmlos, der Lauf zum zweiten Merge vergibt die
+  Version für beide. Nichts tun.
+- *Release-Commit auf `main`, aber kein Tag* (`git ls-remote --tags origin`
+  zeigt `vX.Y.Z` nicht): Das Tag von Hand auf den Release-Commit setzen, sonst
+  rechnet der nächste Lauf vom alten Tag aus und vergibt dieselbe Nummer ein
+  zweites Mal.
+  `git fetch && git tag -a vX.Y.Z <sha-von-chore(release)> -m "X.Y.Z" && git push origin vX.Y.Z`,
+  danach das Release wie im nächsten Punkt anlegen.
+- *Tag da, Release fehlt*: `gh release create vX.Y.Z --verify-tag --title "X.Y.Z" --notes-file -`
+  und den Abschnitt dieser Version aus `CHANGELOG.md` als Notiz einfügen.
+
+*Re-run jobs* hilft in den beiden letzten Fällen **nicht**: Der wiederholte
+Lauf checkt den alten Merge-Commit aus, sieht `origin/main` davongelaufen,
+meldet „local branch main is behind the remote one“ und endet **grün**, ohne
+etwas nachzuholen. Diese Meldung in einem grünen Lauf ist also kein Fehler,
+sondern das Zeichen, dass ein späterer Lauf zuständig ist.
 
 ### 1.4 Erster Admin
 

@@ -291,7 +291,7 @@ umgekehrt.
 **Der Commit-Typ ist die Versionsnummer** (Spezifikation 3.62). Nach jedem
 Push auf `main` vergibt `.github/workflows/release.yml` die nächste Version:
 `feat` hebt MINOR, `fix` und `perf` heben PATCH, `!` oder `BREAKING CHANGE:`
-heben MAJOR, alles andere erzeugt keine. Ein Fix an einem Werkzeug, der an der
+heben MAJOR, ein Revert hebt PATCH, alles andere erzeugt keine. Ein Fix an einem Werkzeug, der an der
 App nichts ändert, heißt deshalb `chore(...)` oder `build(...)`, nicht
 `fix(...)`. Die Action schreibt `chore(release): X.Y.Z` zurück auf `main`; vor
 dem nächsten Fast-Forward-Merge also `git pull --ff-only` und den Branch

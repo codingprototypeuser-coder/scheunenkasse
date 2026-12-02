@@ -34,11 +34,15 @@ on:
 permissions:
   contents: read
 
-# Kein cancel-in-progress: Ein Release, das mitten im Push abbricht, laesst
-# womoeglich ein Tag ohne Commit zurueck. Kommen zwei Merges kurz
-# hintereinander, wartet der zweite Lauf. Der erste merkt selbst, wenn
-# origin/main ihm davongelaufen ist, und veroeffentlicht dann nichts
-# ("local branch main is behind the remote one").
+# Kein cancel-in-progress: semantic-release pusht erst den Release-Commit,
+# dann das Tag, dann legt es das GitHub-Release an. Ein abgebrochener Lauf
+# liesse einen Release-Commit ohne Tag zurueck, und der naechste Lauf vergaebe
+# dieselbe Nummer noch einmal (Runbook 1.3, "Wenn der Lauf rot ist"). Kommen
+# zwei Merges kurz hintereinander, wartet der zweite Lauf. Ist origin/main dem
+# ersten schon vor dessen Pruefung davongelaufen, endet er gruen ohne Version
+# ("local branch main is behind the remote one"); kommt der zweite Merge
+# spaeter, wird sein Push abgelehnt und er endet rot. Beides ist harmlos, der
+# Lauf zum zweiten Merge vergibt die Version fuer beide.
 concurrency:
   group: release
   cancel-in-progress: false
