@@ -35,10 +35,15 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Im Samsung-Browser zeigt die App zum Installieren jetzt den Weg über Chrome, weil Samsungs eigene Installation eine Warnung von Google auslöst."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.3.2",
+      "datum": "2026-12-02",
+      "punkte": [
+        "Im Samsung-Browser zeigt die App zum Installieren jetzt den Weg über Chrome, weil Samsungs eigene Installation eine Warnung von Google auslöst."
+      ]
+    },
     {
       "version": "1.3.1",
       "datum": "2026-12-02",

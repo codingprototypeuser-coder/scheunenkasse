@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.3.2](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.1...v1.3.2) (2026-12-02)
+
+### Behoben
+
+* **installation:** send Samsung Internet to Chrome even when it offers to install ([3392791](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/33927912837dbe2e727e309a12f52d6b285297b2))
+
 ## [1.3.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.0...v1.3.1) (2026-12-02)
 
 ### Behoben
