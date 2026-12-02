@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { Hilfe } from './Hilfe'
+import { version } from '../../package.json'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
 import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
@@ -557,5 +558,13 @@ describe('Rückweg zur Seite, von der der Sprung kam (Spezifikation 3.43)', () =
     baue('benutzer', '/hilfe?von=inventur')
 
     expect(screen.queryByRole('link', { name: /^Zurück zur Seite/ })).toBeNull()
+  })
+})
+
+describe('Versionsnummer (3.62)', () => {
+  it.each(['benutzer', 'verwalter', 'admin'] as const)('steht am Ende der Hilfe, auch fuer %s', (rolle) => {
+    baue(rolle)
+
+    expect(screen.getByText(`Version ${version}`).textContent).toBe(`Version ${version}`)
   })
 })

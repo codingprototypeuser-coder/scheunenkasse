@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { Login } from './Login'
+import { version } from '../../package.json'
 import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
 import type { AuthPhase } from '../auth/authZustand'
@@ -414,5 +415,13 @@ describe('Passwort vergessen (Wortlaut)', () => {
     const link = screen.getByRole('link', { name: 'Mit Rücksetzcode neu setzen' })
     const satz = link.closest('p')?.textContent?.replace(/\s+/g, ' ').trim()
     expect(satz).toBe('Passwort vergessen? Mit Rücksetzcode neu setzen. Den Code gibt ein Admin heraus.')
+  })
+})
+
+describe('Versionsnummer (3.62)', () => {
+  it('steht unter der Maske, also auch ohne Zugang lesbar', () => {
+    baue()
+
+    expect(screen.getByText(`Version ${version}`).textContent).toBe(`Version ${version}`)
   })
 })

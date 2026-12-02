@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
 import { Rueckweg } from '../components/Rueckweg'
+import { Versionsnummer } from '../components/Versionsnummer'
 import { Hilfeabschnitt } from '../hilfe/Hilfeabschnitt'
 import type { Kartenzustand } from '../hilfe/Hilfeabschnitt'
 import { Hilfekarte } from '../hilfe/Hilfekarte'
@@ -254,6 +255,8 @@ export function Hilfe() {
           </dl>
         </Hilfekarte>
       </div>
+
+      <Versionsnummer className="mt-6" />
     </div>
   )
 }

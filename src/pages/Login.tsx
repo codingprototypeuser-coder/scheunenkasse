@@ -11,6 +11,7 @@ import { Installationshinweis } from '../components/Installationshinweis'
 import { Aussenseite } from '../components/Aussenseite'
 import { Warten } from '../components/Warten'
 import { Augensymbol } from '../components/Augensymbol'
+import { Versionsnummer } from '../components/Versionsnummer'
 
 /**
  * Anmeldung mit Anmeldename und Passwort (F-01).
@@ -264,6 +265,8 @@ export function Login() {
       <p className="text-sm text-text-schwach">
         Neue Zugänge legt ein Admin an. Wer sich nicht anmelden kann, wendet sich an ihn.
       </p>
+
+      <Versionsnummer />
     </Aussenseite>
   )
 }
