@@ -793,6 +793,10 @@ describe('EINSTIEG zum Installieren als App', () => {
     expect(einstieg).toContain('nicht „Verknüpfung erstellen“')
   })
 
+  it('verweist auf den Knopf, wo der Browser ihn anbietet', () => {
+    expect(einstieg).toContain('Bietet der Browser es an, steht darüber der Knopf „Als App installieren“.')
+  })
+
   it('sagt, woran man eine blosse Verknuepfung erkennt', () => {
     expect(einstieg).toContain('ist es nur eine Verknüpfung: Symbol löschen und noch einmal installieren.')
     expect(einstieg).toContain('Ein älteres Symbol der Scheunenkasse auf dem Startbildschirm vorher löschen.')
