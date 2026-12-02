@@ -288,4 +288,16 @@ Feature-Branch je Etappe, Conventional Commits, Fast-Forward-Merge auf `main`.
 Deploy-Befehl zu fahren. Datenbankmigrationen gehen dem Deploy voraus, nie
 umgekehrt.
 
+**Der Commit-Typ ist die Versionsnummer** (Spezifikation 3.62). Nach jedem
+Push auf `main` vergibt `.github/workflows/release.yml` die nächste Version:
+`feat` hebt MINOR, `fix` und `perf` heben PATCH, `!` oder `BREAKING CHANGE:`
+heben MAJOR, alles andere erzeugt keine. Ein Fix an einem Werkzeug, der an der
+App nichts ändert, heißt deshalb `chore(...)` oder `build(...)`, nicht
+`fix(...)`. Die Action schreibt `chore(release): X.Y.Z` zurück auf `main`; vor
+dem nächsten Fast-Forward-Merge also `git pull --ff-only` und den Branch
+darauf rebasen. Die Version steht nie von Hand in `package.json`, und die
+Release-Nachricht bekommt nie `[skip ci]`: Netlify übersprünge den Commit, und
+die Nummer in der App liefe hinterher (`scripts/release-konfig.test.mjs`).
+Live ist eine Version erst, wenn die Anmeldeseite sie zeigt.
+
 Keine veraendernden End-to-End-Tests gegen Produktion.
