@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { BESTAETIGUNG_WARTET_SATZ } from './anlass.ts'
 import { BARGELD_LEER, BARGELD_TITEL, PAUSCHALEN_TITEL, UEBERGABE_NEGATIV_SATZ } from './bargeldtext.ts'
 import {
-  DEV_NICHT_FREIGEGEBEN, INHALT_UNLESBAR, MailinhaltFehler, POSTFACH_FEHLT, mailinhalt, versandfehlerSatz,
+  DEV_NICHT_FREIGEGEBEN, FUSSZEILE_CODE, FUSSZEILE_HINWEIS, INHALT_UNLESBAR, MailinhaltFehler, POSTFACH_FEHLT, mailinhalt,
+  versandfehlerSatz,
 } from './mailinhalt.ts'
 import type { AbgeholteMail, Blatt, Mailinhalt, Teil } from './mailinhalt.ts'
 import {
   APP_URL, BERICHT_V1, BERICHT_V2, BERICHT_V4, DATEN_ABRECHNUNG, DATEN_MONAT, DATEN_MONAT_FASSUNGEN, DATEN_MONAT_NEU,
   DATEN_MONAT_V4, MAIL_ABRECHNUNG, MAIL_MONAT, MAIL_TEST, NAME_GELDEINTRAG, NAME_MIT_FREMDEN_ZEICHEN, NAME_MITGEZAEHLT,
   PAUSCHALE_KOMMENTAR,
+  ANMELDENAME, ANMELDENAME_ADRESSE, CODE_MAILS, DATEN_ADRESSE_BESTAETIGEN, DATEN_PASSWORT_GEAENDERT, DATEN_RUECKSETZCODE,
+  DATEN_STARTCODE, MAIL_ADRESSE_BESTAETIGEN, MAIL_ADRESSE_GEAENDERT, MAIL_PASSWORT_GEAENDERT, MAIL_RUECKSETZCODE,
+  MAIL_STARTCODE, SCHLUESSEL,
 } from './mailinhalt.fixtures.ts'
 import {
   MONAT_KOPF_ABRECHNUNGEN, MONAT_KOPF_LIEFERUNGEN, MONAT_KOPF_PAUSCHALEN, MONAT_LEER_LIEFERUNGEN, MONAT_LEER_PAUSCHALEN,
@@ -458,6 +462,119 @@ describe('Review Focus 4: alte Fassungen und fehlende Werte', () => {
   })
 })
 
+describe('Code-Mails (Spez 3.66)', () => {
+  const WARNSATZ = 'Warst du das nicht? Dann sag bitte sofort einem Admin Bescheid.'
+
+  it('haben je Mailart ihren Betreff und keinen Anhang', () => {
+    const erwartet: [AbgeholteMail, string][] = [
+      [MAIL_STARTCODE, 'Dein Zugang zur Scheunenkasse'],
+      [MAIL_RUECKSETZCODE, 'Dein Code für ein neues Passwort'],
+      [MAIL_ADRESSE_BESTAETIGEN, 'Bitte bestätige deine Adresse'],
+      [MAIL_PASSWORT_GEAENDERT, 'Dein Passwort wurde geändert'],
+      [MAIL_ADRESSE_GEAENDERT, 'Deine Adresse in der Scheunenkasse wurde geändert'],
+    ]
+    for (const [mail, betreff] of erwartet) {
+      const inhalt = mailinhalt(mail, APP_URL)
+      expect(inhalt.betreff).toBe(betreff)
+      expect(inhalt.anhang).toBeNull()
+    }
+  })
+
+  it('Startcode: Satz, Link mit dem Code im Fragment, Code als Zeile, Gültigkeit als Uhrzeit', () => {
+    const text = mailinhalt(MAIL_STARTCODE, APP_URL).text
+    expect(absaetze(mailinhalt(MAIL_STARTCODE, APP_URL))).toEqual([
+      'Für dich wurde ein Zugang angelegt. Leg jetzt dein Passwort fest:',
+      `${APP_URL}/passwort-neu#code=12345678`,
+      'Dein Code: 1234 5678\nEr gilt bis 14:30 Uhr.',
+      FUSSZEILE_CODE,
+    ])
+    expect(text).toContain('#code=')
+  })
+
+  it('Startcode: nennt keinen Anmeldenamen, auch wenn die Daten einen tragen', () => {
+    const mail = mitDaten(MAIL_STARTCODE, { code: { ...DATEN_STARTCODE.code, anmeldename: ANMELDENAME } })
+    const text = mailinhalt(mail, APP_URL).text
+    expect(text).not.toContain(ANMELDENAME)
+    expect(text).not.toContain('Anmeldename')
+    expect(text).not.toContain('#name=')
+  })
+
+  it('Rücksetzcode: nennt den Anmeldenamen und trägt ihn mit dem Code im Fragment', () => {
+    const text = mailinhalt(MAIL_RUECKSETZCODE, APP_URL).text
+    expect(text).toContain('Dein Anmeldename: anna')
+    expect(text).toContain(`${APP_URL}/passwort-neu#name=anna&code=12345678`)
+    expect(text).toContain('Dein Code: 1234 5678\nEr gilt bis 14:30 Uhr.')
+    expect(absaetze(mailinhalt(MAIL_RUECKSETZCODE, APP_URL)).at(-1)).toBe(FUSSZEILE_CODE)
+  })
+
+  it('Rücksetzcode: kodiert einen Anmeldenamen, der eine Adresse ist, für den Link', () => {
+    const mail = mitDaten(MAIL_RUECKSETZCODE, { code: { ...DATEN_RUECKSETZCODE.code, anmeldename: ANMELDENAME_ADRESSE } })
+    const text = mailinhalt(mail, APP_URL).text
+    expect(text).toContain(`Dein Anmeldename: ${ANMELDENAME_ADRESSE}`)
+    expect(text).toContain(`#name=${encodeURIComponent(ANMELDENAME_ADRESSE)}&code=12345678`)
+  })
+
+  it('Bestätigung: Link mit dem Schlüssel im Fragment, Hinweis auf die Anmeldung, Gültigkeit als Datum', () => {
+    const text = mailinhalt(MAIL_ADRESSE_BESTAETIGEN, APP_URL).text
+    expect(text).toContain(`${APP_URL}/adresse-bestaetigen#${SCHLUESSEL}`)
+    expect(text).toContain('Melde dich dafür mit deinem Konto an.')
+    expect(text).toContain('09.12.2026')
+    expect(absaetze(mailinhalt(MAIL_ADRESSE_BESTAETIGEN, APP_URL)).at(-1)).toBe(FUSSZEILE_CODE)
+  })
+
+  it('Passwort geändert: nennt Zeitpunkt und Anmeldenamen und den Warnsatz', () => {
+    const text = mailinhalt(MAIL_PASSWORT_GEAENDERT, APP_URL).text
+    expect(text).toContain('am 02.12.2026 um 14:00 Uhr')
+    expect(text).toContain('Dein Anmeldename: anna')
+    expect(text).toContain(WARNSATZ)
+    expect(text).not.toContain('ignorieren')
+    expect(absaetze(mailinhalt(MAIL_PASSWORT_GEAENDERT, APP_URL)).at(-1)).toBe(FUSSZEILE_HINWEIS)
+  })
+
+  it('Passwort geändert: ohne Anmeldenamen fehlt nur dessen Zeile', () => {
+    const mail = mitDaten(MAIL_PASSWORT_GEAENDERT, { hinweis: { ...DATEN_PASSWORT_GEAENDERT.hinweis, anmeldename: null } })
+    const text = mailinhalt(mail, APP_URL).text
+    expect(text).not.toContain('Anmeldename')
+    expect(text).toContain(WARNSATZ)
+  })
+
+  it('Adresse geändert: sagt, dass Mails anderswohin gehen, warnt und nennt keine Adresse', () => {
+    const inhalt = mailinhalt(MAIL_ADRESSE_GEAENDERT, APP_URL)
+    expect(inhalt.text).toContain('Ab jetzt gehen Mails an eine andere Adresse.')
+    expect(inhalt.text).toContain(WARNSATZ)
+    expect(inhalt.text).not.toContain('ignorieren')
+    expect(gelesen(inhalt).replaceAll(APP_URL, '')).not.toContain('@')
+    expect(absaetze(inhalt).at(-1)).toBe(FUSSZEILE_HINWEIS)
+  })
+
+  it('ohne Adresse der App: keine Zeile mit http, der Code steht trotzdem da', () => {
+    for (const url of [null, '', '  ']) {
+      for (const mail of CODE_MAILS) {
+        const text = mailinhalt(mail, url).text
+        expect(text.split('\n').some((zeile) => zeile.includes('http'))).toBe(false)
+      }
+      expect(mailinhalt(MAIL_STARTCODE, url).text).toContain('Dein Code: 1234 5678')
+      expect(mailinhalt(MAIL_RUECKSETZCODE, url).text).toContain('Dein Code: 1234 5678')
+    }
+  })
+
+  it('tragen nie die Fußzeile der Benachrichtigungen', () => {
+    for (const mail of CODE_MAILS) expect(gelesen(mailinhalt(mail, APP_URL))).not.toContain('„E-Mails empfangen“')
+  })
+
+  it('ergeben kein null, NaN oder undefined', () => {
+    const faelle = [
+      ...CODE_MAILS,
+      mitDaten(MAIL_PASSWORT_GEAENDERT, { hinweis: { ...DATEN_PASSWORT_GEAENDERT.hinweis, anmeldename: null } }),
+      mitDaten(MAIL_ADRESSE_GEAENDERT, { hinweis: { am: DATEN_PASSWORT_GEAENDERT.hinweis.am } }),
+    ]
+    for (const mail of faelle) {
+      const alles = gelesen(mailinhalt(mail, APP_URL))
+      for (const wort of ['null', 'NaN', 'undefined']) expect(alles).not.toContain(wort)
+    }
+  })
+})
+
 describe('Unlesbare Daten', () => {
   const kaputt: [string, AbgeholteMail][] = [
     ['daten kein Objekt', mitDaten(MAIL_ABRECHNUNG, 'kaputt')],
@@ -501,6 +618,29 @@ describe('Unlesbare Daten', () => {
     ['ohne monatsabrechnung', mitDaten(MAIL_MONAT, {})],
     ['test ohne angelegt_am', mitDaten(MAIL_TEST, { test: {} })],
     ['unbekannter Anlass', { ...MAIL_TEST, anlass: 'sonstwas' as AbgeholteMail['anlass'] }],
+    ['Startcode ohne code', mitDaten(MAIL_STARTCODE, {})],
+    ['Startcode mit Buchstaben im Code', mitDaten(MAIL_STARTCODE, { code: { ...DATEN_STARTCODE.code, code: '12ab5678' } })],
+    ['Startcode mit sieben Ziffern', mitDaten(MAIL_STARTCODE, { code: { ...DATEN_STARTCODE.code, code: '1234567' } })],
+    ['Startcode mit Code als Zahl', mitDaten(MAIL_STARTCODE, { code: { ...DATEN_STARTCODE.code, code: 12345678 } })],
+    ['Startcode mit unlesbarer Gültigkeit', mitDaten(MAIL_STARTCODE, { code: { ...DATEN_STARTCODE.code, gueltig_bis: 'bald' } })],
+    ['Rücksetzcode mit Buchstaben im Code', mitDaten(MAIL_RUECKSETZCODE, { code: { ...DATEN_RUECKSETZCODE.code, code: '12ab5678' } })],
+    ['Rücksetzcode ohne Anmeldenamen', mitDaten(MAIL_RUECKSETZCODE, { code: { ...DATEN_RUECKSETZCODE.code, anmeldename: null } })],
+    ['Rücksetzcode mit leerem Anmeldenamen', mitDaten(MAIL_RUECKSETZCODE, { code: { ...DATEN_RUECKSETZCODE.code, anmeldename: ' ' } })],
+    ['Bestätigung ohne bestaetigung', mitDaten(MAIL_ADRESSE_BESTAETIGEN, {})],
+    ['Bestätigung mit kurzem Schlüssel', mitDaten(MAIL_ADRESSE_BESTAETIGEN, {
+      bestaetigung: { ...DATEN_ADRESSE_BESTAETIGEN.bestaetigung, schluessel: 'abc' },
+    })],
+    ['Bestätigung mit großen Hexzeichen', mitDaten(MAIL_ADRESSE_BESTAETIGEN, {
+      bestaetigung: { ...DATEN_ADRESSE_BESTAETIGEN.bestaetigung, schluessel: SCHLUESSEL.toUpperCase() },
+    })],
+    ['Bestätigung mit Schlüssel null (nach dem Versand geleert)', mitDaten(MAIL_ADRESSE_BESTAETIGEN, {
+      bestaetigung: { ...DATEN_ADRESSE_BESTAETIGEN.bestaetigung, schluessel: null },
+    })],
+    ['Hinweis ohne hinweis', mitDaten(MAIL_PASSWORT_GEAENDERT, {})],
+    ['Hinweis mit unlesbarem Zeitpunkt', mitDaten(MAIL_ADRESSE_GEAENDERT, { hinweis: { am: 'gestern', anmeldename: ANMELDENAME } })],
+    ['Hinweis mit Anmeldename, der kein Text ist', mitDaten(MAIL_PASSWORT_GEAENDERT, {
+      hinweis: { ...DATEN_PASSWORT_GEAENDERT.hinweis, anmeldename: 3 },
+    })],
   ]
 
   it.each(kaputt)('wirft MailinhaltFehler: %s', (_fall, mail) => {
@@ -572,8 +712,9 @@ describe('Feste Saetze', () => {
       ...DATEN_MONAT_FASSUNGEN.map((d) => mitDaten(MAIL_MONAT, d)),
       abrechnungMit({ uebergabe_cent: -300, korrigiert: true, anlass_art: 'schulung', anlass_notiz: 'x' }),
       abrechnungMit({}, []),
+      ...CODE_MAILS,
     ].map((m) => gelesen(mailinhalt(m, APP_URL)))
-    const feste = [POSTFACH_FEHLT, DEV_NICHT_FREIGEGEBEN, INHALT_UNLESBAR, versandfehlerSatz(null)]
+    const feste = [POSTFACH_FEHLT, DEV_NICHT_FREIGEGEBEN, INHALT_UNLESBAR, versandfehlerSatz(null), FUSSZEILE_CODE, FUSSZEILE_HINWEIS]
     for (const text of [...inhalte, ...feste]) expect(text).not.toMatch(GEDANKENSTRICHE)
   })
 })

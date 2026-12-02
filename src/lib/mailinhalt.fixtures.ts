@@ -15,7 +15,8 @@
  */
 
 import type {
-  AbgeholteMail, AbrechnungDatenRoh, MonatsabrechnungDatenRoh, TestDatenRoh,
+  AbgeholteMail, AbrechnungDatenRoh, BestaetigungDatenRoh, HinweisDatenRoh, MonatsabrechnungDatenRoh,
+  RuecksetzcodeDatenRoh, StartcodeDatenRoh, TestDatenRoh,
 } from './mailinhalt.ts'
 import type { BerichtDatenRoh } from './monatsbericht.ts'
 
@@ -252,3 +253,90 @@ export const MAIL_TEST = {
   versuch: 1,
   daten: DATEN_TEST,
 } satisfies AbgeholteMail
+
+// ---------------------------------------------------------------------------
+// Code-Mails (Spezifikation 3.66), Form wie private.mail_daten in
+// 20261202100000_ruecksetzung_mail_ausgang.sql
+// ---------------------------------------------------------------------------
+
+/** Ein Code, wie passwort_ruecksetzung ihn haelt: acht Ziffern. */
+export const CODE = '12345678'
+/** Gilt bis 14:30 in Berlin (Winterzeit, UTC+1). */
+export const CODE_GUELTIG_BIS = '2026-12-02T13:30:00+00:00'
+export const ANMELDENAME = 'anna'
+/** Ein Anmeldename, der selbst eine Adresse ist (Konten mit echter Anmeldeadresse). */
+export const ANMELDENAME_ADRESSE = 'anna.admin@example.org'
+/** 64 Hexzeichen, klein, wie private.adresse_bestaetigung.schluessel. */
+export const SCHLUESSEL = '0123456789abcdef'.repeat(4)
+
+export const DATEN_STARTCODE = {
+  code: { code: CODE, gueltig_bis: CODE_GUELTIG_BIS },
+} satisfies StartcodeDatenRoh
+
+export const MAIL_STARTCODE = {
+  id: '7d1f3a52-0c55-4b8e-a3a1-9a1b2c3d0004',
+  anlass: 'startcode',
+  adresse: 'neu@example.org',
+  versuch: 1,
+  daten: DATEN_STARTCODE,
+} satisfies AbgeholteMail
+
+export const DATEN_RUECKSETZCODE = {
+  code: { code: CODE, gueltig_bis: CODE_GUELTIG_BIS, anmeldename: ANMELDENAME },
+} satisfies RuecksetzcodeDatenRoh
+
+export const MAIL_RUECKSETZCODE = {
+  id: '7d1f3a52-0c55-4b8e-a3a1-9a1b2c3d0005',
+  anlass: 'ruecksetzcode',
+  adresse: 'anna@example.org',
+  versuch: 1,
+  daten: DATEN_RUECKSETZCODE,
+} satisfies AbgeholteMail
+
+/** Gilt bis zum 09.12.2026, 14:30 in Berlin. */
+export const DATEN_ADRESSE_BESTAETIGEN = {
+  bestaetigung: { schluessel: SCHLUESSEL, gueltig_bis: '2026-12-09T13:30:00+00:00' },
+} satisfies BestaetigungDatenRoh
+
+export const MAIL_ADRESSE_BESTAETIGEN = {
+  id: '7d1f3a52-0c55-4b8e-a3a1-9a1b2c3d0006',
+  anlass: 'adresse_bestaetigen',
+  adresse: 'anna@example.org',
+  versuch: 1,
+  daten: DATEN_ADRESSE_BESTAETIGEN,
+} satisfies AbgeholteMail
+
+/** Eingereiht am 02.12.2026 um 14:00 in Berlin. */
+export const DATEN_PASSWORT_GEAENDERT = {
+  hinweis: { am: '2026-12-02T13:00:00+00:00', anmeldename: ANMELDENAME },
+} satisfies HinweisDatenRoh
+
+export const MAIL_PASSWORT_GEAENDERT = {
+  id: '7d1f3a52-0c55-4b8e-a3a1-9a1b2c3d0007',
+  anlass: 'passwort_geaendert',
+  adresse: 'anna@example.org',
+  versuch: 1,
+  daten: DATEN_PASSWORT_GEAENDERT,
+} satisfies AbgeholteMail
+
+/**
+ * Der Anmeldename ist hier eine Adresse: So bedeutet die Pruefung „nennt
+ * keine Adresse“ etwas, denn die neue Adresse liefert mail_daten gar nicht.
+ */
+export const DATEN_ADRESSE_GEAENDERT = {
+  hinweis: { am: '2026-12-02T13:00:00+00:00', anmeldename: ANMELDENAME_ADRESSE },
+} satisfies HinweisDatenRoh
+
+export const MAIL_ADRESSE_GEAENDERT = {
+  id: '7d1f3a52-0c55-4b8e-a3a1-9a1b2c3d0008',
+  anlass: 'adresse_geaendert',
+  // Die alte Adresse: Diese Mailart behaelt die beim Einreihen festgehaltene.
+  adresse: 'alt@example.org',
+  versuch: 1,
+  daten: DATEN_ADRESSE_GEAENDERT,
+} satisfies AbgeholteMail
+
+/** Alle fuenf Code-Mails, fuer Pruefungen ueber alle. */
+export const CODE_MAILS: readonly AbgeholteMail[] = [
+  MAIL_STARTCODE, MAIL_RUECKSETZCODE, MAIL_ADRESSE_BESTAETIGEN, MAIL_PASSWORT_GEAENDERT, MAIL_ADRESSE_GEAENDERT,
+]

@@ -55,7 +55,10 @@ import type { BerichtDatenRoh, MonatsberichtDaten } from './monatsbericht.ts'
 // Die Formen
 // ---------------------------------------------------------------------------
 
-export type MailAnlass = 'abrechnung_wartet' | 'monatsabrechnung' | 'test'
+export type MailAnlass =
+  | 'abrechnung_wartet' | 'monatsabrechnung' | 'test'
+  // Die Code-Mails (Spezifikation 3.66)
+  | 'startcode' | 'ruecksetzcode' | 'adresse_bestaetigen' | 'passwort_geaendert' | 'adresse_geaendert'
 
 /** Ein Element der Antwort von public.mail_abholen. */
 export interface AbgeholteMail {
@@ -144,6 +147,30 @@ export interface MonatsabrechnungDatenRoh {
 
 export interface TestDatenRoh {
   test: { angelegt_am: string }
+}
+
+/** `daten` bei startcode: ohne Anmeldenamen (Spezifikation 3.66, 5.1 a). */
+export interface StartcodeDatenRoh {
+  code: { code: string; gueltig_bis: string }
+}
+
+/** `daten` bei ruecksetzcode: mit dem Namen, den die Person beim Anmelden eintippt. */
+export interface RuecksetzcodeDatenRoh {
+  code: { code: string; gueltig_bis: string; anmeldename: string }
+}
+
+/** `daten` bei adresse_bestaetigen: der Schluessel im Klartext, bis zum Versand. */
+export interface BestaetigungDatenRoh {
+  bestaetigung: { schluessel: string; gueltig_bis: string }
+}
+
+/**
+ * `daten` bei passwort_geaendert und adresse_geaendert. `am` ist der
+ * Zeitpunkt des Einreihens; der Anmeldename fehlt, wenn das Profil kein
+ * Anmeldekonto (mehr) hat.
+ */
+export interface HinweisDatenRoh {
+  hinweis: { am: string; anmeldename: string | null }
 }
 
 // ---------------------------------------------------------------------------
@@ -360,6 +387,42 @@ function testAusRoh(wert: unknown): { angelegtAm: string } {
   return { angelegtAm: zeitpunkt(t, 'angelegt_am', 'test') }
 }
 
+/**
+ * Der Code aus passwort_ruecksetzung: genau acht Ziffern. Alles andere
+ * stuende falsch im Link und in der Zeile, die jemand abtippt.
+ */
+function codeAusRoh(wert: unknown, mitAnmeldename: boolean): { code: string; gueltigBis: string; anmeldename: string | null } {
+  const daten = objekt(wert, 'daten')
+  const s = 'code'
+  const c = objekt(daten.code, s)
+  const code = zeichenkette(c, 'code', s)
+  if (!/^\d{8}$/.test(code)) throw new MailinhaltFehler(`${s}.code`)
+  let anmeldename: string | null = null
+  if (mitAnmeldename) {
+    anmeldename = zeichenkette(c, 'anmeldename', s)
+    if (anmeldename.trim() === '') throw new MailinhaltFehler(`${s}.anmeldename`)
+  }
+  return { code, gueltigBis: zeitpunkt(c, 'gueltig_bis', s), anmeldename }
+}
+
+/** Der Schluessel aus private.adresse_bestaetigung: 64 kleine Hexzeichen. */
+function bestaetigungAusRoh(wert: unknown): { schluessel: string; gueltigBis: string } {
+  const daten = objekt(wert, 'daten')
+  const s = 'bestaetigung'
+  const b = objekt(daten.bestaetigung, s)
+  const schluessel = zeichenkette(b, 'schluessel', s)
+  if (!/^[0-9a-f]{64}$/.test(schluessel)) throw new MailinhaltFehler(`${s}.schluessel`)
+  return { schluessel, gueltigBis: zeitpunkt(b, 'gueltig_bis', s) }
+}
+
+function hinweisAusRoh(wert: unknown): { am: string; anmeldename: string | null } {
+  const daten = objekt(wert, 'daten')
+  const s = 'hinweis'
+  const h = objekt(daten.hinweis, s)
+  const anmeldename = textOderNichts(h, 'anmeldename', s)
+  return { am: zeitpunkt(h, 'am', s), anmeldename: anmeldename === null || anmeldename.trim() === '' ? null : anmeldename }
+}
+
 // ---------------------------------------------------------------------------
 // Die Mail
 // ---------------------------------------------------------------------------
@@ -370,6 +433,37 @@ const FUSSZEILE = 'Diese Mail kommt von der Scheunenkasse. „E-Mails empfangen�
 function mailtext(absaetze: string[], appUrl: string | null): string {
   const url = appUrl === null ? '' : appUrl.trim()
   return [...absaetze, ...(url === '' ? [] : [`Zur App: ${url}`]), FUSSZEILE].join('\n\n')
+}
+
+/**
+ * Die Fusszeile der Code-Mails (Spezifikation 3.66). Der Schalter „E-Mails
+ * empfangen“ gilt fuer sie nicht; ihn zu nennen waere falsch.
+ */
+export const FUSSZEILE_CODE = 'Diese Mail kommt von der Scheunenkasse. Du hast das nicht angefordert? Dann kannst du sie ignorieren.'
+
+/**
+ * Die Fusszeile der beiden Hinweise (Passwort, Adresse geaendert). Sie zaehlen
+ * zu den Code-Mails, sagen aber nicht „ignorieren“: Ihr Warnsatz verlangt
+ * das Gegenteil.
+ */
+export const FUSSZEILE_HINWEIS = 'Diese Mail kommt von der Scheunenkasse.'
+
+const WARNSATZ = 'Warst du das nicht? Dann sag bitte sofort einem Admin Bescheid.'
+
+/** Die Adresse der App ohne Leerraum; null, wenn keine da ist. */
+function appAdresse(appUrl: string | null): string | null {
+  const url = appUrl === null ? '' : appUrl.trim()
+  return url === '' ? null : url
+}
+
+/** Absaetze mit eigener Fusszeile; `null` faellt weg (etwa der Link ohne Adresse der App). */
+function codeMailtext(absaetze: (string | null)[], fusszeile: string): string {
+  return [...absaetze.filter((a): a is string => a !== null), fusszeile].join('\n\n')
+}
+
+/** Der Code als Zeile zum Abtippen, darunter die Gueltigkeit (eine Stunde: die Uhrzeit genuegt). */
+function codeZeilen(code: string, gueltigBis: string): string {
+  return `Dein Code: ${code.slice(0, 4)} ${code.slice(4)}\nEr gilt bis ${formatiereUhrzeit(gueltigBis)} Uhr.`
 }
 
 function paar(name: string, wert: string): Teil {
@@ -556,6 +650,86 @@ function testmail(daten: unknown, appUrl: string | null): Mailinhalt {
   }
 }
 
+// Der Code steht nur im Fragment (#...): Es geht nie an einen Server und
+// landet in keinem Zugriffsprotokoll.
+
+function startcodemail(daten: unknown, appUrl: string | null): Mailinhalt {
+  // Ohne Anmeldenamen, auch wenn die Daten einen truegen: Bei einer
+  // vertippten Adresse haette der Fremde sonst Code und Namen (5.1 a).
+  const { code, gueltigBis } = codeAusRoh(daten, false)
+  const url = appAdresse(appUrl)
+  return {
+    betreff: 'Dein Zugang zur Scheunenkasse',
+    text: codeMailtext([
+      'Für dich wurde ein Zugang angelegt. Leg jetzt dein Passwort fest:',
+      url === null ? null : `${url}/passwort-neu#code=${code}`,
+      codeZeilen(code, gueltigBis),
+    ], FUSSZEILE_CODE),
+    anhang: null,
+  }
+}
+
+function ruecksetzcodemail(daten: unknown, appUrl: string | null): Mailinhalt {
+  const { code, gueltigBis, anmeldename } = codeAusRoh(daten, true)
+  const name = anmeldename ?? ''
+  const url = appAdresse(appUrl)
+  return {
+    betreff: 'Dein Code für ein neues Passwort',
+    text: codeMailtext([
+      'Für dein Konto wurde ein neues Passwort angefordert. Leg es hier fest:',
+      `Dein Anmeldename: ${name}`,
+      url === null ? null : `${url}/passwort-neu#name=${encodeURIComponent(name)}&code=${code}`,
+      codeZeilen(code, gueltigBis),
+    ], FUSSZEILE_CODE),
+    anhang: null,
+  }
+}
+
+function bestaetigungsmail(daten: unknown, appUrl: string | null): Mailinhalt {
+  const { schluessel, gueltigBis } = bestaetigungAusRoh(daten)
+  const url = appAdresse(appUrl)
+  return {
+    betreff: 'Bitte bestätige deine Adresse',
+    text: codeMailtext([
+      'Bitte bestätige, dass Mails der Scheunenkasse an diese Adresse gehen sollen. Öffne dazu den Link:',
+      url === null ? null : `${url}/adresse-bestaetigen#${schluessel}`,
+      `Melde dich dafür mit deinem Konto an. Der Link gilt bis zum ${formatiereDatum(gueltigBis)}.`,
+    ], FUSSZEILE_CODE),
+    anhang: null,
+  }
+}
+
+function passwortGeaendertMail(daten: unknown, appUrl: string | null): Mailinhalt {
+  const { am, anmeldename } = hinweisAusRoh(daten)
+  const url = appAdresse(appUrl)
+  return {
+    betreff: 'Dein Passwort wurde geändert',
+    text: codeMailtext([
+      `Dein Passwort für die Scheunenkasse wurde am ${formatiereDatum(am)} um ${formatiereUhrzeit(am)} Uhr geändert.`,
+      anmeldename === null ? null : `Dein Anmeldename: ${anmeldename}`,
+      WARNSATZ,
+      url === null ? null : `Zur App: ${url}`,
+    ], FUSSZEILE_HINWEIS),
+    anhang: null,
+  }
+}
+
+function adresseGeaendertMail(daten: unknown, appUrl: string | null): Mailinhalt {
+  // Ohne Anmeldenamen und ohne neue Adresse: Bei Konten mit echter
+  // Anmeldeadresse waere der Name selbst eine Adresse, womoeglich die neue.
+  const { am } = hinweisAusRoh(daten)
+  const url = appAdresse(appUrl)
+  return {
+    betreff: 'Deine Adresse in der Scheunenkasse wurde geändert',
+    text: codeMailtext([
+      `Am ${formatiereDatum(am)} um ${formatiereUhrzeit(am)} Uhr wurde deine Adresse in der Scheunenkasse geändert. Ab jetzt gehen Mails an eine andere Adresse.`,
+      WARNSATZ,
+      url === null ? null : `Zur App: ${url}`,
+    ], FUSSZEILE_HINWEIS),
+    anhang: null,
+  }
+}
+
 /**
  * Betreff, Text und Anhang einer abgeholten Zeile. `appUrl` ist die Adresse
  * der App fuer den Link (Secret der Funktion); ohne sie fehlt die Linkzeile.
@@ -569,6 +743,16 @@ export function mailinhalt(mail: AbgeholteMail, appUrl: string | null): Mailinha
       return monatsmail(mail.daten, appUrl)
     case 'test':
       return testmail(mail.daten, appUrl)
+    case 'startcode':
+      return startcodemail(mail.daten, appUrl)
+    case 'ruecksetzcode':
+      return ruecksetzcodemail(mail.daten, appUrl)
+    case 'adresse_bestaetigen':
+      return bestaetigungsmail(mail.daten, appUrl)
+    case 'passwort_geaendert':
+      return passwortGeaendertMail(mail.daten, appUrl)
+    case 'adresse_geaendert':
+      return adresseGeaendertMail(mail.daten, appUrl)
     default:
       // Der Typ schliesst das aus; die Datenbank koennte einen neuen Anlass
       // kennen, den dieser Stand noch nicht kennt.
