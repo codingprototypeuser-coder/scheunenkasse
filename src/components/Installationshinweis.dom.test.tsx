@@ -9,7 +9,7 @@ import { Installationshinweis } from './Installationshinweis'
  * die echte (src/lib/installationsweg.ts), gefuettert mit echten Kennungen.
  */
 const steuerung = vi.hoisted(() => ({
-  stand: { angebot: false, ergebnis: null, alsApp: false } as Installationsstand,
+  stand: { angebot: false, ergebnis: null, alsApp: false, dialogOffen: false } as Installationsstand,
   installieren: vi.fn<() => Promise<void>>(async () => {}),
 }))
 
@@ -32,11 +32,11 @@ const SATZ_IPHONE =
   'Auf dem iPhone: „Teilen“ tippen, dann „Zum Home-Bildschirm“, und „Als Web-App öffnen“ eingeschaltet lassen.'
 const SATZ_IPHONE_ANDERER = 'Zum Installieren die Kasse auf dem iPhone in Safari öffnen.'
 const SATZ_SAMSUNG = 'Zum Installieren die Kasse in Chrome öffnen.'
-const SATZ_ERFOLG = 'Installiert. Die Kasse liegt jetzt auf dem Startbildschirm.'
+const SATZ_ERFOLG = 'Installiert. Die Kasse ist jetzt als App auf diesem Gerät.'
 const SATZ_FEHLER = 'Installieren hat nicht geklappt. Im Menü des Browsers geht es auch.'
 
 function stand(teil: Partial<Installationsstand>) {
-  steuerung.stand = { angebot: false, ergebnis: null, alsApp: false, ...teil }
+  steuerung.stand = { angebot: false, ergebnis: null, alsApp: false, dialogOffen: false, ...teil }
 }
 
 beforeEach(() => {

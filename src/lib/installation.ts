@@ -29,9 +29,15 @@ export interface Installationsstand {
   ergebnis: Installationsergebnis
   /** Die Kasse laeuft schon als installierte App. */
   alsApp: boolean
+  /**
+   * Der Dialog des Browsers ist offen. Der Baustein haelt Knopf und
+   * Statusregion in dieser Zeit stehen, sonst verschwaende die Region und die
+   * Ansage des Ergebnisses kaeme in einem neuen Element (verschluckt).
+   */
+  dialogOffen: boolean
 }
 
-const LEER: Installationsstand = { angebot: false, ergebnis: null, alsApp: false }
+const LEER: Installationsstand = { angebot: false, ergebnis: null, alsApp: false, dialogOffen: false }
 
 let stand: Installationsstand = LEER
 let gehaltenes: BeforeInstallPromptEvent | null = null
@@ -71,7 +77,7 @@ export function installationAbfangen(fenster: Window): () => void {
   }
   const beiInstalliert = () => {
     gehaltenes = null
-    setzen({ angebot: false, ergebnis: 'angenommen' })
+    setzen({ angebot: false, dialogOffen: false, ergebnis: 'angenommen' })
   }
 
   fenster.addEventListener('beforeinstallprompt', beiAngebot)
@@ -98,15 +104,15 @@ export async function installieren(): Promise<void> {
   // Sofort verbrauchen: Ein zweiter Tipp waehrend des Dialogs findet kein
   // Angebot mehr und ruft prompt() nicht ein zweites Mal.
   gehaltenes = null
-  setzen({ angebot: false })
+  setzen({ angebot: false, dialogOffen: true })
   try {
     await ereignis.prompt()
     const { outcome } = await ereignis.userChoice
-    setzen({ ergebnis: outcome === 'accepted' ? 'angenommen' : 'abgelehnt' })
+    setzen({ dialogOffen: false, ergebnis: outcome === 'accepted' ? 'angenommen' : 'abgelehnt' })
   } catch (fehler) {
     // Nicht still: Der Baustein zeigt einen Satz mit dem Weg ueber das Menue.
     console.warn('Der Installationsdialog des Browsers ging nicht auf.', fehler)
-    setzen({ ergebnis: 'fehler' })
+    setzen({ dialogOffen: false, ergebnis: 'fehler' })
   }
 }
 

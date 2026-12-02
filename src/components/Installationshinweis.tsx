@@ -10,7 +10,8 @@ import { Knopf } from './Knopf'
  * Reihenfolge, der erste passende Fall gewinnt:
  * 1. laeuft schon als App: nichts;
  * 2. Ergebnis eines Versuchs: Erfolgs- oder Fehlersatz (abgelehnt: nichts);
- * 3. der Browser bietet an: Knopf, auch in Samsung Internet;
+ * 3. der Browser bietet an oder sein Dialog ist offen: Knopf (waehrend des
+ *    Dialogs gesperrt, damit der Fokus auf ihm bleibt), auch in Samsung Internet;
  * 4. iPhone/iPad oder Samsung Internet ohne Angebot: Satz zum richtigen Weg;
  * 5. sonst nichts. Der Absatz „Als App auf dem Handy“ in der Hilfe ist der
  *    Rueckfall nach N-02.
@@ -29,23 +30,23 @@ export function Installationshinweis({
   kennung?: string
   beruehrungspunkte?: number
 }) {
-  const { angebot, ergebnis, alsApp } = useInstallation()
+  const { angebot, ergebnis, alsApp, dialogOffen } = useInstallation()
 
   if (alsApp || ergebnis === 'abgelehnt') return null
 
   const statussatz =
     ergebnis === 'angenommen'
-      ? 'Installiert. Die Kasse liegt jetzt auf dem Startbildschirm.'
+      ? 'Installiert. Die Kasse ist jetzt als App auf diesem Gerät.'
       : ergebnis === 'fehler'
         ? 'Installieren hat nicht geklappt. Im Menü des Browsers geht es auch.'
         : null
 
-  if (statussatz !== null || angebot) {
+  if (statussatz !== null || angebot || dialogOffen) {
     return (
       <div className="flex flex-col items-start gap-2">
-        {angebot && (
+        {(angebot || dialogOffen) && (
           <>
-            <Knopf type="button" onClick={() => void installieren()}>
+            <Knopf type="button" aria-disabled={dialogOffen} onClick={() => void installieren()}>
               Als App installieren
             </Knopf>
             <p className="text-sm text-text-schwach">Dann öffnet sich die Kasse ohne Adresszeile.</p>
