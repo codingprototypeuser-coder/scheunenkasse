@@ -127,25 +127,12 @@ describe('Hilfeseite', () => {
     expect(abschnitte()).toContain('Nutzer')
   })
 
-  it('zeigt „Architektur" nicht einem Benutzer', () => {
-    baue('benutzer')
+  it.each(['benutzer', 'verwalter', 'admin'] as const)('zeigt „Architektur“ keiner Rolle mehr, auch nicht %s (3.65)', (rolle) => {
+    // Die Karte fuer Admins entfiel am 02.12.2026 auf Wunsch des Inhabers.
+    baue(rolle)
+
     expect(abschnitte()).not.toContain('Architektur')
-  })
-
-  it('zeigt „Architektur" nicht einer Verwalterin', () => {
-    baue('verwalter')
-    expect(abschnitte()).not.toContain('Architektur')
-  })
-
-  it('zeigt „Architektur" einer Adminin, mit Verweis auf das Diagramm im neuen Tab', () => {
-    baue('admin')
-
-    expect(abschnitte()).toContain('Architektur')
-    expect(
-      abschnitt('architektur')
-        .getByRole('link', { name: /Architektur-Diagramm öffnen/ })
-        .getAttribute('target'),
-    ).toBe('_blank')
+    expect(document.getElementById('architektur')).toBeNull()
   })
 
   it('zeigt ohne Profil nur die rollenfreien Abschnitte', () => {
@@ -186,7 +173,6 @@ describe('Hilfeseite', () => {
       'Monatsabrechnung',
       'Bons',
       'Nutzer',
-      'Architektur',
       'Begriffe',
     ])
   })

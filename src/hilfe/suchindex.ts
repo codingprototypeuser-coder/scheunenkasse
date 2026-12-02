@@ -1,5 +1,5 @@
 import { alleMenuepunkte } from '../lib/navigation'
-import { ARCHITEKTUR, EINSTIEG, GLOSSAR, HILFE } from './inhalt'
+import { EINSTIEG, GLOSSAR, HILFE } from './inhalt'
 import type { Hilfeabschnitt, Kartenkennung } from './inhalt'
 import { textAus } from './suchtext'
 
@@ -25,10 +25,6 @@ function baueSuchtext(): Readonly<Record<Kartenkennung, string>> {
       'begriffe',
       ['Begriffe', ...GLOSSAR.map((eintrag) => `${eintrag.begriff} ${textAus(eintrag.erklaerung)}`)].join(' '),
     ],
-    // Rollenneutral wie die uebrigen Eintraege hier: Der Suchindex ist
-    // vollstaendig unabhaengig von der Rolle, wie bei 'nutzer' weiter unten
-    // (admin-only per Navigation) — Hilfe.tsx filtert erst beim Rendern.
-    ['architektur', `Architektur ${textAus(ARCHITEKTUR)}`],
   ])
 
   for (const punkt of alleMenuepunkte()) {
