@@ -10,18 +10,21 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <!-- VORSCHAU (Android-Test): Das Manifest ist hier verlinkt, damit Chrome
-         auf Android "Installieren" anbietet. Es setzt `display: standalone`
-         und nimmt der Kasse damit die Chrome-Leiste mit Titel und Adresse;
-         das ist eine Bedienentscheidung und steht noch nicht fest. Ob
-         Statusleiste und Systemnavigation bleiben, zeigt erst der Test.
-         Der Link wird erst nach dem Test und nach der Spezifikation auf main
-         uebernommen. netlify.toml setzt `default-src 'self'` ohne eigenes
-         `manifest-src`; der Rueckfall deckt das Manifest ab, ein Verstoss
-         erzeugt aber keine Meldung in der Anwendung, nur ein Manifest, das
-         still nicht gilt. Deshalb nach jeder Aenderung in die Konsole sehen. -->
+    <!-- Das Manifest macht die Kasse auf Android installierbar (Spezifikation
+         N-17, Aenderung 3.60): Chrome bietet unter „Zum Startbildschirm
+         hinzufügen“ dann „Installieren“ an, und die installierte App startet
+         mit `display: standalone`, also ohne Adress- und Werkzeugleiste;
+         Statusleiste und Systemnavigation bleiben. Die `id` im Manifest ist
+         seit der ersten Installation die Identitaet der App: Wer sie aendert,
+         erzeugt auf jedem Geraet eine zweite App neben der ersten.
+         Kein Service Worker, kein Offlinebetrieb (Abschnitt 8).
+         netlify.toml setzt `default-src 'self'` ohne eigenes `manifest-src`;
+         der Rueckfall deckt das Manifest ab (gemessen am 02.12.2026 auf der
+         Vorschau, Chrome meldete keine Fehler). Ein Verstoss erzeugt aber
+         keine Meldung in der Anwendung, nur ein Manifest, das still nicht
+         gilt. Deshalb nach jeder Aenderung an CSP oder Manifest die
+         Installierbarkeit neu pruefen. -->
     <link rel="manifest" href="/manifest.webmanifest" />
-
 
     <!-- viewport-fit=cover: Auf Geraeten mit Aussparung reicht die klebende
          Kopfleiste sonst nicht bis unter die Statusleiste.

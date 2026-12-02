@@ -776,3 +776,25 @@ describe('HILFE und GLOSSAR zur Pauschale fuer eine Feier (3.52)', () => {
     )
   })
 })
+
+/**
+ * Spezifikation 3.60 (N-17): Die Anleitung zum Installieren nennt die
+ * Menuewoerter, die Chrome am 02.12.2026 im Emulator zeigte (Chrome 124,
+ * Sprache Deutsch). Wer sie umformuliert, liest sie am Geraet nach.
+ */
+describe('EINSTIEG zum Installieren als App', () => {
+  const einstieg = textAus(EINSTIEG)
+
+  it('nennt Chrome und die Woerter aus dessen Menue', () => {
+    expect(einstieg).toContain('Als App auf dem Handy')
+    expect(einstieg).toContain('Chrome')
+    expect(einstieg).toContain('„Zum Startbildschirm hinzufügen“')
+    expect(einstieg).toContain('„Installieren“')
+    expect(einstieg).toContain('nicht „Verknüpfung erstellen“')
+  })
+
+  it('sagt, woran man eine blosse Verknuepfung erkennt', () => {
+    expect(einstieg).toContain('Adresszeile')
+    expect(einstieg).toContain('Ein älteres Symbol der Scheunenkasse vorher löschen.')
+  })
+})
