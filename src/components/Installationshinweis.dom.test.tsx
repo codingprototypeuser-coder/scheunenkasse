@@ -29,7 +29,7 @@ const ANDROID_CHROME =
 
 const SATZ_KNOPF = 'Dann öffnet sich die Kasse ohne Adresszeile.'
 const SATZ_IPHONE =
-  'Auf dem iPhone: „Teilen“ tippen, dann „Zum Home-Bildschirm“, und „Als Web-App öffnen“ eingeschaltet lassen.'
+  'Auf dem iPhone: „Teilen“ tippen, dann „Zum Home-Bildschirm“.'
 const SATZ_IPHONE_ANDERER = 'Zum Installieren die Kasse auf dem iPhone in Safari öffnen.'
 const SATZ_SAMSUNG = 'Zum Installieren die Kasse in Chrome öffnen. Im Samsung-Browser kommt dabei eine Warnung von Google.'
 const SATZ_ERFOLG = 'Installiert. Die Kasse ist jetzt als App auf diesem Gerät.'

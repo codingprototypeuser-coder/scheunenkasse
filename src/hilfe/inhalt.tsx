@@ -95,8 +95,7 @@ export const EINSTIEG: ReactNode = (
       ist es nur eine Verknüpfung: Symbol löschen und noch einmal installieren. Im Samsung-Browser
       kommt beim Installieren eine Warnung von Google, deshalb Chrome
       nehmen. Auf dem iPhone in Safari
-      „Teilen“ tippen, dann „Zum Home-Bildschirm“, und „Als Web-App öffnen“
-      eingeschaltet lassen.
+      „Teilen“ tippen, dann „Zum Home-Bildschirm“.
     </p>
     <p>
       <strong>Schnell:</strong> Ganz oben im Menü stehen unter „Schnell“ Felder

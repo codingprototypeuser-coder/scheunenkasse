@@ -35,7 +35,9 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Die Anleitung zum Installieren auf dem iPhone nennt nur noch „Teilen“ und „Zum Home-Bildschirm“."
+  ],
   "versionen": [
     {
       "version": "1.3.3",

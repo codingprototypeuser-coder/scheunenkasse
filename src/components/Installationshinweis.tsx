@@ -95,7 +95,7 @@ export function Installationshinweis({
 
   const anleitung =
     weg === 'ios-safari'
-      ? 'Auf dem iPhone: „Teilen“ tippen, dann „Zum Home-Bildschirm“, und „Als Web-App öffnen“ eingeschaltet lassen.'
+      ? 'Auf dem iPhone: „Teilen“ tippen, dann „Zum Home-Bildschirm“.'
       : weg === 'ios-anderer'
         ? 'Zum Installieren die Kasse auf dem iPhone in Safari öffnen.'
         : null
