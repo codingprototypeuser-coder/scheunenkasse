@@ -5,6 +5,8 @@ import {
   ladeNutzer,
   ladeRuecksetzcode,
   legeNutzerAn,
+  schickeStartcode,
+  sendeBestaetigung,
   sendeTestmail,
   setzeAktiv,
   setzeKontakt,
@@ -55,6 +57,8 @@ const ZEILE = {
   istIch: false,
   mailsEmpfangen: false,
   mailLetzte: null,
+  emailBestaetigt: false,
+  hatPasswort: false,
 }
 
 describe('ladeNutzer', () => {
@@ -335,5 +339,64 @@ describe('versucheMailsErneut und ladeMailStoerungen', () => {
       error: { code: 'SK002', message: 'Für die Nutzerverwaltung fehlt Ihnen die Berechtigung.' },
     })
     await expect(ladeMailStoerungen(client)).rejects.toMatchObject({ code: 'SK002' })
+  })
+})
+
+describe('Adresse und Passwort in der Zeile (Spezifikation 3.66)', () => {
+  it('bildet email_bestaetigt und hat_passwort ab', async () => {
+    const { client } = fakeClient({
+      data: [{ ...ROH, email: 'bernd@example.org', email_bestaetigt: true, hat_passwort: true }],
+      error: null,
+      status: 200,
+    })
+
+    const [zeile] = await ladeNutzer(client)
+    expect(zeile?.emailBestaetigt).toBe(true)
+    expect(zeile?.hatPasswort).toBe(true)
+  })
+
+  it('setzt beide auf false, wenn die Schluessel fehlen (Datenbank vor der Migration)', async () => {
+    // ROH traegt keinen der beiden Schluessel.
+    const { client } = fakeClient({ data: [ROH], error: null, status: 200 })
+
+    const [zeile] = await ladeNutzer(client)
+    expect(zeile?.emailBestaetigt).toBe(false)
+    expect(zeile?.hatPasswort).toBe(false)
+  })
+})
+
+describe('schickeStartcode', () => {
+  it('ruft nutzer_startcode_schicken mit p_profil_id und gibt die Zeile zurueck', async () => {
+    const { client, protokoll } = fakeClient({ data: ROH, error: null, status: 200 })
+
+    expect(await schickeStartcode(client, 'p-bernd')).toEqual(ZEILE)
+    expect(protokoll.rpcName).toBe('nutzer_startcode_schicken')
+    expect(protokoll.rpcArgs).toEqual({ p_profil_id: 'p-bernd' })
+  })
+
+  it('reicht SK149 unveraendert durch', async () => {
+    const satz = { code: 'SK149', message: 'Dieses Konto hat schon ein Passwort. Bitte „Passwort zurücksetzen“ wählen.' }
+    const { client } = fakeClient({ data: null, status: 400, error: satz })
+    await expect(schickeStartcode(client, 'p-bernd')).rejects.toMatchObject({
+      name: 'AppError', code: 'SK149', message: satz.message,
+    })
+  })
+})
+
+describe('sendeBestaetigung', () => {
+  it('ruft adresse_bestaetigung_senden mit p_profil_id und gibt die Zeile zurueck', async () => {
+    const { client, protokoll } = fakeClient({ data: ROH, error: null, status: 200 })
+
+    expect(await sendeBestaetigung(client, 'p-bernd')).toEqual(ZEILE)
+    expect(protokoll.rpcName).toBe('adresse_bestaetigung_senden')
+    expect(protokoll.rpcArgs).toEqual({ p_profil_id: 'p-bernd' })
+  })
+
+  it('reicht SK151 unveraendert durch', async () => {
+    const satz = { code: 'SK151', message: 'Eine Bestätigung ist gerade erst hinausgegangen. Bitte eine Minute warten.' }
+    const { client } = fakeClient({ data: null, status: 400, error: satz })
+    await expect(sendeBestaetigung(client, 'p-bernd')).rejects.toMatchObject({
+      name: 'AppError', code: 'SK151', message: satz.message,
+    })
   })
 })

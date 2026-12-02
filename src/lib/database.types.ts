@@ -974,11 +974,13 @@ export type Database = {
           anzeigename: string
           auth_user_id: string | null
           email: string | null
+          email_bestaetigt_am: string | null
           erstellt_am: string
           geaendert_am: string
           id: string
           mails_empfangen: boolean
           rolle: Database["public"]["Enums"]["rolle"]
+          startcode_mail_bis: string | null
         }
         ComputedFields: never
         Insert: {
@@ -986,28 +988,33 @@ export type Database = {
           anzeigename: string
           auth_user_id?: string | null
           email?: string | null
+          email_bestaetigt_am?: string | null
           erstellt_am?: string
           geaendert_am?: string
           id?: string
           mails_empfangen?: boolean
           rolle?: Database["public"]["Enums"]["rolle"]
+          startcode_mail_bis?: string | null
         }
         Update: {
           aktiv?: boolean
           anzeigename?: string
           auth_user_id?: string | null
           email?: string | null
+          email_bestaetigt_am?: string | null
           erstellt_am?: string
           geaendert_am?: string
           id?: string
           mails_empfangen?: boolean
           rolle?: Database["public"]["Enums"]["rolle"]
+          startcode_mail_bis?: string | null
         }
         Relationships: []
       }
       passwort_ruecksetzung: {
         Row: {
           aktionstyp: string
+          anforderung_id: string
           angefordert_am: string
           auth_user_id: string
           code: string
@@ -1015,10 +1022,13 @@ export type Database = {
           gelesen_von: string | null
           gueltig_bis: string
           id: string
+          zugestellt_am: string | null
+          zugestellt_an: string | null
         }
         ComputedFields: never
         Insert: {
           aktionstyp: string
+          anforderung_id?: string
           angefordert_am?: string
           auth_user_id: string
           code: string
@@ -1026,9 +1036,12 @@ export type Database = {
           gelesen_von?: string | null
           gueltig_bis: string
           id?: string
+          zugestellt_am?: string | null
+          zugestellt_an?: string | null
         }
         Update: {
           aktionstyp?: string
+          anforderung_id?: string
           angefordert_am?: string
           auth_user_id?: string
           code?: string
@@ -1036,6 +1049,8 @@ export type Database = {
           gelesen_von?: string | null
           gueltig_bis?: string
           id?: string
+          zugestellt_am?: string | null
+          zugestellt_an?: string | null
         }
         Relationships: [
           {
@@ -1439,6 +1454,15 @@ export type Database = {
       }
       abschluss_bargeld: { Args: { p_abschluss_id: string }; Returns: Json }
       abschluss_beteiligte: { Args: { p_abschluss_id: string }; Returns: Json }
+      adresse_bestaetigen: { Args: { p_schluessel: string }; Returns: Json }
+      adresse_bestaetigung_senden: {
+        Args: { p_profil_id: string }
+        Returns: Json
+      }
+      adresse_mit_code_bestaetigen: {
+        Args: { p_code: string }
+        Returns: boolean
+      }
       aktuelle_preisliste: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1770,6 +1794,10 @@ export type Database = {
         Returns: Json
       }
       nutzer_ruecksetzcode: { Args: { p_profil_id: string }; Returns: Json }
+      nutzer_startcode_schicken: {
+        Args: { p_profil_id: string }
+        Returns: Json
+      }
       ping: { Args: Record<PropertyKey, never>; Returns: string }
       standardlisten_verkaufspreise: {
         Args: Record<PropertyKey, never>

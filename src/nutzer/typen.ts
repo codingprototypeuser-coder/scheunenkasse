@@ -33,6 +33,14 @@ export interface NutzerZeile {
   mailsEmpfangen: boolean
   /** Die juengste Mail an diese Person; null, wenn es noch keine gab. */
   mailLetzte: MailStand | null
+  /**
+   * Die Kontaktadresse ist bestaetigt (Spezifikation 3.66): per Link oder
+   * per eingeloestem Code aus einer Mail. false auch dann, wenn die
+   * Datenbank den Schluessel noch nicht liefert, wie bei mailsEmpfangen.
+   */
+  emailBestaetigt: boolean
+  /** Das Konto hat ein Passwort, die Person hat sich also schon einmal angemeldet. false, wenn der Schluessel fehlt. */
+  hatPasswort: boolean
 }
 
 /**

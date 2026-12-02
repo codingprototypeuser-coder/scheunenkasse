@@ -6,7 +6,7 @@ import type { NutzerZeile } from './typen'
 const EMPFAENGER: NutzerZeile = {
   id: 'p-carla', anzeigename: 'Carla', anmeldename: 'carla', email: 'carla@example.org',
   rolle: 'verwalter', aktiv: true, kontoVorhanden: true, letzteAnmeldung: null, istIch: false,
-  mailsEmpfangen: true, mailLetzte: null,
+  mailsEmpfangen: true, mailLetzte: null, emailBestaetigt: true, hatPasswort: true,
 }
 
 describe('mailspalte', () => {

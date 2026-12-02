@@ -169,7 +169,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const abmelden = useCallback(async () => {
-    const { error } = await supabase.auth.signOut()
+    // 'global' ist die Vorgabe von auth-js 2.112.4 und steht trotzdem
+    // ausdruecklich da (Spezifikation 3.66): Abmelden beendet die Sitzung auf
+    // allen Geraeten, und das soll nicht an einer Bibliotheksvorgabe haengen.
+    const { error } = await supabase.auth.signOut({ scope: 'global' })
 
     // Kein stiller Fang, aber auch keine Fehleranzeige — und der Unterschied
     // haengt an einer nachgelesenen Eigenschaft von auth-js 2.112.4:

@@ -68,4 +68,28 @@ export async function setzeNeuesPasswort(passwort: string): Promise<void> {
   if (error !== null) throw anmeldeFehler(error, AUFFANGSATZ)
 }
 
+const WARNSATZ_ADRESSE = 'Adressbestätigung per Code nicht möglich:'
+
+/**
+ * Bestaetigt die Kontaktadresse, nachdem ein Code aus einer Mail eingeloest
+ * wurde (Spezifikation 3.66): Wer den Code aus der Mail hat, hat die Adresse.
+ * Ob der Code wirklich per Mail kam und kein Admin ihn gelesen hat,
+ * entscheidet public.adresse_mit_code_bestaetigen; ihr Ergebnis (true/false)
+ * braucht der Aufrufer nicht.
+ *
+ * WIRFT NIE. Der Aufruf laeuft nach `loeseCodeEin`, und das neue Passwort
+ * darf nicht daran scheitern, dass die Bestaetigung nebenher nicht klappt.
+ * Deshalb kein stiller Fang, sondern eine Warnung, die nur den Code des
+ * Fehlers nennt: Der Ruecksetzcode ist ein Geheimnis und gehoert in kein
+ * Protokoll, auch nicht ueber eine Fehlermeldung, die ihn zitieren koennte.
+ */
+export async function bestaetigeAdresseMitCode(code: string): Promise<void> {
+  try {
+    const { error } = await supabase.rpc('adresse_mit_code_bestaetigen', { p_code: code.trim() })
+    if (error !== null && error !== undefined) console.warn(WARNSATZ_ADRESSE, error.code)
+  } catch (fehler) {
+    console.warn(WARNSATZ_ADRESSE, fehler instanceof Error ? fehler.name : 'unbekannt')
+  }
+}
+
 export type { AppError }

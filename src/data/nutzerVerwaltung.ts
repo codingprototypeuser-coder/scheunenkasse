@@ -31,6 +31,9 @@ interface NutzerZeileRoh {
    */
   mails_empfangen?: boolean
   mail_letzte?: MailStand | null
+  /** Optional aus demselben Grund, vor 20261202 (Spezifikation 3.66). */
+  email_bestaetigt?: boolean
+  hat_passwort?: boolean
 }
 
 function zuZeile(roh: NutzerZeileRoh): NutzerZeile {
@@ -46,6 +49,8 @@ function zuZeile(roh: NutzerZeileRoh): NutzerZeile {
     istIch: roh.ist_ich,
     mailsEmpfangen: roh.mails_empfangen === true,
     mailLetzte: roh.mail_letzte ?? null,
+    emailBestaetigt: roh.email_bestaetigt === true,
+    hatPasswort: roh.hat_passwort === true,
   }
 }
 
@@ -147,6 +152,33 @@ export async function ladeRuecksetzcode(client: Kassenclient, id: string): Promi
     zuvorGelesenVon: roh.zuvor_gelesen_von,
     zuvorGelesenAm: roh.zuvor_gelesen_am,
   }
+}
+
+/**
+ * Schickt einem neuen Konto den Startcode per Mail (Spezifikation 3.66),
+ * statt dass ein Admin ihn vorliest. Antwort: die Zeile.
+ *
+ * Nur fuer Admins (SK002); SK131 ohne Adresse, SK149 fuer ein Konto mit
+ * Passwort, SK150 fuer eine Rolle ueber Benutzer, SK114 fuer ein
+ * deaktiviertes Konto. Die Regeln stehen in der Datenbank, nicht hier.
+ */
+export async function schickeStartcode(client: Kassenclient, id: string): Promise<NutzerZeile> {
+  const { data, error, status } = await client.rpc('nutzer_startcode_schicken', { p_profil_id: id })
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  return zuZeile(data as unknown as NutzerZeileRoh)
+}
+
+/**
+ * Schickt eine Mail mit Bestaetigungslink an die Kontaktadresse
+ * (Spezifikation 3.66). Antwort: die Zeile.
+ *
+ * Nur fuer Admins (SK002); SK131 ohne Adresse, SK151 binnen einer Minute
+ * erneut, SK152 fuer ein Konto ohne Passwort.
+ */
+export async function sendeBestaetigung(client: Kassenclient, id: string): Promise<NutzerZeile> {
+  const { data, error, status } = await client.rpc('adresse_bestaetigung_senden', { p_profil_id: id })
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+  return zuZeile(data as unknown as NutzerZeileRoh)
 }
 
 /**

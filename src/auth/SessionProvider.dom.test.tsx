@@ -19,6 +19,7 @@ const H = vi.hoisted(() => {
     anmeldeAntwort: { error: null as unknown },
     anmeldeDaten: null as { email?: string; password?: string } | null,
     abmeldeAntwort: { error: null as unknown },
+    abmeldeOptionen: [] as unknown[],
     // Bremst die Profilabfrage an, damit der Zwischenzustand beobachtbar ist.
     // Ohne sie loest sich das Versprechen noch innerhalb desselben
     // act-Durchlaufs auf, und 'profil_laedt' waere nie zu sehen.
@@ -48,7 +49,8 @@ const H = vi.hoisted(() => {
         zustand.anmeldeDaten = daten
         return Promise.resolve(zustand.anmeldeAntwort)
       },
-      signOut: () => {
+      signOut: (optionen?: unknown) => {
+        zustand.abmeldeOptionen.push(optionen)
         // Bildet auth-js 2.112.4 nach: _signOut ruft removeCurrentSession()
         // und feuert SIGNED_OUT AUCH dann, wenn der Serveraufruf scheitert —
         // nachgelesen in GoTrueClient.js (_signOut) und _removeSession.
@@ -145,6 +147,7 @@ beforeEach(() => {
   H.zustand.einzeln = false
   H.zustand.aufloeser = []
   H.zustand.abmeldeAntwort = { error: null }
+  H.zustand.abmeldeOptionen = []
 })
 
 afterEach(() => {
@@ -322,6 +325,21 @@ describe('Abmelden (F-04)', () => {
 
     await waitFor(() => expect(phase()).toBe('abgemeldet'))
     expect(screen.getByTestId('name').textContent).toBe('—')
+  })
+
+  it('meldet ausdruecklich global ab, also auf allen Geraeten (Spezifikation 3.66)', async () => {
+    // Die Vorgabe von auth-js ist heute schon 'global'. Ausdruecklich steht
+    // es trotzdem da: Nach einer Ruecksetzung soll eine fremde Sitzung nicht
+    // davon abhaengen, dass die Bibliothek ihre Vorgabe behaelt.
+    aufbauen()
+    await ereignis('INITIAL_SESSION', ANNA)
+    await waitFor(() => expect(phase()).toBe('bereit'))
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Abmelden' }).click()
+    })
+
+    expect(H.zustand.abmeldeOptionen).toEqual([{ scope: 'global' }])
   })
 })
 

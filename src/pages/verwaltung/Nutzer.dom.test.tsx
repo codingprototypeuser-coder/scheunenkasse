@@ -52,17 +52,17 @@ const CLIENT = {} as Kassenclient
 const ICH: NutzerZeile = {
   id: 'p-ich', anzeigename: 'Daniela', anmeldename: 'daniela@example.org', email: null,
   rolle: 'admin', aktiv: true, kontoVorhanden: true, letzteAnmeldung: '2026-09-15T10:00:00+00:00', istIch: true,
-  mailsEmpfangen: false, mailLetzte: null,
+  mailsEmpfangen: false, mailLetzte: null, emailBestaetigt: false, hatPasswort: true,
 }
 const BERND: NutzerZeile = {
   id: 'p-bernd', anzeigename: 'Bernd', anmeldename: 'bernd123', email: 'bernd@example.org',
   rolle: 'benutzer', aktiv: true, kontoVorhanden: true, letzteAnmeldung: null, istIch: false,
-  mailsEmpfangen: false, mailLetzte: null,
+  mailsEmpfangen: false, mailLetzte: null, emailBestaetigt: false, hatPasswort: false,
 }
 const EHEMALIGE: NutzerZeile = {
   id: 'p-ehem', anzeigename: 'Ehemalige', anmeldename: null, email: null,
   rolle: 'benutzer', aktiv: true, kontoVorhanden: false, letzteAnmeldung: null, istIch: false,
-  mailsEmpfangen: false, mailLetzte: null,
+  mailsEmpfangen: false, mailLetzte: null, emailBestaetigt: false, hatPasswort: false,
 }
 
 beforeEach(() => {

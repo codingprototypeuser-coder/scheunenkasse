@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fordereRuecksetzungAn, loeseCodeEin, setzeNeuesPasswort } from './passwort'
+import { bestaetigeAdresseMitCode, fordereRuecksetzungAn, loeseCodeEin, setzeNeuesPasswort } from './passwort'
 import { supabase } from '../lib/supabase'
 import { AppError } from '../lib/errors'
 
@@ -14,10 +14,12 @@ vi.mock('../lib/supabase', () => ({
       verifyOtp: vi.fn(),
       updateUser: vi.fn(),
     },
+    rpc: vi.fn(),
   },
 }))
 
 const auth = vi.mocked(supabase.auth)
+const rpc = vi.mocked(supabase.rpc)
 
 /** GoTrue gibt Fehler als Objekt zurueck, es wirft nicht. */
 function gotrueFehler(code: string, status = 400) {
@@ -29,6 +31,7 @@ beforeEach(() => {
   auth.resetPasswordForEmail.mockResolvedValue({ data: null, error: null } as never)
   auth.verifyOtp.mockResolvedValue({ data: null, error: null } as never)
   auth.updateUser.mockResolvedValue({ data: null, error: null } as never)
+  rpc.mockResolvedValue({ data: true, error: null, status: 200 } as never)
 })
 
 describe('fordereRuecksetzungAn', () => {
@@ -88,5 +91,33 @@ describe('setzeNeuesPasswort', () => {
     const fehler = await setzeNeuesPasswort('x').catch((f: unknown) => f)
     expect((fehler as AppError).message).toContain('Passwort konnte nicht geändert werden')
     expect((fehler as AppError).message).not.toContain('Anmeldung')
+  })
+})
+
+describe('bestaetigeAdresseMitCode', () => {
+  it('ruft adresse_mit_code_bestaetigen mit dem getrimmten Code', async () => {
+    await bestaetigeAdresseMitCode(' 12345678 ')
+    expect(rpc).toHaveBeenCalledWith('adresse_mit_code_bestaetigen', { p_code: '12345678' })
+  })
+
+  it('schluckt einen Datenbankfehler und warnt nur mit dessen Code, nie mit dem Ruecksetzcode', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    rpc.mockResolvedValue({ data: null, error: { code: '42501', message: 'permission denied' }, status: 403 } as never)
+
+    await expect(bestaetigeAdresseMitCode('12345678')).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalledWith('Adressbestätigung per Code nicht möglich:', '42501')
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('12345678')
+    warn.mockRestore()
+  })
+
+  it('schluckt auch einen geworfenen Netzfehler', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    rpc.mockRejectedValue(new TypeError('Failed to fetch'))
+
+    await expect(bestaetigeAdresseMitCode('12345678')).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]?.[0]).toBe('Adressbestätigung per Code nicht möglich:')
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('12345678')
+    warn.mockRestore()
   })
 })
