@@ -305,7 +305,9 @@ Live ist eine Version erst, wenn die Anmeldeseite sie zeigt.
 **Jede Änderung an der Oberfläche bekommt einen Satz unter „Was ist neu“**
 (Spezifikation 3.64; vom Inhaber am 02.12.2026 an Claude übertragen: „für
 jede Änderung am Code, die die Nutzeroberfläche ändert, erstellst du die
-Einträge“). Im selben PR, unter `unveroeffentlicht` in
+Einträge“). Im selben PR, mit einem zählenden Commit-Typ (`feat`, `fix`, nicht `docs`: sonst
+ginge der Text ohne Nummer live, und der Satz landete später unter einer
+fremden Version), unter `unveroeffentlicht` in
 `src/hilfe/neuigkeiten.ts`: unpersönlich wie die App, kurz, ein Satz je
 Neuerung, eher Beispiel als Erklärung. Keine Versionsnummer, die setzt der
 Release. Was Nutzer nicht sehen (Datenbank, Werkzeuge, Umbau ohne Wirkung),

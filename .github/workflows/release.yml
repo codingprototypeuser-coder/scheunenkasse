@@ -3,8 +3,9 @@ name: Release
 # Semantische Versionierung (Spezifikation 3.62, Abschnitt 6). Bei jedem Push
 # auf main liest semantic-release die Conventional Commits seit dem letzten
 # Tag v*, entscheidet ueber Major, Minor oder Patch und schreibt dann Tag,
-# GitHub-Release, CHANGELOG.md und die Version in package.json (samt
-# package-lock.json) als Commit "chore(release): X.Y.Z" zurueck auf main.
+# GitHub-Release, CHANGELOG.md, die Version in package.json (samt
+# package-lock.json) und seit 3.64 die Saetze in src/hilfe/neuigkeiten.ts
+# als Commit "chore(release): X.Y.Z" zurueck auf main.
 # Kommt nur docs/test/ci an, entsteht keine Version und kein Commit; jeder
 # andere Typ zaehlt (Spezifikation 3.63, lueckenlos).
 #

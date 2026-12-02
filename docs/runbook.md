@@ -1292,7 +1292,7 @@ ueberhaupt erst rotieren.
 Versionsnummer, falls einer der neuen Commits etwas anderes ist als `docs`, `test` oder `ci`
 (Regeln: Spezifikation, Abschnitt 6, Punkt „Versionierung“). Die Action setzt
 das Tag `vX.Y.Z`, legt das GitHub-Release an und schreibt `package.json`,
-`package-lock.json` und `CHANGELOG.md` als Commit `chore(release): X.Y.Z` auf
+`package-lock.json`, `CHANGELOG.md` und (seit 3.64) `src/hilfe/neuigkeiten.ts` als Commit `chore(release): X.Y.Z` auf
 `main` zurück. Netlify baut diesen Commit wie jeden anderen; erst danach steht
 die neue Nummer auf der Anmeldeseite. Kein Secret nötig, es reicht das
 `GITHUB_TOKEN` der Action (`contents: write`).
@@ -1316,9 +1316,10 @@ und Changelog.
 **Was ist neu (seit Spezifikation 3.64).** Vor `@semantic-release/git` läuft
 `node scripts/neuigkeiten.mjs veroeffentlichen X.Y.Z`: Es schiebt die Sätze
 unter `unveroeffentlicht` in `src/hilfe/neuigkeiten.ts` unter die neue Nummer,
-und der Release-Commit nimmt die Datei mit. Nach einem Release mit Sätzen muss
-`unveroeffentlicht` auf `main` leer sein. Steht dort noch etwas, ist der
-Schritt ausgefallen. Nichts von Hand umschreiben: Der nächste Release nimmt die
+und der Release-Commit nimmt die Datei mit. Schlägt der Schritt fehl, bricht der ganze Lauf ab: kein Release-Commit, kein
+Tag, keine Version; nach der Behebung den Lauf wiederholen. Stehen nach einem
+Release noch Sätze unter `unveroeffentlicht` auf `main`, kamen sie mit einem
+Merge ohne zählenden Typ (nur `docs`, `test`, `ci`), entgegen CLAUDE.md. Nichts von Hand umschreiben: Der nächste Release nimmt die
 Sätze mit, unter seiner Nummer. Eilt es, löst ein leerer Commit ihn aus:
 `git commit --allow-empty -m "chore(neuigkeiten): publish the pending entries"`,
 dann pushen (`chore` zählt seit 3.63 als Version). Von Hand unter eine
