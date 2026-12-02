@@ -415,6 +415,36 @@ insert into tap (zeile) select ok(
     where anforderung_id = '41000000-0000-4000-8000-0000000000a1'),
   'Q2: und setzt am neuen Code nichts');
 
+-- Q6: Auch eine verworfene Bestaetigung (etwa die Positivliste in dev)
+-- verliert ihren Klartext-Schluessel; die Zeile wird nie wieder abgeholt.
+insert into private.adresse_bestaetigung
+  (id, profil_id, adresse, schluessel_hash, schluessel, gueltig_bis)
+values ('41000000-0000-4000-8000-0000000000d3', (select id from profil where name = 'bernd'),
+        'bernd.code410@example.org', sha256(convert_to('schluessel-410-verworfen', 'UTF8')),
+        'schluessel-410-verworfen', clock_timestamp() + interval '7 days');
+insert into private.mail_ausgang (id, anlass, bezug_id, empfaenger_id, adresse, angelegt_am,
+                                  versuche, letzter_versuch_am)
+values ('41000000-0000-4000-8000-0000000001b6', 'adresse_bestaetigen', '41000000-0000-4000-8000-0000000000d3',
+        (select id from profil where name = 'bernd'), 'bernd.code410@example.org', clock_timestamp(),
+        1, clock_timestamp());
+
+do $q6$
+begin
+  set local role service_role;
+  perform pg_temp.rufe('q6', 'public.mail_quittieren(''41000000-0000-4000-8000-0000000001b6'', ''verworfen'', ''In dev nicht freigegeben'')');
+  reset role;
+end
+$q6$;
+
+insert into tap (zeile) select ok(
+  (select schluessel is null from private.adresse_bestaetigung where id = '41000000-0000-4000-8000-0000000000d3'),
+  'Q6: eine verworfene Bestaetigung verliert ihren Klartext-Schluessel');
+
+-- A9: abgelaufen schliesst, auch bei passender Kennung. Die abgeholte,
+-- noch offene Zeile A3 (startcode an bernd) schliesst im Lauf a8.
+update public.passwort_ruecksetzung set gueltig_bis = clock_timestamp() - interval '1 second'
+ where anforderung_id = '41000000-0000-4000-8000-0000000000b1';
+
 -- A8: eingeloest (recovery_token leer) schliesst, auch bei passender Kennung.
 -- Erst nach Q: Der Lauf schloesse sonst auch die abgeholte Zeile A2.
 update auth.users set recovery_token = '' where id = (select auth_id from profil where name = 'anna');
@@ -433,6 +463,9 @@ $a8$;
 insert into tap (zeile) select is(
   (select letzter_fehler from private.mail_ausgang where id = '41000000-0000-4000-8000-0000000001a8'),
   'Code abgelaufen, ersetzt oder eingelöst', 'A8: ein eingeloester Code schliesst ohne Versand');
+insert into tap (zeile) select is(
+  (select letzter_fehler from private.mail_ausgang where id = '41000000-0000-4000-8000-0000000001a3'),
+  'Code abgelaufen, ersetzt oder eingelöst', 'A9: ein abgelaufener Code schliesst ohne Versand');
 update auth.users set recovery_token = 'zzz-test-offen-410-' || id::text
  where id = (select auth_id from profil where name = 'anna');
 
