@@ -1289,7 +1289,7 @@ ueberhaupt erst rotieren.
 #### Versionen und Releases (seit Spezifikation 3.62)
 
 `.github/workflows/release.yml` vergibt bei jedem Push auf `main` die nächste
-Versionsnummer, falls einer der neuen Commits `feat`, `fix`, `perf` oder ein Revert ist
+Versionsnummer, falls einer der neuen Commits etwas anderes ist als `docs`, `test` oder `ci`
 (Regeln: Spezifikation, Abschnitt 6, Punkt „Versionierung“). Die Action setzt
 das Tag `vX.Y.Z`, legt das GitHub-Release an und schreibt `package.json`,
 `package-lock.json` und `CHANGELOG.md` als Commit `chore(release): X.Y.Z` auf

@@ -291,9 +291,11 @@ umgekehrt.
 **Der Commit-Typ ist die Versionsnummer** (Spezifikation 3.62). Nach jedem
 Push auf `main` vergibt `.github/workflows/release.yml` die nächste Version:
 `feat` hebt MINOR, `fix` und `perf` heben PATCH, `!` oder `BREAKING CHANGE:`
-heben MAJOR, ein Revert hebt PATCH, alles andere erzeugt keine. Ein Fix an einem Werkzeug, der an der
-App nichts ändert, heißt deshalb `chore(...)` oder `build(...)`, nicht
-`fix(...)`. Die Action schreibt `chore(release): X.Y.Z` zurück auf `main`; vor
+heben MAJOR. Ebenfalls PATCH heben `refactor`, `build`, `chore`, `style` und
+jeder Revert (Spezifikation 3.63, lückenlos: jede Änderung am ausgelieferten
+Programm bekommt eine Nummer). Keine Version erzeugen nur `docs`, `test` und
+`ci`; eine Werkzeugänderung, die die App nicht berührt, darf `ci(...)` oder
+`test(...)` heißen, im Zweifel aber ein zählender Typ. Die Action schreibt `chore(release): X.Y.Z` zurück auf `main`; vor
 dem nächsten Fast-Forward-Merge also `git pull --ff-only` und den Branch
 darauf rebasen. Die Version steht nie von Hand in `package.json`, und die
 Release-Nachricht bekommt nie `[skip ci]`: Netlify übersprünge den Commit, und
