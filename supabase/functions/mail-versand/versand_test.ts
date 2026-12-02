@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import {
-  DEV_NICHT_FREIGEGEBEN, INHALT_UNLESBAR, POSTFACH_FEHLT, mailinhalt,
+  APP_URL_FEHLT, DEV_NICHT_FREIGEGEBEN, INHALT_UNLESBAR, POSTFACH_FEHLT, mailinhalt,
 } from '../../../src/lib/mailinhalt.ts'
 import type { AbgeholteMail, Blatt } from '../../../src/lib/mailinhalt.ts'
-import { APP_URL, MAIL_ABRECHNUNG, MAIL_MONAT, MAIL_TEST } from '../../../src/lib/mailinhalt.fixtures.ts'
+import { APP_URL, MAIL_ABRECHNUNG, MAIL_ADRESSE_BESTAETIGEN, MAIL_MONAT, MAIL_TEST } from '../../../src/lib/mailinhalt.fixtures.ts'
 import type { Umgebung } from './anfrage.ts'
 import { versende } from './versand.ts'
 import type { Abhaengigkeiten, Ergebnis } from './versand.ts'
@@ -172,7 +172,8 @@ Deno.test('SMTP-Fehler quittiert mit versandfehlerSatz', async () => {
 
 Deno.test('unlesbare Daten sind ein Fehlversuch, nicht verworfen (FR-I1)', async () => {
   // Als fehler bleibt die Zeile offen: Nach fuenf Versuchen zaehlt sie im
-  // Hinweis, und nach einem Redeploy holt „Erneut versuchen“ sie zurueck.
+  // Hinweis, und nach einem Redeploy holt „Erneut versuchen“ sie zurueck
+  // (nur Mails ohne Code, 3.66).
   const kaputt = { ...MAIL_ABRECHNUNG, id: 'id-kaputt', daten: { abrechnung: {} } }
   const { a, p } = attrappe([[kaputt, MAIL_TEST]])
   const zahl = await mitKonsole(p, () => versende(a))
@@ -183,6 +184,18 @@ Deno.test('unlesbare Daten sind ein Fehlversuch, nicht verworfen (FR-I1)', async
   assert.deepEqual(zahl, { versendet: 1, gescheitert: 1, verworfen: 0 })
   assert.equal(INHALT_UNLESBAR, 'Die Daten dieser Mail passen nicht zur Versandfunktion.')
   assert.ok(p.konsole.some((z) => z.startsWith('error: ') && z.includes('id-kaputt')))
+})
+
+Deno.test('Bestaetigung ohne MAIL_APP_URL: Fehlversuch mit eigenem Satz, nicht INHALT_UNLESBAR (3.67)', async () => {
+  const { a, p } = attrappe([[MAIL_ADRESSE_BESTAETIGEN, MAIL_TEST]], { umgebung: { ...PROD, appUrl: null } })
+  const zahl = await mitKonsole(p, () => versende(a))
+  assert.deepEqual(p.quittiert, [
+    { id: MAIL_ADRESSE_BESTAETIGEN.id, ergebnis: 'fehler', fehler: APP_URL_FEHLT },
+    { id: MAIL_TEST.id, ergebnis: 'versendet', fehler: null },
+  ])
+  assert.equal(p.gesendet.length, 1)
+  assert.deepEqual(zahl, { versendet: 1, gescheitert: 1, verworfen: 0 })
+  assert.equal(APP_URL_FEHLT, 'Für diese Mail fehlt die Adresse der App (MAIL_APP_URL).')
 })
 
 Deno.test('ein unbekannter Entnahmezweck geht hinaus, mit dem Rohwert im PDF (FR-I1)', async () => {

@@ -21,7 +21,9 @@
  * INHALT_UNLESBAR, statt eine Mail mit „unbekannt“ im Betreff zu bauen. Die
  * Funktion quittiert das als Fehlversuch, nicht als verworfen (Ruling FR-I1):
  * Meist ist die Funktion nur aelter als die Datenbank, und nach einem
- * Redeploy holt „Erneut versuchen“ die Zeile zurueck. Fehlende Zusatzfelder
+ * Redeploy holt „Erneut versuchen“ die Zeile zurueck, ausser bei Code-Mails
+ * (3.66). Fehlt fuer die Bestaetigungsmail die Adresse der App, traegt der
+ * Fehler stattdessen APP_URL_FEHLT. Fehlende Zusatzfelder
  * (anlass_art, anlass_notiz, mitgezaehlt_von, feier_am) gelten als nicht vorhanden,
  * dieselbe Haltung wie berichtDatenAusRoh. Ein unbekannter Entnahmezweck
  * wird durchgereicht wie in der App (zweckText); ein unbekannter Bargeldtyp
@@ -187,17 +189,26 @@ export const DEV_NICHT_FREIGEGEBEN = 'In dev nicht freigegeben'
  * nicht, dass sie nie verschickt wird.
  */
 export const INHALT_UNLESBAR = 'Die Daten dieser Mail passen nicht zur Versandfunktion.'
+/**
+ * Die Bestaetigungsmail ohne Adresse der App (3.67): Hier scheitert nicht die
+ * Funktion an der Datenbank, sondern das Secret MAIL_APP_URL fehlt. Ein
+ * Redeploy hilft nicht, und „Erneut versuchen“ holt Code-Mails nicht zurueck
+ * (3.66); der Satz nennt deshalb, was fehlt.
+ */
+export const APP_URL_FEHLT = 'Für diese Mail fehlt die Adresse der App (MAIL_APP_URL).'
 
 /**
  * `daten` einer Zeile ist unlesbar. Die Botschaft ist der Satz fuer die
  * Liste der Mails; `stelle` nennt fuer die Fehlersuche das Feld, etwa
  * 'abrechnung.soll_cent'. Beides enthaelt nie einen Wert aus den Daten.
+ * Der Satz ist INHALT_UNLESBAR, ausser fuer die Stelle 'app_url'
+ * (APP_URL_FEHLT); die Versandfunktion quittiert die Botschaft unveraendert.
  */
 export class MailinhaltFehler extends Error {
   readonly stelle: string
 
   constructor(stelle: string) {
-    super(INHALT_UNLESBAR)
+    super(stelle === 'app_url' ? APP_URL_FEHLT : INHALT_UNLESBAR)
     this.name = 'MailinhaltFehler'
     this.stelle = stelle
   }

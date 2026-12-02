@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BESTAETIGUNG_WARTET_SATZ } from './anlass.ts'
 import { BARGELD_LEER, BARGELD_TITEL, PAUSCHALEN_TITEL, UEBERGABE_NEGATIV_SATZ } from './bargeldtext.ts'
 import {
-  DEV_NICHT_FREIGEGEBEN, FUSSZEILE_CODE, FUSSZEILE_HINWEIS, INHALT_UNLESBAR, MailinhaltFehler, POSTFACH_FEHLT, mailinhalt,
+  APP_URL_FEHLT, DEV_NICHT_FREIGEGEBEN, FUSSZEILE_CODE, FUSSZEILE_HINWEIS, INHALT_UNLESBAR, MailinhaltFehler, POSTFACH_FEHLT, mailinhalt,
   versandfehlerSatz,
 } from './mailinhalt.ts'
 import type { AbgeholteMail, Blatt, Mailinhalt, Teil } from './mailinhalt.ts'
@@ -555,6 +555,18 @@ describe('Code-Mails (Spez 3.66)', () => {
     for (const url of [null, '', '  ']) {
       expect(() => mailinhalt(MAIL_ADRESSE_BESTAETIGEN, url)).toThrow(MailinhaltFehler)
     }
+  })
+
+  it('Bestätigung ohne Adresse der App: der Fehler nennt MAIL_APP_URL, nicht „passen nicht“ (3.67)', () => {
+    try {
+      mailinhalt(MAIL_ADRESSE_BESTAETIGEN, null)
+      expect.unreachable('mailinhalt haette werfen muessen')
+    } catch (fehler) {
+      expect(fehler).toBeInstanceOf(MailinhaltFehler)
+      expect((fehler as MailinhaltFehler).stelle).toBe('app_url')
+      expect((fehler as MailinhaltFehler).message).toBe(APP_URL_FEHLT)
+    }
+    expect(APP_URL_FEHLT).toBe('Für diese Mail fehlt die Adresse der App (MAIL_APP_URL).')
   })
 
   it('ohne Adresse der App: keine Zeile mit http, der Code steht trotzdem da', () => {

@@ -21,7 +21,7 @@
  */
 
 import {
-  DEV_NICHT_FREIGEGEBEN, INHALT_UNLESBAR, POSTFACH_FEHLT, mailinhalt, versandfehlerSatz,
+  DEV_NICHT_FREIGEGEBEN, INHALT_UNLESBAR, MailinhaltFehler, POSTFACH_FEHLT, mailinhalt, versandfehlerSatz,
 } from '../../../src/lib/mailinhalt.ts'
 import type { AbgeholteMail, Blatt, Mailinhalt } from '../../../src/lib/mailinhalt.ts'
 import type { Umgebung } from './anfrage.ts'
@@ -65,15 +65,21 @@ async function bearbeite(a: Abhaengigkeiten, mail: AbgeholteMail): Promise<Ausga
   let inhalt: Mailinhalt
   try {
     inhalt = mailinhalt(mail, a.umgebung.appUrl)
-  } catch {
+  } catch (fehler) {
     // Nicht nur MailinhaltFehler: Auch ein roher TypeError aus unerwarteten
     // Daten. Ein Fehlversuch, nicht verworfen (Ruling FR-I1): Meist ist die
     // Funktion aelter als die Datenbank (neuer Enum-Wert, neue Form von
-    // bericht_daten). Nach fuenf Versuchen zaehlt die Zeile im Hinweis, und
-    // nach einem Redeploy holt „Erneut versuchen“ sie zurueck. Verworfen
-    // ginge sie still und endgueltig verloren.
+    // bericht_daten). Nach fuenf Versuchen zaehlt die Zeile im Hinweis; nach
+    // einem Redeploy holt „Erneut versuchen“ sie zurueck, aber nur, wenn sie
+    // keine Code-Mail ist (3.66: deren Code ist dann laengst abgelaufen).
+    // Verworfen ginge sie still und endgueltig verloren.
+    //
+    // Den Satz waehlt mailinhalt, nicht diese Funktion: Ein MailinhaltFehler
+    // traegt ihn als Botschaft (INHALT_UNLESBAR oder, fuer die fehlende
+    // Adresse der App, APP_URL_FEHLT). Jeder andere Wurf bekommt
+    // INHALT_UNLESBAR; seine Botschaft kann Werte aus den Daten tragen.
     console.error('mail-versand: content unreadable', mail.id)
-    return { ergebnis: 'fehler', fehler: INHALT_UNLESBAR }
+    return { ergebnis: 'fehler', fehler: fehler instanceof MailinhaltFehler ? fehler.message : INHALT_UNLESBAR }
   }
 
   let anhang: { dateiname: string; inhalt: Uint8Array } | null = null
