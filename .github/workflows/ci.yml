@@ -114,6 +114,13 @@ jobs:
       - name: Links ohne Gestalt
         run: npm run links:sichtbar
 
+      # Kalenderfelder (Spezifikation 3.69, Issue #152). Chrome auf Android gibt
+      # month und time ohne eigene Breite feste 160 px; jsdom rechnet keine
+      # Breite, also sieht kein Test es. date, datetime-local und month laufen
+      # ueber den Baustein Datumsfeld, time braucht w-full.
+      - name: Kalenderfelder
+        run: npm run felder:kalender
+
       - name: Lint
         run: npx oxlint
 
