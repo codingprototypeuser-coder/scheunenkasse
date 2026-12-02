@@ -2,6 +2,14 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.2.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.2.0...v1.2.1) (2026-12-02)
+
+### Behoben
+
+* **hilfe:** move focus to the next control after dismissing the what-is-new hint ([0cfd4cb](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/0cfd4cbc8c53633a111ebe1b47bfa564c93da623))
+* **hilfe:** never hand focus to a text field so phones keep the keyboard closed ([b59a33b](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/b59a33b3bab0b686013b78affe5162b0f5f47f42))
+* **installation:** keep focus in place after the browser's install dialog closes ([a086b79](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/a086b7994ebbe97baa35e53a85deac52173fde22))
+
 ## [1.2.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.1.0...v1.2.0) (2026-12-02)
 
 ### Neu
