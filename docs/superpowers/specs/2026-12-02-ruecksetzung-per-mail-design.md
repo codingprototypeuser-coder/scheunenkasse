@@ -163,7 +163,10 @@ Wie kommt der Code in die Mail? Vier Wege wurden betrachtet.
 Neuer Zustand am Profil: Die Adresse ist **bestätigt** oder **unbestätigt**.
 
 - Vorschlag: `nutzer_profil.email_bestaetigt_am timestamptz null`.
-- Ein Trigger setzt den Wert auf `null`, sobald sich `email` ändert.
+- Ein Trigger setzt den Wert auf `null`, sobald sich `email` ändert. Seit 3.67
+  zählt nur eine echte Änderung: Verglichen wird ohne Groß- und
+  Kleinschreibung und ohne Leerraum am Rand (`lower(btrim(…))`). Dasselbe gilt
+  für die Mail an die alte Adresse.
 - Gelesen wird er wie `email` nur über die Admin-Wege, nicht über das
   Spaltenrecht von `authenticated`.
 
@@ -229,7 +232,8 @@ Woran die Datenbank die Einlösung erkennt, ist Claudes Entscheidung.
     Quittieren als versendet. Gesetzt wird sie nur, wenn die `anforderung_id`
     der Zeile noch der `bezug_id` der Mail gleicht (siehe 5.2). Sonst
     markierte das Quittieren einen inzwischen ersetzten, nie verschickten Code
-    als zugestellt.
+    als zugestellt. Seit 3.67 wird `zugestellt_an` mit der heutigen Adresse
+    ohne Groß- und Kleinschreibung und ohne Leerraum am Rand verglichen.
   - Er wurde **von keinem Admin gelesen** (`gelesen_am is null`). Sonst beweist
     die Kenntnis des Codes nichts über das Postfach.
   - Er ist nicht älter als seine Gültigkeit.
@@ -243,13 +247,16 @@ Gespräch vorgestellt.
 
 1. Der Admin tippt in der Nutzerliste „Bestätigung schicken“ (neues RPC mit
    Admin-Guard).
-2. Die Mail trägt einen Knopf „Adresse bestätigen“. Er führt auf eine neue
-   Seite, etwa `/adresse-bestaetigen#<schluessel>`. Die Seite liegt **hinter
+2. Die Mail trägt einen Link (gebaut: ein Link, kein Knopf; Wortlaut seit
+   3.67 „Link in der Mail“). Er führt auf eine neue Seite, etwa `/adresse-bestaetigen#<schluessel>`. Die Seite liegt **hinter
    der Anmeldung**: Wer nicht angemeldet ist, meldet sich zuerst an und landet
    danach wieder auf ihr.
 3. Der Schlüssel ist zufällig (gebaut: 64 Hexadezimalziffern, also 256 Bit). Gespeichert wird nur sein
    Hash, gebunden an Profil und Adresse, mit einer Frist (Vorschlag: 7 Tage),
-   einmalig verwendbar.
+   einmalig verwendbar. Der Klartext steht nur bis zum Versand, zum Ablauf
+   oder (seit 3.67) zum letzten Fehlversuch der Mail in der Datenbank.
+   Ohne Adresse der App (`MAIL_APP_URL`) geht die Mail seit 3.67 nicht ohne
+   Link hinaus, sondern zählt als Fehlversuch.
 4. Die Seite bestätigt erst nach einem Tipp auf „Bestätigen“. Manche
    Mailprogramme rufen Links probeweise auf, und der bloße Aufruf darf noch
    nichts bewirken.
@@ -257,7 +264,8 @@ Gespräch vorgestellt.
    freigegeben (`revoke all … from public, anon`), `security definer` mit
    eigenem Guard. Der Guard ist: Hash passt, Frist läuft, Adresse am Profil
    unverändert, Profil aktiv, **und `auth.uid()` ist das Konto dieses
-   Profils**.
+   Profils**. „Unverändert“ heißt seit 3.67: gleich ohne Groß- und
+   Kleinschreibung und ohne Leerraum am Rand (SK155).
 
    Warum angemeldet: Ein Klick auf den Link beweist nur, dass jemand das
    Postfach liest. Erst die Anmeldung als genau dieses Konto beweist, dass es
@@ -271,6 +279,8 @@ Gespräch vorgestellt.
 
 **Admin-Konten** gehen denselben Weg: Ein anderer Admin trägt die Adresse ein
 (SK107 bleibt) und schickt die Bestätigung, der Admin selbst bestätigt.
+Für ein deaktiviertes Konto lehnt `adresse_bestaetigung_senden` ab, seit 3.67
+mit SK156 statt SK114.
 
 **In der Nutzerliste** sieht der Admin je Person den Stand der Adresse:
 „bestätigt“, „nicht bestätigt“ oder „keine Adresse“.
@@ -288,7 +298,9 @@ Anmeldeadresse. Claudes Entscheidung.
 **Deaktivieren entwertet offene Codes.** `nutzer_aktiv_setzen(false)` löscht
 die Zeile in `passwort_ruecksetzung`, leert `auth.users.recovery_token` und
 schließt offene Code-Mails. Dass `postgres` `recovery_token` ändern darf, ist
-in dev gemessen (02.12.2026, Probe mit Rollback). Sonst reicht eine kurz vorher zugestellte Mail
+in dev gemessen (02.12.2026, Probe mit Rollback). Seit 3.67 schließt es auch
+die Startcode-Freigabe und lässt jede offene Bestätigung sofort ablaufen,
+samt geleertem Klartext-Schlüssel. Sonst reicht eine kurz vorher zugestellte Mail
 noch eine Stunde, um das Passwort zu setzen, denn GoTrue kennt „deaktiviert“
 nicht. Befund der Sicherheitsprüfung, Claudes Entscheidung.
 
@@ -425,7 +437,7 @@ Passwort neu setzen
 - Der Knopf zeigt danach 60 s lang eine Wartezeit, ebenfalls für jeden Namen.
 - Antwortet GoTrue mit 429, zeigt die Seite dieselbe Wartezeit und keinen
   eigenen Satz.
-- **Der Knopf in der Mail** öffnet diese Seite mit vorbelegten Feldern:
+- **Der Link in der Mail** öffnet diese Seite mit vorbelegten Feldern:
   - Rücksetzmail: `/passwort-neu#name=anna&code=12345678`
   - Startcode-Mail: `/passwort-neu#code=…`, ohne Namen
   - Das Fragment kommt nie beim Server an. Die Seite liest es einmal und
