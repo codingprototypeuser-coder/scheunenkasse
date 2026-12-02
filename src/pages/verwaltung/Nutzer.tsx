@@ -423,7 +423,14 @@ export function Nutzer({ client }: { client: Kassenclient }) {
         console.warn('Ruecksetzung nach dem Anlegen fehlgeschlagen:', zuAppError(unbekannt))
         setAnlegenTeilerfolg(zusatz.teilerfolgSatz)
       } else {
-        setFehler(zuAppError(unbekannt).message)
+        const fehler = zuAppError(unbekannt)
+        // Ein SK-Fehler heisst, dass die Zeile nicht mehr stimmt: SK149 (die
+        // Person hat inzwischen ein Passwort), SK150 (ein anderer Admin hat
+        // die Rolle geaendert), SK114, SK131. ruecksetzweg() entscheidet nach
+        // der geladenen Zeile; ohne Neuladen fuehrte jeder weitere Tipp auf
+        // denselben Knopf wieder in denselben Fehler.
+        if (fehler.code?.startsWith('SK') === true) zustand.neuLaden()
+        setFehler(fehler.message)
       }
     } finally {
       setArbeitetId(null)

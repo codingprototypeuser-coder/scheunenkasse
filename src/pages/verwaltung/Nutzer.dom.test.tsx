@@ -1004,19 +1004,49 @@ describe('Nutzer — Passwort zuruecksetzen per Mail (Spezifikation 3.66)', () =
     )
   })
 
-  it('zeigt SK149 im Fehlerkasten und fordert dann nicht an', async () => {
-    vi.mocked(ladeNutzer).mockResolvedValue([ICH, OHNE_PASSWORT])
-    vi.mocked(schickeStartcode).mockRejectedValue(new AppError(
-      'Dieses Konto hat schon ein Passwort. Bitte „Passwort zurücksetzen“ wählen.',
-      { klasse: 'dauerhaft', code: 'SK149' },
-    ))
+  it('zeigt SK149 im Fehlerkasten, fordert nicht an und laedt die veraltete Zeile neu', async () => {
+    // Carla hat ihr Passwort inzwischen ueber die Mail gesetzt; die Liste
+    // zeigt noch den Stand ohne Passwort.
+    const SK149 = 'Dieses Konto hat inzwischen ein Passwort. Die Liste ist neu geladen, bitte noch einmal zurücksetzen.'
+    vi.mocked(ladeNutzer)
+      .mockResolvedValueOnce([ICH, OHNE_PASSWORT])
+      .mockResolvedValue([ICH, { ...OHNE_PASSWORT, hatPasswort: true }])
+    vi.mocked(schickeStartcode).mockRejectedValue(new AppError(SK149, { klasse: 'dauerhaft', code: 'SK149' }))
     await baue()
+    expect(ladeNutzer).toHaveBeenCalledTimes(1)
 
     setzeZurueck('Carla')
 
-    expect(await screen.findByText('Dieses Konto hat schon ein Passwort. Bitte „Passwort zurücksetzen“ wählen.')).toBeDefined()
+    expect(await screen.findByText(SK149)).toBeDefined()
     expect(screen.getByText('Die Änderung wurde nicht gespeichert')).toBeDefined()
     expect(fordereRuecksetzungAn).not.toHaveBeenCalled()
+    await waitFor(() => expect(ladeNutzer).toHaveBeenCalledTimes(2))
+    await screen.findByRole('table')
+
+    // Mit der frischen Zeile geht derselbe Knopf den Weg fuer ein Konto mit
+    // Passwort und nicht wieder in SK149.
+    setzeZurueck('Carla')
+    await waitFor(() => expect(ladeRuecksetzcode).toHaveBeenCalled())
+    expect(schickeStartcode).toHaveBeenCalledTimes(1)
+  })
+
+  it('laedt auch bei SK150 neu, bei einem Netzfehler aber nicht', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, OHNE_PASSWORT])
+    vi.mocked(schickeStartcode)
+      .mockRejectedValueOnce(new AppError('Netz weg', { klasse: 'netz', code: null }))
+      .mockRejectedValueOnce(new AppError(
+        'Einen Startcode per Mail gibt es nur für die Rolle Benutzer. Bitte den Code vorlesen.',
+        { klasse: 'dauerhaft', code: 'SK150' },
+      ))
+    await baue()
+
+    setzeZurueck('Carla')
+    expect(await screen.findByText('Netz weg')).toBeDefined()
+    expect(ladeNutzer).toHaveBeenCalledTimes(1)
+
+    setzeZurueck('Carla')
+    expect(await screen.findByText('Einen Startcode per Mail gibt es nur für die Rolle Benutzer. Bitte den Code vorlesen.')).toBeDefined()
+    await waitFor(() => expect(ladeNutzer).toHaveBeenCalledTimes(2))
   })
 
   it('schickt bei bestaetigter Adresse einen neuen Code per Mail, ohne ihn zu zeigen', async () => {

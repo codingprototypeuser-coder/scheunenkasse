@@ -241,6 +241,31 @@ select pg_temp.rufe_als('anna', 'n_sk150', format('public.nutzer_startcode_schic
 insert into tap (zeile) select is(pg_temp.wert('n_sk149'), 'SK149', 'N2: Konto mit Passwort → SK149');
 insert into tap (zeile) select is(pg_temp.wert('n_sk150'), 'SK150', 'N3: Rolle admin → SK150');
 
+-- N2b (Nachtrag 20261202100300): Der SK149-Satz verweist nicht mehr auf den
+-- Knopf, der ihn ausgeloest hat; die Oberflaeche laedt die Liste neu.
+create or replace function pg_temp.satz_als(p_name text, p_aufruf text)
+returns text language plpgsql as $f$
+declare v_sub text; v_satz text;
+begin
+  select auth_id::text into v_sub from profil where name = p_name;
+  perform set_config('request.jwt.claims',
+                     json_build_object('sub', v_sub, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  begin
+    execute 'select (' || p_aufruf || ')::text';
+    v_satz := 'kein Fehler';
+  exception when others then
+    v_satz := sqlerrm;
+  end;
+  execute 'reset role';
+  return v_satz;
+end
+$f$;
+insert into tap (zeile) select is(
+  pg_temp.satz_als('anna', format('public.nutzer_startcode_schicken(%L)', pg_temp.pid('bernd'))),
+  'Dieses Konto hat inzwischen ein Passwort. Die Liste ist neu geladen, bitte noch einmal zurücksetzen.',
+  'N2b: der SK149-Satz nennt keinen Knopf');
+
 update public.nutzer_profil set email = null where id = pg_temp.pid('neu');
 select pg_temp.rufe_als('anna', 'n_sk131', format('public.nutzer_startcode_schicken(%L)', pg_temp.pid('neu')));
 update public.nutzer_profil set email = 'neu412@example.org', aktiv = false where id = pg_temp.pid('neu');
