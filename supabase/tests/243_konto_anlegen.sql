@@ -253,8 +253,11 @@ begin
     format('public.nutzer_anlegen(%L, %L, %L, null)', 'mit leer', 'Leerzeichen', 'benutzer'));
   perform pg_temp.rufe('name_leer',
     format('public.nutzer_anlegen(%L, %L, %L, null)', 'zzz-test-neu', '   ', 'benutzer'));
+  -- 3.66: Die folgenden drei tragen eine Kontaktadresse. Ohne sie fiele jeder
+  -- vorher mit SK146 (Pflichtadresse), und die Zusicherung mass nicht mehr,
+  -- was sie behauptet.
   perform pg_temp.rufe('rolle_falsch',
-    format('public.nutzer_anlegen(%L, %L, %L, null)', 'zzz-test-neu', 'Neu', 'chef'));
+    format('public.nutzer_anlegen(%L, %L, %L, %L)', 'zzz-test-neu', 'Neu', 'chef', 'neu@example.org'));
   perform pg_temp.rufe('email_falsch',
     format('public.nutzer_anlegen(%L, %L, %L, %L)', 'zzz-test-neu', 'Neu', 'benutzer', 'ohne-at'));
   perform pg_temp.rufe('anmeldeadresse_zwei_at',
@@ -264,9 +267,9 @@ begin
   perform pg_temp.rufe('kunstdomain_kurz',
     format('public.nutzer_anlegen(%L, %L, %L, null)', 'ab@konto.scheunenkasse.invalid', 'Sackgasse', 'benutzer'));
   perform pg_temp.rufe('kunstdomain_erfolg',
-    format('public.nutzer_anlegen(%L, %L, %L, null)', 'ZZZ-Test-Kunst@konto.scheunenkasse.invalid', 'Kunstadresse getippt', 'benutzer'));
+    format('public.nutzer_anlegen(%L, %L, %L, %L)', 'ZZZ-Test-Kunst@konto.scheunenkasse.invalid', 'Kunstadresse getippt', 'benutzer', 'kunst@example.org'));
   perform pg_temp.rufe('dublette',
-    format('public.nutzer_anlegen(%L, %L, %L, null)', 'ANNA.TRESEN@EXAMPLE.ORG', 'Zwilling', 'benutzer'));
+    format('public.nutzer_anlegen(%L, %L, %L, %L)', 'ANNA.TRESEN@EXAMPLE.ORG', 'Zwilling', 'benutzer', 'zwilling@example.org'));
   perform pg_temp.rufe('erfolg',
     format('public.nutzer_anlegen(%L, %L, %L, %L)', 'ZZZ-Test-Neu', 'Neu am Tresen', 'verwalter', 'neu@example.org'));
   reset role;

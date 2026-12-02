@@ -53,9 +53,15 @@ select 'bernd', np.id, u.id from public.nutzer_profil np
 
 -- anna: aktiv, bestaetigte Adresse, mit Passwort. bernd: aktiv, unbestaetigte
 -- Adresse, mit Passwort.
+-- 3.66 (Task 4): Adresse und Bestaetigung in zwei Anweisungen. Der Trigger
+-- nutzer_profil_adresse_geaendert macht eine geaenderte Adresse unbestaetigt,
+-- auch wenn dieselbe Anweisung den Stempel setzt.
 update public.nutzer_profil
    set rolle = 'benutzer', aktiv = true, email = 'anna.code411@example.org',
-       email_bestaetigt_am = clock_timestamp() - interval '1 day', startcode_mail_bis = null
+       startcode_mail_bis = null
+ where id = (select id from profil where name = 'anna');
+update public.nutzer_profil
+   set email_bestaetigt_am = clock_timestamp() - interval '1 day'
  where id = (select id from profil where name = 'anna');
 update public.nutzer_profil
    set rolle = 'benutzer', aktiv = true, email = 'bernd.code411@example.org',
@@ -230,6 +236,11 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(pg_temp.code('bernd'), '41100004', 'H4: der Code ist trotzdem abgelegt');
 
 -- H5: ohne Adresse.
+-- 3.66 (Task 4): erst die Bestaetigung zuruecknehmen. Sonst meldete der
+-- Trigger nutzer_profil_adresse_gemeldet das Leeren der bestaetigten Adresse
+-- mit einer adresse_geaendert-Zeile an die alte, und H5 zaehlte sie mit.
+update public.nutzer_profil set email_bestaetigt_am = null
+ where id = (select id from profil where name = 'bernd');
 update public.nutzer_profil set aktiv = true, email = null
  where id = (select id from profil where name = 'bernd');
 select pg_temp.rufe('h5', format('pg_temp.hook(%L, ''recovery'', ''41100005'')',

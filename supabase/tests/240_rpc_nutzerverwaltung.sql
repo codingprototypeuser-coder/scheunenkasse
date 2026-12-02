@@ -314,7 +314,12 @@ insert into tap (zeile) select is(
   'die Schreibantwort hat dieselben dreizehn Schluessel wie die Liste');
 insert into tap (zeile) select is((select wert ->> 'anzeigename' from ergebnis where schluessel = 'kontakt'), 'Bernd Gesperrt', 'Anzeigename getrimmt gespeichert');
 insert into tap (zeile) select is((select wert ->> 'email' from ergebnis where schluessel = 'kontakt'), 'Bernd@Example.org', 'E-Mail getrimmt, sonst unveraendert');
-insert into tap (zeile) select ok((select wert ->> 'email' is null from ergebnis where schluessel = 'kontakt_leer'), 'leere E-Mail wird null');
+-- 3.66: Eine gesetzte Adresse laesst sich nicht mehr leeren (SK147); bis 3.65
+-- wurde die leere Eingabe zu null.
+insert into tap (zeile) select is((select wert from befund where schluessel = 'kontakt_leer'), 'SK147', 'eine gesetzte E-Mail leeren → SK147 (3.66)');
+insert into tap (zeile) select is(
+  (select email from public.nutzer_profil where id = (select id from profil where name = 'bernd')),
+  'Bernd@Example.org', '… und die Adresse bleibt stehen (3.66)');
 
 -- ---------------------------------------------------------------------------
 -- (3) Der letzte Admin (R2, SK108).

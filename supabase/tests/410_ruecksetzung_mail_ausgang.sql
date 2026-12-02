@@ -45,9 +45,14 @@ select 'bernd', np.id, u.id from public.nutzer_profil np
  where u.email = 'bernd.gesperrt@example.org';
 grant select on profil to authenticated, service_role;
 
+-- 3.66 (Task 4): Adresse und Bestaetigung in zwei Anweisungen. Der Trigger
+-- nutzer_profil_adresse_geaendert macht eine geaenderte Adresse unbestaetigt,
+-- auch wenn dieselbe Anweisung den Stempel setzt.
 update public.nutzer_profil
-   set rolle = 'admin', aktiv = true, email = 'anna.code410@example.org',
-       email_bestaetigt_am = clock_timestamp() - interval '1 day'
+   set rolle = 'admin', aktiv = true, email = 'anna.code410@example.org'
+ where id = (select id from profil where name = 'anna');
+update public.nutzer_profil
+   set email_bestaetigt_am = clock_timestamp() - interval '1 day'
  where id = (select id from profil where name = 'anna');
 update public.nutzer_profil
    set rolle = 'benutzer', aktiv = true, email = 'bernd.code410@example.org',
