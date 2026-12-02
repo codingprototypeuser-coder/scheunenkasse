@@ -139,3 +139,63 @@ describe('Installationshinweis', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 })
+
+describe('Installationshinweis: Fokus nach dem Dialog', () => {
+  // Der Knopf verschwindet bei jedem Ausgang des Dialogs, waehrend er den
+  // Fokus hat. Ohne Weitergabe fiele der Fokus auf <body>, und der naechste
+  // Tab begaenne oben auf der Seite.
+  function mitNachfolger() {
+    return render(
+      <>
+        <Installationshinweis kennung={ANDROID_CHROME} beruehrungspunkte={5} />
+        <a href="/weiter">Weiter</a>
+      </>,
+    )
+  }
+
+  it.each(['abgelehnt', 'angenommen', 'fehler'] as const)(
+    'gibt ihn nach „%s“ an das naechste bedienbare Element weiter',
+    (ergebnis) => {
+      stand({ angebot: true })
+      const { rerender } = mitNachfolger()
+      const knopf = screen.getByRole('button', { name: 'Als App installieren' })
+      knopf.focus()
+      fireEvent.click(knopf)
+
+      stand({ angebot: false, ergebnis })
+      rerender(
+        <>
+          <Installationshinweis kennung={ANDROID_CHROME} beruehrungspunkte={5} />
+          <a href="/weiter">Weiter</a>
+        </>,
+      )
+
+      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Weiter' }))
+    },
+  )
+
+  it('laesst den Fokus, wo er ist, wenn die Person inzwischen woanders steht', () => {
+    stand({ angebot: true })
+    const { rerender } = render(
+      <>
+        <input aria-label="Woanders" />
+        <Installationshinweis kennung={ANDROID_CHROME} beruehrungspunkte={5} />
+        <a href="/weiter">Weiter</a>
+      </>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Als App installieren' }))
+    const woanders = screen.getByLabelText('Woanders')
+    woanders.focus()
+
+    stand({ angebot: false, ergebnis: 'abgelehnt' })
+    rerender(
+      <>
+        <input aria-label="Woanders" />
+        <Installationshinweis kennung={ANDROID_CHROME} beruehrungspunkte={5} />
+        <a href="/weiter">Weiter</a>
+      </>,
+    )
+
+    expect(document.activeElement).toBe(woanders)
+  })
+})

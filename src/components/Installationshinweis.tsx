@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react'
+import { naechstesBedienbares } from '../lib/fokus'
 import { installieren, useInstallation } from '../lib/installation'
 import { installationsweg } from '../lib/installationsweg'
 import { Knopf } from './Knopf'
@@ -32,6 +34,27 @@ export function Installationshinweis({
 }) {
   const { angebot, ergebnis, alsApp, dialogOffen } = useInstallation()
 
+  // Nach dem Dialog verschwindet der Knopf mit dem Fokus, bei jedem Ausgang:
+  // angenommen und Fehler zeigen nur noch den Satz, abgelehnt zeigt nichts.
+  // Das Ziel wird beim Tipp bestimmt, solange der Knopf noch steht, und erst
+  // fokussiert, wenn er weg ist (src/lib/fokus.ts, wie „Gelesen“ in
+  // src/hilfe/Neuigkeitenhinweis.tsx). Nur wenn der Fokus wirklich auf <body>
+  // gefallen ist: Wer inzwischen woanders steht, bleibt dort.
+  const rahmen = useRef<HTMLDivElement>(null)
+  const fokusZiel = useRef<HTMLElement | null>(null)
+  const knopfDa = !alsApp && ergebnis !== 'abgelehnt' && (angebot || dialogOffen)
+  useEffect(() => {
+    const ziel = fokusZiel.current
+    if (ziel === null || knopfDa) return
+    fokusZiel.current = null
+    if (document.activeElement === null || document.activeElement === document.body) ziel.focus()
+  }, [knopfDa])
+
+  function tippe() {
+    fokusZiel.current = rahmen.current === null ? null : naechstesBedienbares(rahmen.current)
+    void installieren()
+  }
+
   if (alsApp || ergebnis === 'abgelehnt') return null
 
   const statussatz =
@@ -43,10 +66,10 @@ export function Installationshinweis({
 
   if (statussatz !== null || angebot || dialogOffen) {
     return (
-      <div className="flex flex-col items-start gap-2">
+      <div ref={rahmen} className="flex flex-col items-start gap-2">
         {(angebot || dialogOffen) && (
           <>
-            <Knopf type="button" aria-disabled={dialogOffen} onClick={() => void installieren()}>
+            <Knopf type="button" aria-disabled={dialogOffen} onClick={tippe}>
               Als App installieren
             </Knopf>
             <p className="text-sm text-text-schwach">Dann öffnet sich die Kasse ohne Adresszeile.</p>

@@ -48,7 +48,9 @@ export function Neuigkeitenhinweis({
     const ziel = fokusZiel.current
     if (ziel === null) return
     fokusZiel.current = null
-    ziel.focus()
+    // Nur wenn der Fokus wirklich auf <body> gefallen ist (wie im
+    // Installationshinweis): Wer inzwischen woanders steht, bleibt dort.
+    if (document.activeElement === null || document.activeElement === document.body) ziel.focus()
   }, [gesehen])
   const neueste = neuigkeiten.versionen[0]
   if (neueste === undefined) return null
