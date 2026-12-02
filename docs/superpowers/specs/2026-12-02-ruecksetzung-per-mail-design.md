@@ -320,7 +320,7 @@ Eine Mail wird nur eingereiht, wenn alle Bedingungen gelten:
 
 **Der Fehlerfang im Hook reicht nicht gegen Warten.** `exception when others`
 fängt keinen Abbruch durch eine Zeitgrenze (`query_canceled`). Der Block setzt
-deshalb `set local lock_timeout` auf einen kleinen Wert, etwa 200 ms. Der
+deshalb **zwingend** `set local lock_timeout` auf einen kleinen Wert, etwa 200 ms. Der
 dabei entstehende Fehler 55P03 ist fangbar. Wartet der Hook sonst auf eine
 Sperre an der Profilzeile (etwa von `nutzer_ziel_sperren`), läuft er in
 GoTrues Zeitgrenze, und `/recover` scheitert nur bei existierenden Konten.
@@ -452,10 +452,9 @@ geändert.
   - Auslöser ist ein Trigger `after update of encrypted_password on
     auth.users`, nur wenn der alte Wert nicht leer war. Er läuft in GoTrues
     Transaktion und darf deshalb nie werfen.
-  - Ob GoTrue dabei als `supabase_auth_admin` den Trigger auslöst und welche
-    Rechte das braucht, wird in Schritt 0 gemessen.
-  - Der vorhandene Trigger `nutzer_profil_aus_auth_user` zeigt, dass Trigger
-    auf `auth.users` grundsätzlich laufen.
+  - In dev gemessen (Abschnitt 8 Nr. 4 und 5): Der Trigger feuert bei jeder
+    Passwortänderung, als definer mit `current_user = postgres`. Eine
+    Anmeldung allein löst ihn nicht aus.
 
 ## 6. Spezifikation und Dokumentation, die nachgezogen werden
 
@@ -495,12 +494,11 @@ Laut CLAUDE.md wird die Spezifikation zuerst nachgezogen.
   Hook ist 3600 fest verdrahtet, und Texte nennen „eine Stunde“.
 - **Aufzählung.**
   - Die Oberfläche zeigt für alle Namen dasselbe, und der Hook wirft nie.
-  - Ein Rest bleibt: GoTrues 60-s-Sperrfrist je Adresse antwortet
-    möglicherweise nur für existierende Konten mit 429. Schritt 0 misst das in
-    dev.
-  - Bestätigt es sich, wird es als Restrisiko in der Spezifikation benannt.
-    Anmeldenamen sind im Verein kein Geheimnis. Das Passwort und der Code sind
-    es.
+  - Ein Rest bleibt, und er besteht schon heute (gemessen, Abschnitt 8 Nr. 3):
+    GoTrue antwortet bei einer zweiten Anforderung binnen 60 s nur für
+    existierende Konten mit 429, und es antwortet für sie deutlich langsamer.
+  - Das wird in der Spezifikation als Restrisiko benannt. Anmeldenamen sind im
+    Verein kein Geheimnis. Das Passwort und der Code sind es.
 - **Postfach als Schlüssel.** Wer das Postfach eines Nutzers kontrolliert,
   übernimmt das Konto, bei Admins die ganze Kasse. Das ist vom Inhaber bewusst
   in Kauf genommen. Die Mail „Passwort geändert“ macht einen Übergriff
@@ -525,30 +523,73 @@ Laut CLAUDE.md wird die Spezifikation zuerst nachgezogen.
 - **Spam-Ordner.** Das Gmail-Postfach der App ist neu und hat keinen Ruf. Die
   Seite nennt den Spam-Ordner, und der Admin-Weg bleibt.
 
-## 8. Schritt 0: Messen, bevor gebaut wird (nur in dev)
+## 8. Schritt 0: in dev gemessen am 02.12.2026
 
-Diese Punkte entscheiden, ob Weg 1 so trägt. Sie sind vom Inhaber freizugeben,
-weil sie in dev Rücksetzungen auslösen.
+Vom Inhaber freigegeben. Gemessen mit einer Wegwerf-Fassung des Hooks, einem
+Wegwerf-Trigger und einem Wegwerfkonto `messprobe.rueck`, angelegt über die
+echte RPC `nutzer_anlegen`. Danach wurde alles restlos entfernt und der Hook
+im Wortlaut der Migration wiederhergestellt. `test:db` danach: 3101
+Zusicherungen, alle grün.
 
-1. **Feuert `pg_net` aus dem Hook?** Sendet `net.http_post`, aufgerufen im Hook
-   in GoTrues Transaktion, nach dem Commit? Wie lange dauert es von `/recover`
-   bis zum Postfach? Gemessen wird mit einer Wegwerf-Fassung des Hooks in dev
-   und einer Adresse auf der Positivliste.
+1. **`pg_net` feuert aus dem Hook.**
+   - Ein `net.http_post` im Hook wurde nach dem Commit gesendet. Die Antwort
+     lag 55 ms nach dem Hook-Eintrag in `net._http_response`.
+   - Der Hook läuft mit `session_user = supabase_auth_admin` und
+     `current_user = postgres`, als definer.
+   - Der sofortige Anstoß über `mail_versand_anstossen` trägt also. Wie lange
+     es von `/recover` bis zum Postfach dauert, misst die Handabnahme mit
+     einer Adresse auf der Positivliste. Die Versandfunktion selbst verschickt
+     erfahrungsgemäß in Sekunden.
+2. **Die Zeitgrenze des Hooks liegt bei etwa 2 s.**
 
-   Feuert es nicht, kommt die Mail erst mit dem Zehn-Minuten-Takt. Dann muss
-   der Plan einen anderen Anstoß finden, etwa einen kürzeren Takt nur bei
-   offenen Code-Mails.
-2. **Wie lange darf der Hook laufen?** Das Einreihen muss weit darunter
-   bleiben.
-3. **Antwortet die Sperrfrist unterschiedlich?** Zwei `/recover` binnen 60 s
-   für einen existierenden und einen unbekannten Namen.
-5. **Ändert GoTrue den Passwort-Hash auch ohne Passwortwechsel**, etwa bei
-   einer Anmeldung? Wenn ja, löste der Trigger aus 5.5 grundlos Mails aus.
-   Gemessen wird der Hash vor und nach einer Anmeldung.
-4. **Erreicht ein Trigger auf `auth.users` (`encrypted_password`) den
-   Postausgang?** Welche Rechte braucht `supabase_auth_admin` dafür, und
-   bleiben die „0 von N“-Zusicherungen in `242_passwort_ruecksetzung.sql`
-   gültig?
+   | Schlaf im Hook | Ergebnis | Antwortzeit |
+   | --- | --- | --- |
+   | 1 s | 200 | 1,4 s |
+   | 1,7 s | 200 | 1,9 s |
+   | 3 s, 6 s und 11 s | 500 `unexpected_failure` | jeweils nach 2,2 bis 2,6 s |
+
+   Beim Abbruch wird **alles** zurückgerollt, auch der abgelegte Code und die
+   `pg_net`-Anfrage. Folgen für den Bau:
+   - Einreihen und Anstoßen müssen weit unter 2 s bleiben.
+   - `set local lock_timeout` (etwa 200 ms, Fehler 55P03, fangbar) ist
+     Pflicht, nicht Kür.
+   - Ein Abbruch durch die Zeitgrenze (`query_canceled`) fängt `when others`
+     nicht. Ihn verhindert nur, dass nichts wartet.
+   - Ein Hook, der hängt, macht `/recover` für existierende Konten kaputt:
+     Ausfall und Aufzählung zugleich.
+3. **GoTrue verrät vorhandene Konten, schon heute.**
+
+   | Anfrage | Ergebnis | Antwortzeit |
+   | --- | --- | --- |
+   | erstes `/recover`, existierendes Konto | 200 | 689 ms |
+   | zweites `/recover` binnen 60 s, existierendes Konto | 429 `over_email_send_rate_limit` | 152 ms |
+   | erstes `/recover`, unbekannter Name | 200 | 47 ms |
+   | zweites `/recover`, unbekannter Name | 200 | 49 ms |
+
+   Wer die Schnittstelle direkt anspricht, erkennt also an der 429 **und** an
+   der Antwortzeit, ob ein Name existiert. Das ist unabhängig von diesem
+   Vorhaben so, die Oberfläche kann es nicht verbergen. Es wird in der
+   Spezifikation als Restrisiko benannt (siehe Abschnitt 7). Die Oberfläche
+   zeigt trotzdem für alle Namen denselben Satz und dieselbe Wartezeit, damit
+   sie selbst nichts zusätzlich verrät.
+4. **Ein Trigger auf `auth.users` erreicht die Datenbank.**
+   - `after update of encrypted_password` feuerte beim ersten Passwort
+     (`alt_leer = true`) und bei einer späteren Änderung (`alt_leer = false`).
+   - Er läuft mit `session_user = supabase_auth_admin` und als definer mit
+     `current_user = postgres`.
+   - Ablauf `verify`, `updateUser`, Anmeldung: dreimal 200. Das alte Passwort
+     ist danach ungültig (400).
+   - Die Mail „Passwort geändert“ aus 5.5 ist damit machbar.
+   - Für die Zusicherung „keine andere private-Funktion für
+     `supabase_auth_admin` ausführbar“ aus `242_passwort_ruecksetzung.sql`
+     braucht der Trigger kein `grant`.
+5. **Eine Anmeldung ändert den Passwort-Hash nicht.** Zwischen den beiden
+   Passwortänderungen lag eine Anmeldung, und der Trigger feuerte genau
+   zweimal.
+
+**Folge für den Entwurf:** Weg 1 trägt. Geändert hat sich nur der Ton in 5.2:
+Die Wartegrenze ist Pflicht, weil die Zeitgrenze des Hooks hart bei etwa 2 s
+liegt.
 
 ## 9. Was dem Builder überlassen bleibt
 
