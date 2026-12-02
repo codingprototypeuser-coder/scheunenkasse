@@ -196,7 +196,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
    * wechselt waehrend einer Sitzung nicht.
    *
    * DAZU, OB DAS LESEN PER KI OFFEN IST (Spez 3.41), im selben Durchlauf:
-   * Der Satz unter „Kassenzettel fotografieren“ steht dann von Anfang an
+   * Der Satz unter „Kassenzettel scannen“ steht dann von Anfang an
    * richtig da und springt nicht, nachdem das Formular schon steht.
    * kiVerfuegbar lehnt nie ab (bei jedem Fehler false, mit Warnung), es haelt
    * die Seite also nie im Fehler fest. Ob gelesen werden DARF, entscheidet
@@ -264,6 +264,9 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   // Der Satz, wenn das Merken nach einer Uebernahme scheiterte. Die Lieferung
   // ist davon nicht betroffen, deshalb eine Warnung und kein Fehler.
   const [merkFehler, setMerkFehler] = useState<string | null>(null)
+  // Spez 3.71: Der Tipp auf „Kassenzettel scannen“ oeffnete nichts, weil der
+  // Browser die Kamera nicht benutzen darf (Dateiknopf, onNichtGeoeffnet).
+  const [kameraZu, setKameraZu] = useState(false)
   // Die Laufnummer des Merkens (Review, Minor 2): Jedes neue Foto und jede
   // Uebernahme zaehlt weiter, und ein Merken setzt seinen Hinweis nur, wenn
   // es noch das juengste ist. Ein Ref und kein Zustand, weil nur die beiden
@@ -456,6 +459,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
     const nr = zettelZahl + 1
     setZettelZahl(nr)
     setZettel({ datei, nr })
+    setKameraZu(false)
     // Ein Merkfehler gehoert zur vorigen Uebernahme und steht nicht ueber
     // dem naechsten Kassenzettel, auch nicht, wenn er erst spaeter ankommt.
     merkLauf.current += 1
@@ -678,9 +682,26 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-semibold tracking-tight">Einkauf erfassen</h2>
           {formularSteht && zettel === null && (
-            <Dateiknopf symbol="foto" accept="image/*" disabled={laeuft} onDatei={waehleFoto}>
-              Kassenzettel fotografieren
-            </Dateiknopf>
+            // Zwei Wege zum selben Foto (Spez 3.71, Issue #156): Chrome auf
+            // Android bietet ohne `capture` keine Kamera an, mit `capture`
+            // keine Galerie. „Foto wählen“ ist das Feld von vorher (am iPhone
+            // gemessen) und der Ausweg, wenn die Kamera verweigert ist. Unter
+            // 40rem untereinander und gleich breit, darueber nebeneinander.
+            <div className="grid w-full gap-2 sm:flex sm:w-auto">
+              <Dateiknopf
+                symbol="foto"
+                accept="image/*"
+                kamera
+                disabled={laeuft}
+                onDatei={waehleFoto}
+                onNichtGeoeffnet={() => setKameraZu(true)}
+              >
+                Kassenzettel scannen
+              </Dateiknopf>
+              <Dateiknopf symbol="bild" accept="image/*" disabled={laeuft} onDatei={waehleFoto}>
+                Foto wählen
+              </Dateiknopf>
+            </div>
           )}
         </div>
         {formularSteht && zettel === null && (
@@ -690,6 +711,16 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
             Den Kassenzettel flach hinlegen und gerade, hell und formatfüllend fotografieren.{' '}
             {kiAn ? 'Das Foto wird zum Lesen an einen KI-Dienst geschickt.' : 'Das Foto bleibt auf diesem Gerät.'}
           </p>
+        )}
+        {formularSteht && zettel === null && kameraZu && (
+          // hoeflich: Der Satz folgt dem eigenen Tipp und unterbricht nichts.
+          <Hinweis art="warnung" hoeflich titel="Die Kamera ging nicht auf">
+            <p>
+              Vermutlich darf der Browser die Kamera nicht benutzen. Das lässt sich in den
+              Einstellungen des Handys bei der App des Browsers erlauben. Bis dahin den
+              Kassenzettel mit der Kamera-App fotografieren und „Foto wählen“ antippen.
+            </p>
+          </Hinweis>
         )}
       </div>
 

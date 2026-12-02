@@ -466,7 +466,10 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
   it('erklaert beim Einkauf das Fotografieren, das Pruefen und das Merken', () => {
     const einkauf = karte(HILFE.einkauf)
 
-    expect(einkauf).toContain('„Kassenzettel fotografieren“')
+    expect(einkauf).toContain('„Kassenzettel scannen“')
+    // Spez 3.71: der zweite Weg zum Foto
+    expect(einkauf).toContain('Ein Foto, das schon auf dem Handy ist, nimmt „Foto wählen“.')
+    expect(einkauf).not.toContain('„Kassenzettel fotografieren“')
     expect(einkauf).toContain('„Kassenzettel prüfen“')
     expect(einkauf).toContain('„Merken“')
     expect(einkauf).toContain('Pfand')
@@ -533,7 +536,7 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
       expect(text).toContain('Sonst liest das Gerät den Kassenzettel selbst, und das Foto bleibt auf dem Gerät.')
       // Nur mit KI falsch oder nicht belegt (Schnittstellenblatt 4).
       expect(text).not.toContain('wird nicht gespeichert')
-      expect(text).not.toContain('liest „Kassenzettel fotografieren“ ihn auf dem Gerät')
+      expect(text).not.toContain('ihn auf dem Gerät')
     }
   })
 
@@ -542,7 +545,7 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
     // Per KI kommt keine Nummer des Geschaefts und keine Vorlage: beides nur beim Lesen auf dem Geraet.
     expect(einkauf).toContain('das Pfand jeder Zeile, das Leergut und die Nummer des Geschäfts mit')
     expect(einkauf).toContain('werden beim Lesen auf dem Gerät nach dem Aufbau dieser Geschäfte')
-    expect(einkauf).toContain('Welcher Weg gilt, sagt der Satz unter „Kassenzettel fotografieren“.')
+    expect(einkauf).toContain('Welcher Weg gilt, sagt der Satz unter „Kassenzettel scannen“.')
     expect(einkauf).toContain('Antwortet der KI-Dienst nicht oder ist sein Limit erreicht, liest das Gerät den Kassenzettel selbst.')
     expect(einkauf).toContain('Liest die KI, wird ein Foto mit mehreren nicht gelesen; liest das Gerät, liest es alles auf dem Foto zusammen.')
   })
@@ -551,7 +554,7 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
     const eintrag = GLOSSAR.find((e) => e.begriff === 'Kassenzettel')
 
     expect(eintrag).toBeDefined()
-    expect(textAus(eintrag?.erklaerung)).toContain('„Kassenzettel fotografieren“')
+    expect(textAus(eintrag?.erklaerung)).toContain('„Kassenzettel scannen“')
     expect(textAus(eintrag?.erklaerung)).toContain('Bon')
   })
 })

@@ -654,7 +654,8 @@ Projektinhabers, Schritte 1 bis 4 vollständig **vor** dem Merge:
 
 7. **Probe, nur in dev** (keine verändernden Tests gegen Produktion; dort ist
    die erste Lesung eine echte mit einem echten Einkauf). Als Verwalter
-   „Einkauf erfassen“ neu laden: Unter dem Knopf steht „Den Kassenzettel flach
+   „Einkauf erfassen“ neu laden: Unter den Knöpfen „Kassenzettel scannen“ und
+   „Foto wählen“ steht „Den Kassenzettel flach
    hinlegen und gerade, hell und formatfüllend fotografieren. Das Foto wird
    zum Lesen an einen KI-Dienst geschickt.“ Einen echten Kassenzettel
    fotografieren: Es steht „Der Kassenzettel wird gelesen …“ ohne Prozent,

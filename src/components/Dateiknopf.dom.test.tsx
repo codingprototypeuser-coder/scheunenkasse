@@ -5,7 +5,7 @@ import { Dateiknopf } from './Dateiknopf'
 afterEach(cleanup)
 
 function feld(): HTMLInputElement {
-  return screen.getByLabelText('Kassenzettel fotografieren') as HTMLInputElement
+  return screen.getByLabelText('Foto wählen') as HTMLInputElement
 }
 
 function foto(name = 'zettel.jpg'): File {
@@ -16,12 +16,70 @@ describe('Dateiknopf', () => {
   it('ist ein Dateifeld mit accept und ohne capture', () => {
     render(
       <Dateiknopf accept="image/*" onDatei={() => {}}>
-        Kassenzettel fotografieren
+        Foto wählen
       </Dateiknopf>,
     )
     expect(feld().type).toBe('file')
     expect(feld().accept).toBe('image/*')
     expect(feld().getAttribute('capture')).toBeNull()
+  })
+
+  it('traegt mit kamera capture="environment" und behaelt accept', () => {
+    // Spez 3.71, Issue #156: Ohne capture zeigt Chrome auf Android nur die
+    // Fotoauswahl, mit capture direkt die Kamera.
+    render(
+      <Dateiknopf accept="image/*" kamera onDatei={() => {}}>
+        Foto wählen
+      </Dateiknopf>,
+    )
+    expect(feld().getAttribute('capture')).toBe('environment')
+    expect(feld().accept).toBe('image/*')
+  })
+
+  describe('onNichtGeoeffnet (Spez 3.71)', () => {
+    function mitMeldung() {
+      const onNichtGeoeffnet = vi.fn()
+      render(
+        <Dateiknopf accept="image/*" kamera onDatei={() => {}} onNichtGeoeffnet={onNichtGeoeffnet}>
+          Foto wählen
+        </Dateiknopf>,
+      )
+      return onNichtGeoeffnet
+    }
+
+    it('meldet ein cancel ohne verdeckte Seite (Kamera verweigert)', () => {
+      const melde = mitMeldung()
+      fireEvent.click(feld())
+      fireEvent(feld(), new Event('cancel'))
+      expect(melde).toHaveBeenCalledTimes(1)
+    })
+
+    it('schweigt, wenn die Seite zwischendurch den Fokus verlor (Kamera war offen)', () => {
+      const melde = mitMeldung()
+      fireEvent.click(feld())
+      fireEvent.blur(window)
+      fireEvent(feld(), new Event('cancel'))
+      expect(melde).not.toHaveBeenCalled()
+    })
+
+    it('schweigt, wenn die Seite zwischendurch verborgen war', () => {
+      const melde = mitMeldung()
+      fireEvent.click(feld())
+      const zustand = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      fireEvent(document, new Event('visibilitychange'))
+      zustand.mockRestore()
+      fireEvent(feld(), new Event('cancel'))
+      expect(melde).not.toHaveBeenCalled()
+    })
+
+    it('schweigt bei einem cancel ohne vorigen Tipp und nach einer Wahl', () => {
+      const melde = mitMeldung()
+      fireEvent(feld(), new Event('cancel'))
+      fireEvent.click(feld())
+      fireEvent.change(feld(), { target: { files: [foto()] } })
+      fireEvent(feld(), new Event('cancel'))
+      expect(melde).not.toHaveBeenCalled()
+    })
   })
 
   it('meldet die gewaehlte Datei und leert danach den Wert', () => {
@@ -34,7 +92,7 @@ describe('Dateiknopf', () => {
     })
     render(
       <Dateiknopf accept="image/*" onDatei={onDatei}>
-        Kassenzettel fotografieren
+        Foto wählen
       </Dateiknopf>,
     )
     const eingabe = feld()
@@ -56,7 +114,7 @@ describe('Dateiknopf', () => {
     const onDatei = vi.fn()
     render(
       <Dateiknopf accept="image/*" onDatei={onDatei}>
-        Kassenzettel fotografieren
+        Foto wählen
       </Dateiknopf>,
     )
     fireEvent.change(feld(), { target: { files: [] } })
@@ -66,7 +124,7 @@ describe('Dateiknopf', () => {
   it('sperrt das Feld und dimmt das Label', () => {
     render(
       <Dateiknopf accept="image/*" disabled onDatei={() => {}}>
-        Kassenzettel fotografieren
+        Foto wählen
       </Dateiknopf>,
     )
     expect(feld().disabled).toBe(true)
@@ -77,7 +135,7 @@ describe('Dateiknopf', () => {
   it('zeigt das Symbol vor dem Wort', () => {
     const { container } = render(
       <Dateiknopf accept="image/*" symbol="foto" onDatei={() => {}}>
-        Kassenzettel fotografieren
+        Foto wählen
       </Dateiknopf>,
     )
     expect(container.querySelector('svg[data-symbol="foto"]')).not.toBeNull()
@@ -86,7 +144,7 @@ describe('Dateiknopf', () => {
   it('traegt die Bauform eines Knopfs mit Beruehrungsziel', () => {
     render(
       <Dateiknopf accept="image/*" onDatei={() => {}}>
-        Kassenzettel fotografieren
+        Foto wählen
       </Dateiknopf>,
     )
     const klassen = feld().closest('label')?.className ?? ''

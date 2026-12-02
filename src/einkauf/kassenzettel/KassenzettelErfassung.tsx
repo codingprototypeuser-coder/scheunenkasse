@@ -113,7 +113,7 @@ function laeuft(phase: Phase): boolean {
 const KEINE_KORREKTUR: ReadonlySet<number> = new Set()
 
 /**
- * Der Ablauf „Kassenzettel fotografieren“ (Spez 3.17, F-74): Foto
+ * Der Ablauf „Kassenzettel scannen“ (Spez 3.17 und 3.71, F-74): Foto
  * vorbereiten, Texterkennung laden, lesen, bei nicht aufgehender Summe ein
  * zweites Mal lesen, dann „Kassenzettel prüfen“. Die Seite ersetzt ihr
  * Formular durch diese Komponente und haelt den Formularzustand selbst;

@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.28 · Stand 02.12.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.29 · Stand 02.12.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -59,6 +59,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.26 | 02.12.2026 | — (Entwurf) | **Ergänzung der Systembeschreibung.** Kapitel 3.7: Seit Spezifikation 3.62 und 3.63 trägt jeder veröffentlichte Stand, der das ausgelieferte Programm verändert, eine automatisch vergebene Versionsnummer (Markierung im Quellcode, Release mit Datum und Änderungsliste, `CHANGELOG.md`), und die Anwendung zeigt sie am Ende der Anmeldeseite und der Hilfe. Damit lässt sich ab dem 02.12.2026 jedem Zeitpunkt ein Programmstand zuordnen. Die Zählung beginnt mit 1.0.0 (Stand vom 02.12.2026, `853f161`); die erste automatisch vergebene Version ist 1.1.0 vom 02.12.2026, 12:28 Uhr. Ohne Nummer bleiben nur Dokumentation, Prüfungen und Prüfabläufe. Benannt ist eine Grenze: die Minuten zwischen Eintrag und Erscheinen auf den Geräten. |
 | 0.1.27 | 02.12.2026 | — (Entwurf) | Kapitel 3.7: Seit Spezifikation 3.64 beschreibt die Anwendung unter „Was ist neu“ in der Hilfe in kurzen Sätzen, was sich für Nutzer geändert hat. Ausdrücklich als Auskunft für die Nutzer, nicht als Nachweis des Programmstands. Keine Änderung an den Verfahren. |
 | 0.1.28 | 02.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.1, 3.6 und 5.4: Seit Spezifikation 3.66 setzt jede Person ihr vergessenes Passwort selbst neu, mit einem Code, den die Anwendung per Mail an ihre bestätigte Kontaktadresse schickt; ein neues Benutzerkonto bekommt seinen Startcode ebenso per Mail. Damit gehen Mails auch an Benutzer, aber nur Mails zu ihrem eigenen Zugang. Die Passwort-Rücksetzung nutzt seither die Versandfunktion, und eine versandte Mail mit Code liegt beim Mailanbieter des Vereinspostfachs und der Empfänger, so lange diese Mails aufbewahren; nach Ablauf oder Einlösen ist der Code wertlos. Wer einen Code erhält, entscheidet weiter allein die Datenbank. Keine Änderung an Buchungen, Rechenwegen oder Sperren. |
+| 0.1.29 | 02.12.2026 | — (Entwurf) | **Benennung.** Kapitel 2.3: Seit Spezifikation 3.71 heißt der Weg zum Foto des Kassenzettels am Bildschirm „Kassenzettel scannen“ (Kamera) und „Foto wählen“ (vorhandenes Foto). Was gelesen, gesendet und gespeichert wird, bleibt unverändert. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -329,13 +330,14 @@ bezahlter Einkauf schon unter den Entnahmen steht. Die laufende, noch nicht
 abgerechnete Abrechnung erscheint nicht; für sie nennt die Seite keinen
 Sollbestand, die Blindzählung (Kapitel 4) bleibt unberührt.
 
-**Kassenzettel fotografieren** (am Bildschirm in „Einkauf erfassen“, nur
-Verwalter und Admin). Wer im Markt eingekauft hat, kann die Lieferung aus
+**Kassenzettel fotografieren** (am Bildschirm in „Einkauf erfassen“ die Knöpfe
+„Kassenzettel scannen“ für die Kamera und „Foto wählen“ für ein vorhandenes
+Foto, seit Spezifikation 3.71; nur Verwalter und Admin). Wer im Markt eingekauft hat, kann die Lieferung aus
 einem Foto des Kassenzettels vorbereiten lassen, statt jede Zeile abzutippen.
 Das Foto wird auf dem Gerät gelesen; es verlässt das Gerät nicht und wird
 nicht gespeichert. Seit Spezifikation 3.41 kann stattdessen ein KI-Dienst
-lesen, wenn der Systembetreuer das eingeschaltet hat; dann steht unter dem
-Knopf „Das Foto wird zum Lesen an einen KI-Dienst geschickt.“, das Foto geht
+lesen, wenn der Systembetreuer das eingeschaltet hat; dann steht unter den
+Knöpfen „Das Foto wird zum Lesen an einen KI-Dienst geschickt.“, das Foto geht
 zum Anbieter des Sprachmodells, und die Anwendung speichert es ebenfalls
 nicht (Kapitel 3.1 und 3.6). Scheitert der Dienst, liest das Gerät selbst.
 Danach zeigt „Kassenzettel prüfen“ jede gelesene Zeile und
