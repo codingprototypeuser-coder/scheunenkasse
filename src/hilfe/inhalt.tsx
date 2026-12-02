@@ -80,14 +80,14 @@ export const EINSTIEG: ReactNode = (
       angefangen und noch nicht kassiert, fragt die Kasse vorher zurück.
     </p>
     <p>
-      <strong>Als App auf dem Handy:</strong> Auf Android die Scheunenkasse in
-      Chrome öffnen, oben rechts das Menü mit den drei Punkten tippen, dann
-      „Zum Startbildschirm hinzufügen“ und im nächsten Schritt „Installieren“,
-      nicht „Verknüpfung erstellen“. Danach öffnet das Symbol auf dem
-      Startbildschirm die Kasse ohne Adresszeile, und die Anmeldung bleibt
-      erhalten. Ein älteres Symbol der Scheunenkasse vorher löschen. Steht
-      beim Öffnen oben noch eine Adresszeile, ist es nur eine Verknüpfung:
-      Symbol löschen und noch einmal installieren. Andere Browser, etwa Samsung
+      <strong>Als App auf dem Handy:</strong> Ein älteres Symbol der
+      Scheunenkasse auf dem Startbildschirm vorher löschen. Dann auf Android
+      die Scheunenkasse in Chrome öffnen, oben rechts das Menü mit den drei
+      Punkten tippen, dann „Zum Startbildschirm hinzufügen“ und im nächsten
+      Schritt „Installieren“, nicht „Verknüpfung erstellen“. Danach öffnet das
+      Symbol auf dem Startbildschirm die Kasse ohne Adresszeile, und die
+      Anmeldung bleibt erhalten. Steht beim Öffnen oben noch eine Adresszeile,
+      ist es nur eine Verknüpfung: Symbol löschen und noch einmal installieren. Andere Browser, etwa Samsung
       Internet, sind dafür nicht ausprobiert. Auf dem iPhone in Safari
       „Teilen“ tippen, dann „Zum Home-Bildschirm“, und „Als Web-App öffnen“
       eingeschaltet lassen.

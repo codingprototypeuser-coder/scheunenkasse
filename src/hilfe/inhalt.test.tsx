@@ -787,14 +787,14 @@ describe('EINSTIEG zum Installieren als App', () => {
 
   it('nennt Chrome und die Woerter aus dessen Menue', () => {
     expect(einstieg).toContain('Als App auf dem Handy')
-    expect(einstieg).toContain('Chrome')
+    expect(einstieg).toContain('in Chrome öffnen')
     expect(einstieg).toContain('„Zum Startbildschirm hinzufügen“')
     expect(einstieg).toContain('„Installieren“')
     expect(einstieg).toContain('nicht „Verknüpfung erstellen“')
   })
 
   it('sagt, woran man eine blosse Verknuepfung erkennt', () => {
-    expect(einstieg).toContain('Adresszeile')
-    expect(einstieg).toContain('Ein älteres Symbol der Scheunenkasse vorher löschen.')
+    expect(einstieg).toContain('ist es nur eine Verknüpfung: Symbol löschen und noch einmal installieren.')
+    expect(einstieg).toContain('Ein älteres Symbol der Scheunenkasse auf dem Startbildschirm vorher löschen.')
   })
 })
