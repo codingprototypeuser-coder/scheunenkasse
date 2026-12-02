@@ -39,7 +39,8 @@ Die Ziele des Inhabers:
   (Entscheidung des Inhabers, 02.12.2026). Die Adressbestätigung aus diesem
   Entwurf soll dafür wiederverwendbar sein.
 - **Anfordern per E-Mail-Adresse.** Eingegeben wird der Anmeldename
-  (Entscheidung des Inhabers). Eine Eingabe per Adresse lässt sich später
+  (Claudes Entscheidung, im Gespräch angekündigt und nicht widersprochen).
+  Eine Eingabe per Adresse lässt sich später
   ergänzen, verlangt dann aber eindeutige bestätigte Adressen und eine eigene
   Drossel.
 - **Ein Link statt Code für das Passwort.** Wir bleiben beim Code. Ein
@@ -55,9 +56,14 @@ Die Ziele des Inhabers:
 wenn eines davon eintritt:
 
 - Ein Code geht an eine Adresse, die der Nutzer nie bestätigt hat, und die
-  Mail reicht zusammen mit ihrem Inhalt für eine Kontoübernahme.
-- Von außen lässt sich ablesen, welche Anmeldenamen es gibt oder wer eine
-  Adresse hinterlegt hat (F-01: kein Nachschlag „Name → Adresse“).
+  Mail reicht zusammen mit ihrem Inhalt für eine Kontoübernahme. Einzige
+  bewusst in Kauf genommene Ausnahme ist die Startcode-Mail nach Variante X
+  (5.1 a), eingegrenzt auf neue Benutzerkonten und auf den Anstoß des Admins.
+- **Die Oberfläche oder unser Hook** verraten, welche Anmeldenamen es gibt
+  oder wer eine Adresse hinterlegt hat (F-01: kein Nachschlag „Name →
+  Adresse“). Die Schnittstelle von GoTrue verrät vorhandene Namen schon heute
+  über die 429 und die Antwortzeit (gemessen, Abschnitt 8 Nr. 3). Dieses
+  Vorhaben fügt dem nichts hinzu, kann es aber auch nicht beheben.
 - Eine deaktivierte Person setzt ihr Passwort selbst (F-03, SK114).
 - Ein Fehler im Mailweg lässt die Rücksetzung selbst scheitern, oder er lässt
   den Admin-Weg scheitern.
@@ -280,7 +286,8 @@ Anmeldeadresse. Claudes Entscheidung.
 
 **Deaktivieren entwertet offene Codes.** `nutzer_aktiv_setzen(false)` löscht
 die Zeile in `passwort_ruecksetzung`, leert `auth.users.recovery_token` und
-schließt offene Code-Mails. Sonst reicht eine kurz vorher zugestellte Mail
+schließt offene Code-Mails. Dass `postgres` `recovery_token` ändern darf, ist
+in dev gemessen (02.12.2026, Probe mit Rollback). Sonst reicht eine kurz vorher zugestellte Mail
 noch eine Stunde, um das Passwort zu setzen, denn GoTrue kennt „deaktiviert“
 nicht. Befund der Sicherheitsprüfung, Claudes Entscheidung.
 
@@ -320,7 +327,9 @@ Eine Mail wird nur eingereiht, wenn alle Bedingungen gelten:
 
 **Der Fehlerfang im Hook reicht nicht gegen Warten.** `exception when others`
 fängt keinen Abbruch durch eine Zeitgrenze (`query_canceled`). Der Block setzt
-deshalb **zwingend** `set local lock_timeout` auf einen kleinen Wert, etwa 200 ms. Der
+deshalb **zwingend** eine Wartegrenze von etwa 200 ms. Sie gilt nur für den
+Mailzweig, etwa als `set lock_timeout = '200ms'` in der Definition einer
+eigenen Hilfsfunktion, damit sie den Hook-Aufruf nicht überdauert. Der
 dabei entstehende Fehler 55P03 ist fangbar. Wartet der Hook sonst auf eine
 Sperre an der Profilzeile (etwa von `nutzer_ziel_sperren`), läuft er in
 GoTrues Zeitgrenze, und `/recover` scheitert nur bei existierenden Konten.
@@ -346,6 +355,11 @@ Tabelle taugt dafür nicht, weil der Upsert sie stehen lässt.
   - `ruecksetzcode`
   - `adresse_bestaetigen`
   - `passwort_geaendert` (siehe 5.5)
+  - `adresse_geaendert` (siehe 5.1). **Ausnahme vom Neulesen:** `mail_abholen`
+    liest `adresse` beim Abholen neu aus `nutzer_profil.email`. Für diese
+    Mailart wäre das die neue Adresse, gemeint ist aber die alte. Sie behält
+    deshalb die beim Einreihen festgehaltene Adresse. Die Empfängerregel
+    prüft nur, dass das Profil aktiv ist.
 - **Empfängerregel je Mailart** statt des einen `ist_mail_empfaenger`.
   Betroffen sind alle drei Stellen: Einreihen, Schließregel und Abholen.
   - Für die neuen Arten gilt: aktiv, Konto vorhanden, Adresse gesetzt. Dazu
@@ -411,10 +425,16 @@ Passwort neu setzen
 - Nach `verifyOtp` ruft die Seite still das Bestätigungs-RPC aus 5.1 a auf.
   Sein Ergebnis zeigt sie nicht an.
 
-**Neue Seite `/adresse-bestaetigen`** (öffentlich): ein Satz, ein Knopf
+**Neue Seite `/adresse-bestaetigen`** (hinter der Anmeldung, siehe 5.1 b): ein
+Satz, ein Knopf
 „Adresse bestätigen“, danach „Deine Adresse ist bestätigt.“ oder ein
 verständlicher Fehler, etwa abgelaufen, schon benutzt oder Adresse inzwischen
-geändert.
+geändert. Ist niemand angemeldet, führt die Anmeldung zurück auf diese Seite,
+**samt Schlüssel im Fragment**. Heute merkt sich die Weiterleitung nach der
+Anmeldung nur den Pfad. Der Plan muss sicherstellen, dass der Schlüssel den
+Umweg übersteht, etwa indem die Seite ihn vor der Weiterleitung im
+`sessionStorage` ablegt. Ist jemand anderes angemeldet, sagt die Seite das und
+bietet „Abmelden und fortfahren“ an, wie `/passwort-neu`.
 
 **Nutzerverwaltung:**
 
@@ -443,7 +463,13 @@ geändert.
 
 ### 5.5 Nach der Änderung
 
-- `PasswortNeu` meldet wie heute global ab, also alle Geräte des Kontos.
+- `PasswortNeu` meldet nach dem Speichern ab. Gedacht ist: alle Geräte des
+  Kontos. **Nicht gemessen:** `signOut()` wird heute ohne `scope` gerufen.
+  Die Vorgabe von auth-js ist `global`, was alle Refresh-Tokens widerruft.
+  Bereits ausgegebene Zugriffstoken gelten aber bis zu `jwt_exp = 3600` s
+  weiter. Der Plan setzt `scope: 'global'` ausdrücklich und misst in dev, dass
+  ein zweites Gerät nach der Rücksetzung keine neue Sitzung mehr bekommt.
+  Die Restlaufzeit des Zugriffstokens wird als Restrisiko benannt.
 - **„Dein Passwort wurde geändert“:** Claudes Vorschlag, im Gespräch
   vorgestellt.
   - Ändert sich das Passwort eines Kontos, das schon eines hatte, geht eine
@@ -471,7 +497,8 @@ Laut CLAUDE.md wird die Spezifikation zuerst nachgezogen.
   - Neue Seite `/adresse-bestaetigen`.
 - **CLAUDE.md, Sicherheitsabschnitt.** Der Hook reiht jetzt Mails ein; sein
   Guard und seine Rechte werden beschrieben. Dazu `adresse_bestaetigen` als
-  `anon`-RPC mit eigenem Guard, und der Trigger auf `auth.users`.
+  RPC nur für `authenticated`, mit eigenem Guard (`auth.uid()` ist das Konto
+  des Profils), und der Trigger auf `auth.users`.
 - **Verfahrensdokumentation 0.1.28.**
   - :767-769: „verschickt wird dabei nichts“ stimmt nicht mehr.
   - Neuer Empfängerkreis.
@@ -502,7 +529,8 @@ Laut CLAUDE.md wird die Spezifikation zuerst nachgezogen.
 - **Postfach als Schlüssel.** Wer das Postfach eines Nutzers kontrolliert,
   übernimmt das Konto, bei Admins die ganze Kasse. Das ist vom Inhaber bewusst
   in Kauf genommen. Die Mail „Passwort geändert“ macht einen Übergriff
-  sichtbar, die globale Abmeldung beendet fremde Sitzungen.
+  sichtbar. Die globale Abmeldung beendet fremde Sitzungen spätestens nach
+  Ablauf ihres Zugriffstokens, also nach höchstens einer Stunde (siehe 5.5).
 - **Code im Klartext.** Der Code liegt wie heute in `passwort_ruecksetzung`.
   Neu liegt er auch beim Postfachanbieter (N-08). Er verfällt nach einer
   Stunde.
