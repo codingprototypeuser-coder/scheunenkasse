@@ -10,6 +10,8 @@ import {
   ladeNutzer,
   ladeRuecksetzcode,
   legeNutzerAn,
+  schickeStartcode,
+  sendeBestaetigung,
   sendeTestmail,
   setzeAktiv,
   setzeKontakt,
@@ -67,6 +69,38 @@ interface Kontaktentwurf {
   email: string
   /** Stand des Schalters beim Oeffnen: Leeren der Adresse schaltet ihn ab, und der Dialog sagt das vorher. */
   mailsEmpfangen: boolean
+  /**
+   * Hatte die Zeile beim Oeffnen eine Adresse? Dann ist das Feld Pflicht:
+   * Eine eingetragene Adresse laesst sich aendern, aber nicht loeschen
+   * (SK147, Spezifikation 3.66). Die Grenze zieht die Datenbank.
+   */
+  adresseVorher: boolean
+}
+
+/**
+ * Welchen Weg eine Ruecksetzung nimmt (Spezifikation 3.66). Dieselbe Regel
+ * wie im Hook (private.auth_mail_abfangen), nur als Vorhersage fuer
+ * Rueckfrage und Dialog; ob wirklich eine Mail geht, entscheidet allein die
+ * Datenbank.
+ *
+ * - `startcode`: Konto ohne Passwort, Rolle Benutzer, mit Adresse. Erst die
+ *   Freigabe (nutzer_startcode_schicken), dann anfordern; gelesen wird nicht.
+ * - `mail`: Konto mit Passwort und bestaetigter Adresse. Ohne gueltigen Code
+ *   geht ein neuer per Mail, ein gueltiger wird wie bisher gezeigt.
+ * - `vorlesen`: alles andere, der bisherige Weg (lesen, anfordern, lesen).
+ */
+type Ruecksetzweg = 'startcode' | 'mail' | 'vorlesen'
+
+function ruecksetzweg(zeile: Zeile): Ruecksetzweg {
+  if (zeile.email === null) return 'vorlesen'
+  if (!zeile.hatPasswort) return zeile.rolle === 'benutzer' ? 'startcode' : 'vorlesen'
+  return zeile.emailBestaetigt ? 'mail' : 'vorlesen'
+}
+
+/** Ein Code, der per Mail unterwegs ist; der Dialog bietet „Code anzeigen“ als Rueckfall. */
+interface Unterwegs {
+  zeile: Zeile
+  art: 'startcode' | 'ruecksetzcode'
 }
 
 /**
@@ -134,6 +168,12 @@ export function Nutzer({ client }: { client: Kassenclient }) {
   const [entwurf, setEntwurf] = useState<Kontaktentwurf | null>(null)
   const [entwurfFehler, setEntwurfFehler] = useState<string | null>(null)
   const [ruecksetzung, setRuecksetzung] = useState<{ zeile: Zeile; code: Ruecksetzcode; neu: boolean } | null>(null)
+  /**
+   * Ein Code, der per Mail unterwegs ist (Spezifikation 3.66). Der Admin
+   * sieht ihn nicht von selbst: Wer ihn liest, stempelt gelesen_am, und dann
+   * bestaetigt die Einloesung des Startcodes die Adresse nie.
+   */
+  const [unterwegs, setUnterwegs] = useState<Unterwegs | null>(null)
   const [anlegen, setAnlegen] = useState<NutzerEntwurf | null>(null)
   const [anlegenFehler, setAnlegenFehler] = useState<string | null>(null)
   /**
@@ -326,6 +366,13 @@ export function Nutzer({ client }: { client: Kassenclient }) {
    * unbesehen anfordert, entwertet also den Code, den er womoeglich gerade
    * vorgelesen hat, und laeuft beim zweiten Klick in
    * over_email_send_rate_limit. Liegt ein gueltiger Code vor, wird er gezeigt.
+   *
+   * AUSNAHME STARTCODE (Spezifikation 3.66): Ein Konto ohne Passwort der
+   * Rolle Benutzer bekommt den Code per Mail, und gelesen wird GAR NICHT,
+   * sonst stempelte das gelesen_am und die Einloesung bestaetigte die Adresse
+   * nie. Erst die Freigabe, dann anfordern: Ohne offene Freigabe reiht der
+   * Hook keine Startcode-Mail ein. Beim Anlegen (`neu`) hat nutzer_anlegen
+   * die Freigabe schon gesetzt.
    */
   async function zuruecksetzen(
     zeile: Zeile,
@@ -340,9 +387,26 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     setTestmailFehler(null)
     setArbeitetId(zeile.id)
     try {
+      const weg = ruecksetzweg(zeile)
+      if (weg === 'startcode') {
+        let aktuell = zeile
+        if (zusatz.neu !== true) {
+          aktuell = await schickeStartcode(client, zeile.id)
+          uebernimm(aktuell)
+        }
+        await fordereRuecksetzungAn(zuAnmeldeadresse(zeile.anmeldename))
+        setUnterwegs({ zeile: aktuell, art: 'startcode' })
+        return
+      }
       let code = await ladeRuecksetzcode(client, zeile.id)
       if (code.code === null) {
         await fordereRuecksetzungAn(zuAnmeldeadresse(zeile.anmeldename))
+        // Bestaetigte Adresse: Der neue Code geht per Mail und wird nicht
+        // gelesen; „Code anzeigen“ bleibt als Rueckfall.
+        if (weg === 'mail') {
+          setUnterwegs({ zeile, art: 'ruecksetzcode' })
+          return
+        }
         code = await ladeRuecksetzcode(client, zeile.id)
       }
       setRuecksetzung({ zeile, code, neu: zusatz.neu === true })
@@ -370,6 +434,48 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     }
   }
 
+  /**
+   * „Code anzeigen“ im Dialog „… unterwegs“: der Rueckfall, wenn keine Mail
+   * ankommt. Derselbe Lesezugriff wie bisher, also mit Spur (R5); beim
+   * Startcode bleibt die Adresse danach unbestaetigt (Spezifikation 3.66).
+   */
+  async function codeAnzeigen(offen: Unterwegs) {
+    if (arbeitetId !== null) return
+    setUnterwegs(null)
+    setFehler(null)
+    setStatus(null)
+    setAnlegenTeilerfolg(null)
+    setTestmailFehler(null)
+    setArbeitetId(offen.zeile.id)
+    try {
+      const code = await ladeRuecksetzcode(client, offen.zeile.id)
+      setRuecksetzung({ zeile: offen.zeile, code, neu: offen.art === 'startcode' })
+    } catch (unbekannt) {
+      setFehler(zuAppError(unbekannt).message)
+    } finally {
+      setArbeitetId(null)
+    }
+  }
+
+  /**
+   * „Bestätigung schicken“ (Spezifikation 3.66); SK131, SK151 und SK152
+   * kommen aus der Datenbank. Eine inzwischen bestaetigte Adresse (ein
+   * anderer Admin, die Person selbst) laesst die Datenbank ohne Fehler und
+   * ohne Mail, wie sie ist; „unterwegs“ waere dann eine Behauptung ueber eine
+   * Mail, die es nicht gibt.
+   */
+  function bestaetigungSchicken(zeile: Zeile) {
+    if (arbeitetId !== null) return
+    void fuehreAus(
+      zeile.id,
+      () => sendeBestaetigung(client, zeile.id),
+      (z) =>
+        z.emailBestaetigt
+          ? `Die Adresse von ${z.anzeigename} ist schon bestätigt.`
+          : `Bestätigung an ${z.email ?? zeile.email ?? ''} ist unterwegs.`,
+    )
+  }
+
   function oeffneBearbeiten(zeile: Zeile) {
     if (arbeitetId !== null) return
     setEntwurfFehler(null)
@@ -386,6 +492,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
       anzeigename: zeile.anzeigename,
       email: zeile.email ?? '',
       mailsEmpfangen: zeile.mailsEmpfangen,
+      adresseVorher: zeile.email !== null,
     })
   }
 
@@ -398,7 +505,8 @@ export function Nutzer({ client }: { client: Kassenclient }) {
 
   /**
    * Ein Zug bis zum Code (R3): anlegen, dann denselben Weg gehen wie eine
-   * Ruecksetzung. Reisst er nach dem Anlegen, existiert das Konto bereits —
+   * Ruecksetzung. Fuer eine Benutzerin heisst das seit Spezifikation 3.66:
+   * anfordern, und der Startcode geht per Mail, statt gelesen zu werden. Reisst er nach dem Anlegen, existiert das Konto bereits —
    * zuruecknehmen liesse sich das nur mit einem Loeschweg, den es nicht gibt.
    * Deshalb nennt der Satz den Knopf in der Zeile, und die Liste wird neu
    * geladen, damit das neue Konto dort auch steht.
@@ -501,8 +609,14 @@ export function Nutzer({ client }: { client: Kassenclient }) {
     }
   }
 
-  /** Leeren der Adresse schaltet die Mails ab; der Dialog sagt das, bevor gespeichert wird. */
-  const adresseLeerHinweis = entwurf !== null && entwurf.mailsEmpfangen && entwurf.email.trim() === ''
+  /**
+   * Leeren der Adresse schaltet die Mails ab; der Dialog sagt das, bevor
+   * gespeichert wird. Nicht bei einer eingetragenen Adresse: Die laesst sich
+   * seit Spezifikation 3.66 nicht mehr leeren (SK147), und der Satz
+   * kuendigte eine Folge an, die nie eintritt.
+   */
+  const adresseLeerHinweis =
+    entwurf !== null && !entwurf.adresseVorher && entwurf.mailsEmpfangen && entwurf.email.trim() === ''
 
   return (
     <div className="flex flex-col gap-6">
@@ -533,8 +647,8 @@ export function Nutzer({ client }: { client: Kassenclient }) {
           Passwort entsteht und das erste Passwort ueber den Ruecksetzcode
           kommt. Der zweite Halbsatz bleibt: Geloescht wird nicht. */}
       <p className="text-text-schwach">
-        Ein neues Konto bekommt kein Passwort, sondern einen Startcode zum
-        Vorlesen. Gelöscht wird nicht: Wer gebucht hat, bleibt als Beleg
+        Ein neues Konto bekommt kein Passwort, sondern einen Startcode.
+        Gelöscht wird nicht: Wer gebucht hat, bleibt als Beleg
         stehen; <strong>Deaktivieren</strong> nimmt den Zugang sofort.
       </p>
 
@@ -691,11 +805,52 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 }}
                 onMails={(an) => mailsSetzen(zeile, an)}
                 onTestmail={() => void testmail(zeile)}
+                onBestaetigung={() => bestaetigungSchicken(zeile)}
               />
             ))}
           </tbody>
         </table>
       )}
+
+      {/* Spezifikation 3.66: Der Code ist per Mail unterwegs und wird nicht
+          von selbst gezeigt. „Code anzeigen“ ist der Rueckfall und fuehrt in
+          den bekannten Code-Dialog darunter. */}
+      <Dialog
+        offen={unterwegs !== null}
+        titel={
+          unterwegs === null ? '' : unterwegs.art === 'startcode' ? 'Startcode ist unterwegs' : 'Code ist per Mail unterwegs'
+        }
+        onSchliessen={() => setUnterwegs(null)}
+      >
+        {unterwegs !== null && (
+          <div className="flex flex-col gap-4">
+            <p>
+              {unterwegs.art === 'startcode'
+                ? `Die App schickt den Startcode an ${unterwegs.zeile.email ?? ''}. ` +
+                  `Sag ${unterwegs.zeile.anzeigename} den Anmeldenamen „${unterwegs.zeile.anmeldename ?? ''}“.`
+                : `Die App schickt den Rücksetzcode an ${unterwegs.zeile.email ?? ''}.`}
+            </p>
+            <p className="text-text-schwach">
+              {unterwegs.art === 'startcode'
+                ? 'Kommt keine Mail an, zeigt „Code anzeigen“ den Code. Die Adresse bleibt dann unbestätigt.'
+                : 'Kommt keine Mail an, zeigt „Code anzeigen“ den Code.'}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <Knopf type="button" betonung="haupt" symbol="speichern" onClick={() => setUnterwegs(null)}>
+                Fertig
+              </Knopf>
+              <Knopf
+                type="button"
+                symbol="ansehen"
+                disabled={arbeitetId !== null}
+                onClick={() => void codeAnzeigen(unterwegs)}
+              >
+                Code anzeigen
+              </Knopf>
+            </div>
+          </div>
+        )}
+      </Dialog>
 
       <Dialog
         offen={ruecksetzung !== null}
@@ -793,10 +948,19 @@ export function Nutzer({ client }: { client: Kassenclient }) {
         folge={
           ruecksetzKandidat !== null && (
             <>
-              <p>
-                Liegt noch ein gültiger Code vor, wird genau dieser wieder angezeigt. Ein neuer
-                Code entsteht erst, wenn keiner mehr gilt.
-              </p>
+              {ruecksetzweg(ruecksetzKandidat) === 'vorlesen' ? (
+                <p>
+                  Liegt noch ein gültiger Code vor, wird genau dieser wieder angezeigt. Ein neuer
+                  Code entsteht erst, wenn keiner mehr gilt.
+                </p>
+              ) : (
+                <p>{`Der Code geht per Mail an ${ruecksetzKandidat.email ?? ''}.`}</p>
+              )}
+              {/* Mit bestaetigter Adresse zeigt `zuruecksetzen` einen noch
+                  gueltigen Code wie bisher, statt einen neuen zu schicken. */}
+              {ruecksetzweg(ruecksetzKandidat) === 'mail' && (
+                <p>Liegt noch ein gültiger Code vor, wird stattdessen genau dieser angezeigt.</p>
+              )}
               <p>Wer den Code ansieht, wird mitgeschrieben.</p>
             </>
           )
@@ -864,6 +1028,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                   inputMode="email"
                   autoCapitalize="none"
                   autoCorrect="off"
+                  required={entwurf.adresseVorher}
                   aria-describedby={adresseLeerHinweis ? kontaktEmailHinweisId : undefined}
                   className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
                   value={entwurf.email}
@@ -974,12 +1139,15 @@ export function Nutzer({ client }: { client: Kassenclient }) {
             </label>
             <div className="flex flex-col gap-1">
               <label className="flex flex-col gap-1">
-                <span>E-Mail-Adresse (freiwillig)</span>
+                <span>E-Mail-Adresse</span>
+                {/* Pflicht seit Spezifikation 3.66 (SK146): Ueber sie kommen
+                    Startcode und Ruecksetzcode. */}
                 <input
                   type="email"
                   inputMode="email"
                   autoCapitalize="none"
                   autoCorrect="off"
+                  required
                   aria-describedby={anlegenEmailHinweisId}
                   className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
                   value={anlegen.email ?? ''}
@@ -989,9 +1157,11 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 />
               </label>
               <span id={anlegenEmailHinweisId} className="text-sm text-text-schwach">
-                Nur als Kontaktadresse. Die Anmeldung läuft darüber nicht.
+                Darüber kommt ein vergessenes Passwort zurück.
               </span>
             </div>
+            {/* Startcode per Mail nur fuer Benutzer; Verwalter und Admins
+                bekommen ihn vorgelesen (Spezifikation 3.66). */}
             <div className="grid grid-cols-2 gap-2">
               <Knopf
                 type="submit"
@@ -1000,10 +1170,11 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 disabled={
                   anlegen.anmeldename.trim() === '' ||
                   anlegen.anzeigename.trim() === '' ||
+                  anlegen.email === null ||
                   arbeitetId !== null
                 }
               >
-                Anlegen und Code zeigen
+                {anlegen.rolle === 'benutzer' ? 'Anlegen und Startcode schicken' : 'Anlegen und Code zeigen'}
               </Knopf>
               <Knopf
                 type="button"

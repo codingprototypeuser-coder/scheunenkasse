@@ -57,6 +57,10 @@ function MitUmbruchstellen({ text }: { text: string }) {
  * Dazu die Spalte „Mails“ (Spezifikation 3.23): Schalter, Stand der letzten
  * Mail und „Testmail senden“. Die Testmail steht auch an der eigenen Zeile,
  * sobald sie Mails bekommt; den Schalter dort stellt ein anderer Admin.
+ *
+ * Seit Spezifikation 3.66 steht unter der Adresse ihr Stand, und eine
+ * unbestaetigte Adresse eines Kontos mit Passwort traegt die fuenfte
+ * Handlung „Bestätigung schicken“.
  */
 export function NutzerZeile({
   zeile,
@@ -68,6 +72,7 @@ export function NutzerZeile({
   onZuruecksetzen,
   onMails,
   onTestmail,
+  onBestaetigung,
 }: {
   zeile: Zeile
   /** Laeuft gerade ein Aufruf — fuer irgendeine Zeile? Dann sind die Handlungen aller Zeilen gesperrt, sichtbar, statt still zu schlucken. */
@@ -79,8 +84,13 @@ export function NutzerZeile({
   onZuruecksetzen: () => void
   onMails: (an: boolean) => void
   onTestmail: () => void
+  onBestaetigung: () => void
 }) {
   const ohneHandlung = zeile.istIch || !zeile.kontoVorhanden
+  // Nur, wo sie gehen kann: Ohne Adresse weist SK131 ab, ohne Passwort
+  // SK152, ein deaktiviertes Konto SK114; eine bestaetigte Adresse braucht
+  // keine. Ein Knopf, der verlaesslich in einen Fehler laeuft, ist keiner.
+  const bestaetigungMoeglich = zeile.aktiv && zeile.email !== null && !zeile.emailBestaetigt && zeile.hatPasswort
   const gedaempft = !zeile.kontoVorhanden ? 'text-text-schwach' : ''
   const spalte = mailspalte(zeile)
   const stand = mailStandSatz(zeile.mailLetzte)
@@ -99,8 +109,22 @@ export function NutzerZeile({
           ? zeile.anmeldename === null ? 'keine Angabe' : <MitUmbruchstellen text={zeile.anmeldename} />
           : 'kein Anmeldekonto'}
       </td>
+      {/* Der Stand der Adresse unter ihr (Spezifikation 3.66): Codes gehen
+          nur an eine bestaetigte. „keine Adresse“ statt „keine Angabe“,
+          weil der Satz zugleich der Stand ist. */}
       <td role="cell" data-label="E-Mail" className="py-2">
-        {zeile.email === null ? 'keine Angabe' : <MitUmbruchstellen text={zeile.email} />}
+        {zeile.email === null ? (
+          'keine Adresse'
+        ) : (
+          <>
+            <span className="block">
+              <MitUmbruchstellen text={zeile.email} />
+            </span>
+            <span className="block text-sm text-text-schwach">
+              {zeile.emailBestaetigt ? 'bestätigt' : 'nicht bestätigt'}
+            </span>
+          </>
+        )}
       </td>
       <td role="cell" data-label="Rolle" className="py-2">
         {ohneHandlung ? (
@@ -181,8 +205,8 @@ export function NutzerZeile({
         </div>
       </td>
       <td role="cell" data-label="Aktionen" className="py-2">
-        {/* Am Rechner so schmal wie die drei Symbolknoepfe: Sonst zoege der
-            Satz die Spalte in jeder Zeile auf seine volle Laenge. */}
+        {/* Am Rechner schmal wie die Symbolknoepfe: Sonst zoege der Satz die
+            Spalte in jeder Zeile auf seine volle Laenge. */}
         {zeile.istIch && (
           <span className="text-text-schwach lg:block lg:max-w-40">Das eigene Konto ändert ein anderer Admin.</span>
         )}
@@ -237,6 +261,17 @@ export function NutzerZeile({
                 onClick={onZuruecksetzen}
               >
                 <span className="lg:hidden">Passwort zurücksetzen</span>
+              </Knopf>
+            )}
+            {bestaetigungMoeglich && (
+              <Knopf
+                symbol="bestaetigen"
+                title={`Bestätigung an ${zeile.anzeigename} schicken`}
+                aria-label={`Bestätigung an ${zeile.anzeigename} schicken`}
+                disabled={gesperrt}
+                onClick={onBestaetigung}
+              >
+                <span className="lg:hidden">Bestätigung schicken</span>
               </Knopf>
             )}
           </Zeilenaktionen>

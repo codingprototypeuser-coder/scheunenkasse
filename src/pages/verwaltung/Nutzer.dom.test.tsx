@@ -13,6 +13,8 @@ import {
   setzeRolle,
   versucheMailsErneut,
   ladeMailStoerungen,
+  schickeStartcode,
+  sendeBestaetigung,
 } from '../../data/nutzerVerwaltung'
 import { fordereRuecksetzungAn } from '../../auth/passwort'
 import type { NutzerZeile, Ruecksetzcode } from '../../nutzer/typen'
@@ -56,8 +58,10 @@ const ICH: NutzerZeile = {
 }
 const BERND: NutzerZeile = {
   id: 'p-bernd', anzeigename: 'Bernd', anmeldename: 'bernd123', email: 'bernd@example.org',
-  rolle: 'benutzer', aktiv: true, kontoVorhanden: true, letzteAnmeldung: null, istIch: false,
-  mailsEmpfangen: false, mailLetzte: null, emailBestaetigt: false, hatPasswort: false,
+  rolle: 'benutzer', aktiv: true, kontoVorhanden: true, letzteAnmeldung: '2026-09-14T19:00:00+00:00', istIch: false,
+  // Ein Altkonto mit Passwort und unbestaetigter Adresse (Spezifikation 3.66):
+  // Die Ruecksetzung geht hier den bisherigen Weg (lesen, anfordern, lesen).
+  mailsEmpfangen: false, mailLetzte: null, emailBestaetigt: false, hatPasswort: true,
 }
 const EHEMALIGE: NutzerZeile = {
   id: 'p-ehem', anzeigename: 'Ehemalige', anmeldename: null, email: null,
@@ -81,9 +85,23 @@ beforeEach(() => {
   // anmeldename mitgeben: Die Zusicherung unten spricht ueber genau diese
   // Adresse, und ein geerbtes 'bernd123' liesse sie wie einen Zufall aussehen.
   vi.mocked(legeNutzerAn).mockResolvedValue({
-    ...BERND, id: 'p-neu', anzeigename: 'Neu am Tresen', anmeldename: 'neu.tresen',
+    ...BERND, id: 'p-neu', anzeigename: 'Neu am Tresen', anmeldename: 'neu.tresen', email: 'neu@example.org',
+    letzteAnmeldung: null, hatPasswort: false,
   })
+  vi.mocked(schickeStartcode).mockImplementation((_c, id) => Promise.resolve({ ...OHNE_PASSWORT, id }))
+  vi.mocked(sendeBestaetigung).mockImplementation((_c, id) => Promise.resolve({ ...BERND, id }))
 })
+
+/** Ein neues Konto der Rolle Benutzer, das sich noch nie angemeldet hat (Spezifikation 3.66). */
+const OHNE_PASSWORT: NutzerZeile = {
+  ...BERND, id: 'p-carla', anzeigename: 'Carla', anmeldename: 'carla', email: 'carla@example.org',
+  letzteAnmeldung: null, hatPasswort: false,
+}
+/** Ein Konto mit Passwort und bestaetigter Adresse: Der Ruecksetzcode geht per Mail. */
+const BESTAETIGT: NutzerZeile = {
+  ...BERND, id: 'p-dora', anzeigename: 'Dora', anmeldename: 'dora', email: 'dora@example.org',
+  emailBestaetigt: true,
+}
 
 const KEIN_CODE: Ruecksetzcode = {
   code: null, angefordertAm: null, gueltigBis: null, zuvorGelesenVon: null, zuvorGelesenAm: null,
@@ -116,6 +134,14 @@ function tippe(feld: HTMLElement, wert: string) {
   const setzer = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
   setzer?.call(feld, wert)
   feld.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+/** Oeffnet „Anlegen“ und fuellt die drei Pflichtfelder; die Rolle bleibt Benutzer. */
+function fuelleAnlegen(werte: { anmeldename?: string; anzeigename?: string; email?: string } = {}) {
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: werte.anmeldename ?? 'neu.tresen' } })
+  fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: werte.anzeigename ?? 'Neu am Tresen' } })
+  fireEvent.change(screen.getByLabelText('E-Mail-Adresse'), { target: { value: werte.email ?? 'neu@example.org' } })
 }
 
 describe('Nutzer — Liste', () => {
@@ -154,7 +180,7 @@ describe('Nutzer — Liste', () => {
   it('nennt auch bei gefuellter Liste den Startcode statt eines Passworts und dass nicht geloescht wird', async () => {
     await baue()
 
-    expect(screen.getByText(/Startcode zum Vorlesen/)).toBeDefined()
+    expect(screen.getByText(/sondern einen Startcode\./)).toBeDefined()
     expect(screen.getByText(/Gelöscht wird nicht/)).toBeDefined()
   })
 
@@ -165,16 +191,16 @@ describe('Nutzer — Liste', () => {
     expect(bernd.textContent).toContain('bernd123')
     expect(bernd.textContent).toContain('bernd@example.org')
     expect(bernd.textContent).toContain('Aktiv')
-    expect(bernd.textContent).toContain('nie')
+    expect(bernd.textContent).toContain('14.09.2026')
     expect(screen.getByRole('combobox', { name: 'Rolle von Bernd' })).toBeDefined()
   })
 
-  it('schreibt "keine Angabe" in eine leere E-Mail-Zelle, keinen Gedankenstrich (Spezifikation 3.8)', async () => {
+  it('schreibt "keine Adresse" in eine leere E-Mail-Zelle, keinen Gedankenstrich (Spezifikation 3.8, 3.66)', async () => {
     await baue()
 
     const ich = screen.getByRole('row', { name: /Daniela/ })
     const email = within(ich).getAllByRole('cell').find((z) => z.getAttribute('data-label') === 'E-Mail')
-    expect(email?.textContent).toBe('keine Angabe')
+    expect(email?.textContent).toBe('keine Adresse')
     expect(ich.textContent).not.toMatch(/[—–]/)
   })
 
@@ -192,6 +218,8 @@ describe('Nutzer — Liste', () => {
 
     const ehem = screen.getByRole('row', { name: /Ehemalige/ })
     expect(ehem.textContent).toContain('kein Anmeldekonto')
+    // Ohne Anmeldung steht „nie“, kein leeres Feld (Runbook 1.4).
+    expect(ehem.textContent).toContain('nie')
     expect(screen.queryByRole('combobox', { name: 'Rolle von Ehemalige' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Ehemalige bearbeiten' })).toBeNull()
   })
@@ -384,10 +412,14 @@ describe('Nutzer — Kontaktdaten', () => {
     expect(email.value).toBe('bernd@example.org')
 
     tippe(name, 'Bernd Gesperrt')
-    tippe(email, '')
+    // Aendern statt leeren: Eine eingetragene Adresse laesst sich nicht
+    // loeschen (SK147, Spezifikation 3.66).
+    tippe(email, 'bernd.neu@example.org')
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
-    await waitFor(() => expect(setzeKontakt).toHaveBeenCalledWith(CLIENT, 'p-bernd', 'Bernd Gesperrt', null))
+    await waitFor(() =>
+      expect(setzeKontakt).toHaveBeenCalledWith(CLIENT, 'p-bernd', 'Bernd Gesperrt', 'bernd.neu@example.org'),
+    )
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.getByRole('row', { name: /Bernd Gesperrt/ })).toBeDefined()
   })
@@ -465,6 +497,7 @@ describe('Nutzer — Symbolknoepfe am Rechner', () => {
     { name: 'Bernd bearbeiten', wort: 'Bearbeiten', symbol: 'bearbeiten', aktiv: true },
     { name: 'Passwort von Bernd zurücksetzen', wort: 'Passwort zurücksetzen', symbol: 'passwort', aktiv: true },
     { name: 'Bernd aktivieren', wort: 'Aktivieren', symbol: 'aktivieren', aktiv: false },
+    { name: 'Bestätigung an Bernd schicken', wort: 'Bestätigung schicken', symbol: 'bestaetigen', aktiv: true },
   ]
 
   for (const fall of FAELLE) {
@@ -522,8 +555,10 @@ describe('Nutzer — Symbolknoepfe am Rechner', () => {
     const zellen = within(screen.getByRole('row', { name: /Bernd/ })).getAllByRole('cell')
     const email = zellen.find((z) => z.getAttribute('data-label') === 'E-Mail')
     expect(email?.className).not.toContain('[overflow-wrap:anywhere]')
-    expect(email?.textContent).toBe('bernd@example.org')
-    expect(email?.innerHTML).toBe('bernd<wbr>@<wbr>example.<wbr>org')
+    // Die Adresse steht im ersten Kind, der Stand darunter im zweiten (3.66).
+    const adresse = email?.firstElementChild
+    expect(adresse?.textContent).toBe('bernd@example.org')
+    expect(adresse?.innerHTML).toBe('bernd<wbr>@<wbr>example.<wbr>org')
   })
 
   it('erlaubt in den langen Spaltenkoepfen genau eine Trennstelle', async () => {
@@ -705,10 +740,98 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     expect(screen.queryByText(/Supabase-Dashboard/)).toBeNull()
     // Die Abwesenheit allein waere auch bei einem LEEREN Absatz gruen. Erst
     // der zweite Satz macht daraus eine Aussage.
-    expect(screen.getByText(/Startcode zum Vorlesen/)).toBeTruthy()
+    expect(screen.getByText(/sondern einen Startcode\./)).toBeTruthy()
   })
 
-  it('legt an und zeigt danach den Startcode aus demselben Dialog', async () => {
+  it('verlangt eine E-Mail-Adresse: ohne sie bleibt der Knopf gesperrt (Spezifikation 3.66)', async () => {
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
+    await screen.findByText('Bernd')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+    fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: 'neu.tresen' } })
+    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'Neu am Tresen' } })
+
+    const dialog = screen.getByRole('dialog', { name: 'Neues Konto anlegen' })
+    expect(within(dialog).queryByText(/freiwillig/)).toBeNull()
+    const email = within(dialog).getByLabelText('E-Mail-Adresse')
+    expect(email.hasAttribute('required')).toBe(true)
+    expect(within(dialog).getByText('Darüber kommt ein vergessenes Passwort zurück.')).toBeDefined()
+    const knopf = within(dialog).getByRole('button', { name: 'Anlegen und Startcode schicken' })
+    expect(knopf.hasAttribute('disabled')).toBe(true)
+
+    fireEvent.change(email, { target: { value: 'neu@example.org' } })
+    expect(knopf.hasAttribute('disabled')).toBe(false)
+    // Leerzeichen allein sind keine Adresse.
+    fireEvent.change(email, { target: { value: '   ' } })
+    expect(knopf.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('nennt den Knopf nach der Rolle: Startcode per Mail nur bei Benutzern', async () => {
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
+    await screen.findByText('Bernd')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+    expect(screen.getByRole('button', { name: 'Anlegen und Startcode schicken' })).toBeDefined()
+
+    fireEvent.change(screen.getByLabelText('Rolle'), { target: { value: 'verwalter' } })
+    expect(screen.getByRole('button', { name: 'Anlegen und Code zeigen' })).toBeDefined()
+    fireEvent.change(screen.getByLabelText('Rolle'), { target: { value: 'admin' } })
+    expect(screen.getByRole('button', { name: 'Anlegen und Code zeigen' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Anlegen und Startcode schicken' })).toBeNull()
+  })
+
+  it('schickt einer neuen Benutzerin den Startcode, ohne ihn zu lesen (Spezifikation 3.66)', async () => {
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
+    await screen.findByText('Bernd')
+
+    fuelleAnlegen()
+    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Startcode schicken' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Startcode ist unterwegs' })
+    expect(vi.mocked(legeNutzerAn).mock.calls[0]?.[1]).toEqual({
+      anmeldename: 'neu.tresen', anzeigename: 'Neu am Tresen', rolle: 'benutzer', email: 'neu@example.org',
+    })
+    expect(fordereRuecksetzungAn).toHaveBeenCalledWith('neu.tresen@konto.scheunenkasse.invalid')
+    // Die Freigabe setzt nutzer_anlegen selbst; ein zweiter Aufruf waere doppelt.
+    expect(schickeStartcode).not.toHaveBeenCalled()
+    // DER KERN: Wer den Code liest, stempelt gelesen_am, und dann bestaetigt
+    // die Einloesung die Adresse nie (Spezifikation 3.66, 5.1 a).
+    expect(ladeRuecksetzcode).not.toHaveBeenCalled()
+    expect(dialog.textContent?.replace(/\s+/g, ' ')).toContain(
+      'Die App schickt den Startcode an neu@example.org. Sag Neu am Tresen den Anmeldenamen „neu.tresen“.',
+    )
+    expect(screen.queryByText('32569766')).toBeNull()
+    expect(screen.getByText('Neu am Tresen ist angelegt.')).toBeTruthy()
+  })
+
+  it('zeigt den Startcode erst auf „Code anzeigen“, im bekannten Dialog', async () => {
+    vi.mocked(ladeRuecksetzcode).mockResolvedValue({
+      code: '32569766', angefordertAm: '2026-09-17T16:00:00+00:00',
+      gueltigBis: '2026-09-17T17:00:00+00:00', zuvorGelesenVon: null, zuvorGelesenAm: null,
+    })
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
+    await screen.findByText('Bernd')
+
+    fuelleAnlegen()
+    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Startcode schicken' }))
+    const unterwegs = await screen.findByRole('dialog', { name: 'Startcode ist unterwegs' })
+    fireEvent.click(within(unterwegs).getByRole('button', { name: 'Code anzeigen' }))
+
+    await waitFor(() => expect(screen.getByText('32569766')).toBeTruthy())
+    expect(ladeRuecksetzcode).toHaveBeenCalledTimes(1)
+    expect(ladeRuecksetzcode).toHaveBeenCalledWith(CLIENT, 'p-neu')
+    // Nur der Code-Dialog steht noch; „unterwegs“ ist geschlossen.
+    expect(await screen.findByRole('dialog', { name: 'Startcode für Neu am Tresen' })).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: 'Startcode ist unterwegs' })).toBeNull()
+    // Angefordert wurde nur einmal, beim Anlegen.
+    expect(fordereRuecksetzungAn).toHaveBeenCalledTimes(1)
+  })
+
+  it('legt Verwalter und Admins an wie bisher und zeigt den Code sofort', async () => {
+    vi.mocked(legeNutzerAn).mockResolvedValue({
+      ...BERND, id: 'p-neu', anzeigename: 'Neu am Tresen', anmeldename: 'neu.tresen', email: 'neu@example.org',
+      rolle: 'admin', letzteAnmeldung: null, hatPasswort: false,
+    })
     vi.mocked(ladeRuecksetzcode)
       .mockResolvedValueOnce(KEIN_CODE)
       .mockResolvedValueOnce({
@@ -719,42 +842,23 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Bernd')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
-    fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: 'neu.tresen' } })
-    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'Neu am Tresen' } })
+    fuelleAnlegen()
+    fireEvent.change(screen.getByLabelText('Rolle'), { target: { value: 'admin' } })
     fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Code zeigen' }))
 
     await waitFor(() => expect(screen.getByText('32569766')).toBeTruthy())
     expect(vi.mocked(legeNutzerAn).mock.calls[0]?.[1]).toEqual({
-      anmeldename: 'neu.tresen', anzeigename: 'Neu am Tresen', rolle: 'benutzer', email: null,
+      anmeldename: 'neu.tresen', anzeigename: 'Neu am Tresen', rolle: 'admin', email: 'neu@example.org',
     })
     expect(vi.mocked(fordereRuecksetzungAn)).toHaveBeenCalledWith('neu.tresen@konto.scheunenkasse.invalid')
+    expect(ladeRuecksetzcode).toHaveBeenCalledTimes(2)
+    expect(schickeStartcode).not.toHaveBeenCalled()
     // Der Titel unterscheidet den frisch angelegten Fall von einer
-    // gewoehnlichen Ruecksetzung, deren Titel den Namen der Zeile traegt —
-    // bisher nur benannt, nie geprueft. Den genauen Wortlaut pinnt die
-    // Zusicherung darunter, hier braucht es ihn nicht. findByRole aus demselben
-    // Grund wie beim Ruecksetzen oben: Der Code steht schon im noch
-    // geschlossenen <dialog>, showModal() folgt erst im Effekt.
+    // gewoehnlichen Ruecksetzung, deren Titel den Namen der Zeile traegt.
+    // findByRole: Der Code steht schon im noch geschlossenen <dialog>,
+    // showModal() folgt erst im Effekt.
     expect(await screen.findByRole('dialog', { name: 'Startcode für Neu am Tresen' })).toBeTruthy()
-  })
-
-  it('meldet "X ist angelegt.", statt den Satz vor der Anzeige zu loeschen (Fix-Runde 3)', async () => {
-    vi.mocked(ladeRuecksetzcode)
-      .mockResolvedValueOnce(KEIN_CODE)
-      .mockResolvedValueOnce({
-        code: '32569766', angefordertAm: '2026-09-17T16:00:00+00:00',
-        gueltigBis: '2026-09-17T17:00:00+00:00', zuvorGelesenVon: null, zuvorGelesenAm: null,
-      })
-
-    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
-    await screen.findByText('Bernd')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
-    fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: 'neu.tresen' } })
-    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'Neu am Tresen' } })
-    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Code zeigen' }))
-
-    await waitFor(() => expect(screen.getByText('32569766')).toBeTruthy())
+    expect(screen.queryByRole('dialog', { name: 'Startcode ist unterwegs' })).toBeNull()
     // VORHER (Fund von Fix-Runde 3): `setStatus(text)` in anlegenSpeichern
     // stand vor `await zuruecksetzen(...)`, dessen erste synchrone Zeile
     // selbst `setStatus(null)` ist — React batcht beides in denselben
@@ -766,10 +870,8 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Bernd')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
-    fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: 'ab' } })
-    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'Zu kurz' } })
-    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Code zeigen' }))
+    fuelleAnlegen({ anmeldename: 'ab', anzeigename: 'Zu kurz' })
+    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Startcode schicken' }))
 
     await waitFor(() =>
       expect(screen.getByText(/besteht aus 3 bis 32 Buchstaben/)).toBeTruthy(),
@@ -788,10 +890,8 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Bernd')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
-    fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: 'bernd123' } })
-    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'Zwilling' } })
-    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Code zeigen' }))
+    fuelleAnlegen({ anmeldename: 'bernd123', anzeigename: 'Zwilling' })
+    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Startcode schicken' }))
 
     await waitFor(() =>
       expect(screen.getByText('Diesen Anmeldenamen gibt es schon. Bitte einen anderen wählen.')).toBeTruthy(),
@@ -804,17 +904,17 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     // muss die beiden trotzdem auseinanderhalten — sonst waere die Ursache
     // stillschweigend verloren (CLAUDE.md: kein catch{} ohne Reaktion).
     const warnung = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.mocked(ladeRuecksetzcode).mockRejectedValue(
+    // Bei einer Benutzerin reisst seit 3.66 das Anfordern selbst; gelesen
+    // wird dort nicht mehr.
+    vi.mocked(fordereRuecksetzungAn).mockRejectedValue(
       new AppError('Zu viele Anfragen. Bitte kurz warten.', { klasse: 'dauerhaft', code: 'over_email_send_rate_limit' }),
     )
 
     render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Bernd')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
-    fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: 'neu.tresen' } })
-    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'Neu am Tresen' } })
-    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Code zeigen' }))
+    fuelleAnlegen()
+    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Startcode schicken' }))
 
     await waitFor(() =>
       expect(screen.getByText(/Das Konto ist angelegt, aber es liegt noch kein Startcode vor/)).toBeTruthy(),
@@ -835,15 +935,13 @@ describe('Anlegen (Etappe 15, F-02)', () => {
   })
 
   it('nimmt den Startcode-Hinweis zurueck, sobald eine andere Zeile eine neue Handlung beginnt', async () => {
-    vi.mocked(ladeRuecksetzcode).mockRejectedValue(new AppError('Netz weg', { klasse: 'netz' }))
+    vi.mocked(fordereRuecksetzungAn).mockRejectedValue(new AppError('Netz weg', { klasse: 'netz' }))
 
     render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Bernd')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
-    fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: 'neu.tresen' } })
-    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'Neu am Tresen' } })
-    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Code zeigen' }))
+    fuelleAnlegen()
+    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Startcode schicken' }))
 
     await waitFor(() =>
       expect(screen.getByText('Konto angelegt, Startcode fehlt noch')).toBeTruthy(),
@@ -860,15 +958,13 @@ describe('Anlegen (Etappe 15, F-02)', () => {
   })
 
   it('nimmt den Startcode-Hinweis zurueck, wenn eine Kontaktbearbeitung beginnt (Fix-Runde 4)', async () => {
-    vi.mocked(ladeRuecksetzcode).mockRejectedValue(new AppError('Netz weg', { klasse: 'netz' }))
+    vi.mocked(fordereRuecksetzungAn).mockRejectedValue(new AppError('Netz weg', { klasse: 'netz' }))
 
     render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Bernd')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
-    fireEvent.change(screen.getByLabelText('Anmeldename'), { target: { value: 'neu.tresen' } })
-    fireEvent.change(screen.getByLabelText('Anzeigename'), { target: { value: 'Neu am Tresen' } })
-    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Code zeigen' }))
+    fuelleAnlegen()
+    fireEvent.submit(screen.getByRole('button', { name: 'Anlegen und Startcode schicken' }))
 
     await waitFor(() =>
       expect(screen.getByText('Konto angelegt, Startcode fehlt noch')).toBeTruthy(),
@@ -884,12 +980,202 @@ describe('Anlegen (Etappe 15, F-02)', () => {
   })
 })
 
+describe('Nutzer — Passwort zuruecksetzen per Mail (Spezifikation 3.66)', () => {
+  it('schickt einem Konto ohne Passwort erst den Startcode frei, dann fordert es an', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, OHNE_PASSWORT])
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Passwort von Carla zurücksetzen' }))
+    const frage = screen.getByRole('dialog', { name: 'Passwort von Carla zurücksetzen?' })
+    expect(within(frage).getByText('Der Code geht per Mail an carla@example.org.')).toBeDefined()
+    expect(within(frage).queryByText(/wird genau dieser wieder angezeigt/)).toBeNull()
+    fireEvent.click(within(frage).getByRole('button', { name: 'Zurücksetzen' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Startcode ist unterwegs' })
+    expect(schickeStartcode).toHaveBeenCalledWith(CLIENT, 'p-carla')
+    expect(fordereRuecksetzungAn).toHaveBeenCalledWith('carla@konto.scheunenkasse.invalid')
+    // Die Reihenfolge ist der Sinn: Ohne offene Freigabe reiht der Hook
+    // keine Startcode-Mail ein.
+    expect(vi.mocked(schickeStartcode).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(fordereRuecksetzungAn).mock.invocationCallOrder[0] ?? 0,
+    )
+    expect(ladeRuecksetzcode).not.toHaveBeenCalled()
+    expect(dialog.textContent?.replace(/\s+/g, ' ')).toContain(
+      'Die App schickt den Startcode an carla@example.org. Sag Carla den Anmeldenamen „carla“.',
+    )
+  })
+
+  it('zeigt SK149 im Fehlerkasten und fordert dann nicht an', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, OHNE_PASSWORT])
+    vi.mocked(schickeStartcode).mockRejectedValue(new AppError(
+      'Dieses Konto hat schon ein Passwort. Bitte „Passwort zurücksetzen“ wählen.',
+      { klasse: 'dauerhaft', code: 'SK149' },
+    ))
+    await baue()
+
+    setzeZurueck('Carla')
+
+    expect(await screen.findByText('Dieses Konto hat schon ein Passwort. Bitte „Passwort zurücksetzen“ wählen.')).toBeDefined()
+    expect(screen.getByText('Die Änderung wurde nicht gespeichert')).toBeDefined()
+    expect(fordereRuecksetzungAn).not.toHaveBeenCalled()
+  })
+
+  it('schickt bei bestaetigter Adresse einen neuen Code per Mail, ohne ihn zu zeigen', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BESTAETIGT])
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Passwort von Dora zurücksetzen' }))
+    const frage = screen.getByRole('dialog', { name: 'Passwort von Dora zurücksetzen?' })
+    expect(within(frage).getByText('Der Code geht per Mail an dora@example.org.')).toBeDefined()
+    fireEvent.click(within(frage).getByRole('button', { name: 'Zurücksetzen' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Code ist per Mail unterwegs' })
+    expect(ladeRuecksetzcode).toHaveBeenCalledTimes(1)
+    expect(fordereRuecksetzungAn).toHaveBeenCalledWith('dora@konto.scheunenkasse.invalid')
+    expect(schickeStartcode).not.toHaveBeenCalled()
+    expect(dialog.textContent).toContain('dora@example.org')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Code anzeigen' }))
+    await waitFor(() => expect(ladeRuecksetzcode).toHaveBeenCalledTimes(2))
+    // Kein Startcode, also der Titel einer gewoehnlichen Ruecksetzung.
+    expect(await screen.findByRole('dialog', { name: 'Passwort von Dora zurücksetzen' })).toBeTruthy()
+  })
+
+  it('zeigt bei bestaetigter Adresse einen noch gueltigen Code wie bisher, ohne neue Mail', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BESTAETIGT])
+    vi.mocked(ladeRuecksetzcode).mockResolvedValue(CODE)
+    await baue()
+
+    setzeZurueck('Dora')
+
+    await waitFor(() => expect(screen.getByText('24681357')).toBeTruthy())
+    expect(fordereRuecksetzungAn).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog', { name: 'Code ist per Mail unterwegs' })).toBeNull()
+  })
+
+  it('geht ohne bestaetigte Adresse den bisherigen Weg und nennt in der Rueckfrage keine Mail', async () => {
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Passwort von Bernd zurücksetzen' }))
+    const frage = screen.getByRole('dialog', { name: 'Passwort von Bernd zurücksetzen?' })
+    expect(within(frage).queryByText(/per Mail/)).toBeNull()
+    expect(within(frage).getByText(/Liegt noch ein gültiger Code vor/)).toBeDefined()
+  })
+
+  it('geht auch bei einem Verwalter ohne Passwort den bisherigen Weg (kein Startcode per Mail)', async () => {
+    const VERWALTER_NEU: NutzerZeile = { ...OHNE_PASSWORT, rolle: 'verwalter' }
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, VERWALTER_NEU])
+    vi.mocked(ladeRuecksetzcode).mockResolvedValueOnce(KEIN_CODE).mockResolvedValueOnce(CODE)
+    await baue()
+
+    setzeZurueck('Carla')
+
+    await waitFor(() => expect(screen.getByText('24681357')).toBeTruthy())
+    expect(schickeStartcode).not.toHaveBeenCalled()
+    expect(ladeRuecksetzcode).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('Nutzer — Stand der Adresse und Bestaetigung (Spezifikation 3.66)', () => {
+  function emailzelle(name: RegExp) {
+    return within(screen.getByRole('row', { name })).getAllByRole('cell').find((z) => z.getAttribute('data-label') === 'E-Mail')
+  }
+
+  it('zeigt je Zeile „bestätigt“, „nicht bestätigt“ oder „keine Adresse“', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND, BESTAETIGT])
+    await baue()
+
+    expect(emailzelle(/Bernd/)?.textContent).toBe('bernd@example.orgnicht bestätigt')
+    expect(emailzelle(/Dora/)?.textContent).toBe('dora@example.orgbestätigt')
+    expect(emailzelle(/Daniela/)?.textContent).toBe('keine Adresse')
+  })
+
+  it('„Bestätigung schicken“ ruft sendeBestaetigung und meldet den Weg', async () => {
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bestätigung an Bernd schicken' }))
+
+    await waitFor(() => expect(sendeBestaetigung).toHaveBeenCalledWith(CLIENT, 'p-bernd'))
+    expect((await screen.findByRole('status')).textContent).toContain('Bestätigung an bernd@example.org ist unterwegs.')
+    expect(sendeBestaetigung).toHaveBeenCalledTimes(1)
+  })
+
+  it('sagt bei einer inzwischen bestaetigten Adresse nicht „unterwegs“', async () => {
+    // Die Datenbank laesst eine schon bestaetigte Adresse ohne Fehler und
+    // ohne Mail, wie sie ist (adresse_bestaetigung_senden).
+    vi.mocked(sendeBestaetigung).mockImplementation((_c, id) => Promise.resolve({ ...BERND, id, emailBestaetigt: true }))
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bestätigung an Bernd schicken' }))
+
+    expect((await screen.findByRole('status')).textContent).toContain('Die Adresse von Bernd ist schon bestätigt.')
+    expect(screen.getByRole('status').textContent).not.toContain('unterwegs')
+    expect(screen.queryByRole('button', { name: 'Bestätigung an Bernd schicken' })).toBeNull()
+  })
+
+  it('bietet „Bestätigung schicken“ nur an, wo sie gehen kann', async () => {
+    const INAKTIV: NutzerZeile = { ...BERND, id: 'p-e', anzeigename: 'Emil', aktiv: false }
+    const OHNE_ADRESSE: NutzerZeile = { ...BERND, id: 'p-f', anzeigename: 'Frieda', email: null }
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND, BESTAETIGT, OHNE_PASSWORT, INAKTIV, OHNE_ADRESSE])
+    await baue()
+
+    expect(screen.getByRole('button', { name: 'Bestätigung an Bernd schicken' })).toBeDefined()
+    // Schon bestaetigt, ohne Passwort (SK152), deaktiviert (SK114), ohne
+    // Adresse (SK131): Ein Knopf, der verlaesslich in einen Fehler laeuft,
+    // ist keiner. Die eigene Zeile traegt ohnehin keine Handlungen.
+    for (const name of ['Dora', 'Carla', 'Emil', 'Frieda', 'Daniela']) {
+      expect(screen.queryByRole('button', { name: `Bestätigung an ${name} schicken` })).toBeNull()
+    }
+  })
+
+  it('zeigt SK151 im Fehlerkasten und laedt neu', async () => {
+    vi.mocked(sendeBestaetigung).mockRejectedValue(new AppError(
+      'Eine Bestätigung ist gerade erst hinausgegangen. Bitte eine Minute warten.',
+      { klasse: 'dauerhaft', code: 'SK151' },
+    ))
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bestätigung an Bernd schicken' }))
+
+    expect(await screen.findByText('Eine Bestätigung ist gerade erst hinausgegangen. Bitte eine Minute warten.')).toBeDefined()
+    expect(screen.getByText('Die Änderung wurde nicht gespeichert')).toBeDefined()
+    await waitFor(() => expect(ladeNutzer).toHaveBeenCalledTimes(2))
+  })
+
+  it('zeigt SK148 beim Anheben eines Kontos ohne Passwort als Satz der Datenbank', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, OHNE_PASSWORT])
+    vi.mocked(setzeRolle).mockRejectedValue(new AppError(
+      'Eine höhere Rolle gibt es erst, wenn das Konto ein Passwort hat. Bitte warten, bis sich die Person einmal angemeldet hat.',
+      { klasse: 'dauerhaft', code: 'SK148' },
+    ))
+    await baue()
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Rolle von Carla' }), { target: { value: 'verwalter' } })
+
+    expect(await screen.findByText(/Eine höhere Rolle gibt es erst, wenn das Konto ein Passwort hat\./)).toBeDefined()
+  })
+
+  it('haelt eine eingetragene Adresse beim Bearbeiten als Pflichtfeld', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND, { ...BERND, id: 'p-f', anzeigename: 'Frieda', email: null }])
+    await baue()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bernd bearbeiten' }))
+    expect(screen.getByLabelText('E-Mail-Adresse').hasAttribute('required')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+
+    // Ohne Adresse bleibt das Feld frei: Es gibt nichts, was verloren ginge.
+    fireEvent.click(screen.getByRole('button', { name: 'Frieda bearbeiten' }))
+    expect(screen.getByLabelText('E-Mail-Adresse').hasAttribute('required')).toBe(false)
+  })
+})
+
 describe('Beschreibung (Wortlaut)', () => {
   it('erklaert das Nichtloeschen mit Doppelpunkt, ohne Gedankenstrich', async () => {
     await baue()
     const absatz = screen.getByText(/Gelöscht wird nicht/).closest('p')
     expect(absatz?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Ein neues Konto bekommt kein Passwort, sondern einen Startcode zum Vorlesen. ' +
+      // „zum Vorlesen“ ist seit 3.66 fort: Benutzer bekommen ihn per Mail.
+      'Ein neues Konto bekommt kein Passwort, sondern einen Startcode. ' +
         'Gelöscht wird nicht: Wer gebucht hat, bleibt als Beleg stehen; Deaktivieren nimmt den Zugang sofort.',
     )
   })
@@ -1236,16 +1522,18 @@ describe('Nutzer — Mails (Spezifikation 3.23)', () => {
     expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
   })
 
-  it('Bearbeiten: Adresse leeren bei eingeschaltetem Schalter zeigt den Hinweis', async () => {
+  it('Bearbeiten: kuendigt beim Leeren einer eingetragenen Adresse kein Abschalten an (SK147, 3.66)', async () => {
+    // Bis 3.66 stand hier der Hinweis, Leeren schalte die Mails ab. Eine
+    // eingetragene Adresse laesst sich seither nicht mehr leeren; der Satz
+    // kuendigte eine Folge an, die nie eintritt.
     vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND_EMPFAENGER])
     await baue()
 
     fireEvent.click(screen.getByRole('button', { name: 'Bernd bearbeiten' }))
-    expect(screen.queryByText(MAILS_ADRESSE_LEER_HINWEIS)).toBeNull()
-
     tippe(screen.getByLabelText('E-Mail-Adresse'), '  ')
 
-    expect(await screen.findByText(MAILS_ADRESSE_LEER_HINWEIS)).toBeDefined()
+    expect(screen.queryByText(MAILS_ADRESSE_LEER_HINWEIS)).toBeNull()
+    expect(screen.getByLabelText('E-Mail-Adresse').hasAttribute('required')).toBe(true)
     expect(setzeKontakt).not.toHaveBeenCalled()
   })
 
