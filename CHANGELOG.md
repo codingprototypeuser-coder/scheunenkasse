@@ -2,6 +2,13 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.3.5](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.4...v1.3.5) (2026-12-02)
+
+### Behoben
+
+* **einkauf:** clear the camera notice on the next tap and after saving ([00e655c](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/00e655c1f27cb5f3ef287433975ace45b0d6466d)), closes [#156](https://github.com/codingprototypeuser-coder/scheunenkasse/issues/156)
+* **einkauf:** offer the camera on Android with a separate scan button, spec 3.71 ([9dd948f](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/9dd948fa11caa341ffe3688ede1e7b323e89024b)), closes [#156](https://github.com/codingprototypeuser-coder/scheunenkasse/issues/156)
+
 ## [1.3.4](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.3...v1.3.4) (2026-12-02)
 
 ### Behoben

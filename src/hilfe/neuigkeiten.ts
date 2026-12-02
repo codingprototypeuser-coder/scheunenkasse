@@ -35,10 +35,15 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Beim Einkauf öffnet „Kassenzettel scannen“ direkt die Kamera, auch auf Android; ein Foto vom Handy nimmt „Foto wählen“."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.3.5",
+      "datum": "2026-12-03",
+      "punkte": [
+        "Beim Einkauf öffnet „Kassenzettel scannen“ direkt die Kamera, auch auf Android; ein Foto vom Handy nimmt „Foto wählen“."
+      ]
+    },
     {
       "version": "1.3.4",
       "datum": "2026-12-02",
