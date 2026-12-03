@@ -2,6 +2,13 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.5.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.5.0...v1.5.1) (2026-12-03)
+
+### Behoben
+
+* **preislisten:** explain what switching on normal prices does, spec 3.76 ([3403e5f](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/3403e5f43573e449e407336a0b671926579762b1))
+* **preislisten:** scope normal-price wording to time windows and recurrences ([5e21aac](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/5e21aac06fdd2281153286952c406db34477d941))
+
 ## [1.5.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.4.0...v1.5.0) (2026-12-03)
 
 ### Neu
