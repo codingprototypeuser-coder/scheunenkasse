@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.5.3](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.5.2...v1.5.3) (2026-12-03)
+
+### Behoben
+
+* **texte:** drop the formal address in Zaehlung and the normal-prices row, spec 3.77 ([ddb1baf](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/ddb1baf55e56b5393376be1abc0caf2a15faae7a))
+
 ## [1.5.2](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.5.1...v1.5.2) (2026-12-03)
 
 ### Behoben

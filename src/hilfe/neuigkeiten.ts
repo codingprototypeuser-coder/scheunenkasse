@@ -35,10 +35,15 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "„Nachzählen“ und die Zeile „Normale Preise“ in „Preislisten“ sprechen jetzt ohne „Sie“."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.5.3",
+      "datum": "2026-12-03",
+      "punkte": [
+        "„Nachzählen“ und die Zeile „Normale Preise“ in „Preislisten“ sprechen jetzt ohne „Sie“."
+      ]
+    },
     {
       "version": "1.5.2",
       "datum": "2026-12-03",
