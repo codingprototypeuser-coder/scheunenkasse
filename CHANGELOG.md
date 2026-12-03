@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.5.2](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.5.1...v1.5.2) (2026-12-03)
+
+### Behoben
+
+* **preislisten:** keep "Gilt bis" together with a non-breaking space ([5b5ddf2](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/5b5ddf290c93fcb7f6a6b4dd0eae0b461805f491))
+
 ## [1.5.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.5.0...v1.5.1) (2026-12-03)
 
 ### Behoben
