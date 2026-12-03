@@ -35,10 +35,15 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "In der Hilfe steht unter „Was ist neu“ jetzt jede Version als eigene Zeile zum Aufklappen, die neueste ist offen."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.4.0",
+      "datum": "2026-12-03",
+      "punkte": [
+        "In der Hilfe steht unter „Was ist neu“ jetzt jede Version als eigene Zeile zum Aufklappen, die neueste ist offen."
+      ]
+    },
     {
       "version": "1.3.7",
       "datum": "2026-12-03",

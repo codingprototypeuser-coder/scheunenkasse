@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.4.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.7...v1.4.0) (2026-12-03)
+
+### Neu
+
+* **hilfe:** show each version in "Was ist neu" as a collapsible row, newest open, spec 3.74 ([f431e34](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/f431e3453babe2cac98873363b76ce13113aad42))
+
 ## [1.3.7](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.6...v1.3.7) (2026-12-03)
 
 ### Behoben
