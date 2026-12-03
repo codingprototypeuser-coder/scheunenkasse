@@ -258,6 +258,13 @@ describe('HILFE und GLOSSAR zu Bruch eintragen', () => {
     expect(eintrag).toBeDefined()
     expect(textAus(eintrag?.erklaerung)).toContain('„Bruch eintragen“')
   })
+
+  it('nennt beim Begriff „Normale Preise“, wozu Einschalten gut ist (Spez 3.76)', () => {
+    const text = textAus(GLOSSAR.find((e) => e.begriff === 'Normale Preise')?.erklaerung)
+
+    expect(text).toContain('„Einschalten bis …“')
+    expect(text).toMatch(/Zeitfenster oder Wiederholung an der Reihe wären/)
+  })
 })
 
 /**

@@ -153,6 +153,48 @@ insert into tap (zeile) select is(
   'eine Uebersteuerung auf eine deaktivierte Sonderliste faellt durch — Standardliste gilt');
 
 -- ---------------------------------------------------------------------------
+-- Spez 3.76: Eingeschaltete normale Preise (Anordnung auf die Standardliste)
+-- stehen auf Stufe 1 und setzen Zeitfenster und Wiederholung aus. Eine
+-- SPAETER eingeschaltete Festpreisliste schlaegt sie (Stufe 1, beginn desc);
+-- das sagt die Seite deshalb nicht als "alle Festpreise".
+-- ---------------------------------------------------------------------------
+insert into public.preisliste_uebersteuerung (preisliste_id, nutzer_id, gilt_ab, gilt_bis)
+values ((select id from kennung where name = 'standardliste'),
+        (select id from public.nutzer_profil
+          where auth_user_id = (select id from auth.users where email = 'anna.tresen@example.org')),
+        '2026-09-05 20:00+02', '2026-09-05 22:00+02'),
+       ((select id from kennung where name = 'standardliste'),
+        (select id from public.nutzer_profil
+          where auth_user_id = (select id from auth.users where email = 'anna.tresen@example.org')),
+        '2026-09-04 19:00+02', '2026-09-04 21:00+02');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-09-05 20:30+02'),
+  (select id from kennung where name = 'standardliste'),
+  'eingeschaltete normale Preise schlagen zwei gleichzeitig gueltige Zeitfenster');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-09-04 19:30+02'),
+  (select id from kennung where name = 'standardliste'),
+  'eingeschaltete normale Preise schlagen den laufenden Durchgang der Wiederholung');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-09-04 21:30+02'),
+  (select id from kennung where name = 'regel'),
+  'nach "Gilt bis" der normalen Preise gilt die Wiederholung wieder');
+
+insert into public.preisliste_uebersteuerung (preisliste_id, nutzer_id, gilt_ab, gilt_bis)
+values ((select id from kennung where name = 'fenster'),
+        (select id from public.nutzer_profil
+          where auth_user_id = (select id from auth.users where email = 'anna.tresen@example.org')),
+        '2026-09-05 20:45+02', '2026-09-05 21:15+02');
+
+insert into tap (zeile) select is(
+  private.aktive_preisliste('2026-09-05 20:50+02'),
+  (select id from kennung where name = 'fenster'),
+  'eine spaeter eingeschaltete Festpreisliste schlaegt die eingeschalteten normalen Preise');
+
+-- ---------------------------------------------------------------------------
 -- DST: Umstellung Sommerzeit -> Winterzeit, 25.10.2026 03:00 MESZ -> 02:00
 -- MEZ. Das Fenster "sonntags 01:00 + 180 Minuten" bedeutet wall-clock bis
 -- 04:00 lokal, unabhaengig davon, wie viele Realsekunden das in der

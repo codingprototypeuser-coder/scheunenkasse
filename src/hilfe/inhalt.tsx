@@ -338,7 +338,7 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
       <>
         Die Preise, die gelten, solange keine Festpreise gelten.
         Gepflegt werden sie bei den Getränken. Mit „Einschalten bis …“ in ihrer Zeile unter
-        „Preislisten“ gelten bis dahin nur sie, auch wenn Festpreise mit
+        „Preislisten“ gelten sie bis dahin auch dann, wenn Festpreise mit
         Zeitfenster oder Wiederholung an der Reihe wären. Früher: Standardpreise,
         Standardliste.
       </>
