@@ -536,6 +536,16 @@ input[type="month"]::-webkit-calendar-picker-indicator {
   display: none;
 }
 
+/* Die Versionen in „Was ist neu“ (src/hilfe/Neuigkeitenhinweis.tsx): dieselbe
+   Kopfzeile ohne Dreieck des Browsers, der Pfeil steht rechts. */
+.neuigkeit > summary {
+  list-style: none;
+}
+
+.neuigkeit > summary::-webkit-details-marker {
+  display: none;
+}
+
 /* Die Suchtreffer der Hilfe (src/hilfe/useTrefferHervorhebung.ts). Die
    Custom Highlight API laesst in ::highlight() nur Farbe, Hintergrund und
    Textdekoration zu — mehr braucht ein Marker nicht. Browser ohne die API

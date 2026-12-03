@@ -267,7 +267,7 @@ export function Hilfe() {
             sie eine eigene Karte: Sie ist kein Handgriff einer Seite, sondern
             eine eigene Auskunft, und die Versionszeile darunter springt hierher. */}
         <Hilfekarte kennung="neuigkeiten" titel="Was ist neu" {...karte('neuigkeiten')}>
-          <Neuigkeitenliste />
+          <Neuigkeitenliste woerter={woerter} />
         </Hilfekarte>
       </div>
 

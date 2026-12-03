@@ -89,9 +89,9 @@ function kopfzeile(kennung: string): HTMLElement {
   return summary
 }
 
-/** Alle Karten der Seite in Dokumentreihenfolge. */
+/** Alle Karten der Seite in Dokumentreihenfolge; die Versionszeilen in „Was ist neu“ (3.74) sind keine. */
 function karten(): HTMLDetailsElement[] {
-  return Array.from(document.querySelectorAll('details'))
+  return Array.from(document.querySelectorAll('details.hilfekarte'))
 }
 
 describe('Hilfeseite', () => {
@@ -594,7 +594,8 @@ describe('Versionsnummer (3.62)', () => {
   it.each(['benutzer', 'verwalter', 'admin'] as const)('steht am Ende der Hilfe, auch fuer %s', (rolle) => {
     baue(rolle)
 
-    expect(screen.getByText(`Version ${version}`).textContent).toBe(`Version ${version}`)
+    // Als Link gesucht: Seit 3.74 steht dieselbe Nummer auch als Zeile in „Was ist neu“.
+    expect(screen.getByRole('link', { name: `Version ${version}` }).textContent).toBe(`Version ${version}`)
   })
 })
 
@@ -658,6 +659,29 @@ describe('Was ist neu (3.64)', () => {
 
     fireEvent.click(screen.getByRole('link', { name: `Version ${version}` }))
     await waitFor(() => expect(karte('neuigkeiten').open).toBe(true))
+  })
+
+  it('laesst die Karte offen, wenn darin eine Version auf- oder zugeklappt wird (3.74)', async () => {
+    // Reacts onToggle wandert durch die Vorfahren; der Echo-Filter der Karte
+    // muss das Ereignis der Zeile fallen lassen.
+    window.location.hash = '#neuigkeiten'
+    baue('benutzer')
+    await waitFor(() => expect(karte('neuigkeiten').open).toBe(true))
+
+    const zeile = karte('neuigkeiten').querySelector('details')
+    if (zeile === null) throw new Error('keine Versionszeile')
+    zeile.open = !zeile.open
+    fireEvent(zeile, new Event('toggle'))
+
+    await waitFor(() => expect(karte('neuigkeiten').open).toBe(true))
+  })
+
+  it('oeffnet bei einer Suche die Version mit dem Treffer (3.74)', () => {
+    // „Versionsnummer" steht nur unter 1.1.0, und die ist nie die neueste.
+    baue('benutzer')
+    fireEvent.change(screen.getByPlaceholderText('Hilfe durchsuchen'), { target: { value: 'Versionsnummer' } })
+    const zeile = screen.getByText('Version 1.1.0').closest('details')
+    expect(zeile?.open).toBe(true)
   })
 
   it('zaehlt die Karte bei einer Suche mit', () => {

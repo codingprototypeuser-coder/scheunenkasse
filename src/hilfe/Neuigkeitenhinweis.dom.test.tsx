@@ -79,12 +79,61 @@ describe('Neuigkeitenhinweis (3.64)', () => {
   })
 })
 
-describe('Neuigkeitenliste (3.64)', () => {
-  it('zeigt alle Versionen, die neueste zuerst, mit deutschem Datum', () => {
+describe('Neuigkeitenliste (3.64, als Klappliste 3.74)', () => {
+  const zeile = (version: string) => {
+    const kopf = screen.getByText(`Version ${version}`).closest('details')
+    if (kopf === null) throw new Error(`keine Zeile zu ${version}`)
+    return kopf
+  }
+
+  it('zeigt alle Versionen, die neueste zuerst, mit ausgeschriebenem Tag', () => {
     render(<Neuigkeitenliste neuigkeiten={DATEN} />)
-    const zeilen = screen.getAllByText(/^Version /).map((el) => el.textContent)
-    expect(zeilen).toEqual(['Version 1.2.0 vom 03.12.2026', 'Version 1.1.0 vom 02.12.2026'])
+    const zeilen = [...document.querySelectorAll('summary')].map((el) => el.textContent)
+    expect(zeilen).toEqual(['Version 1.2.0 · 3. Dezember 2026', 'Version 1.1.0 · 2. Dezember 2026'])
+    // Auch die zugeklappten Saetze stehen im DOM: Die Suche hebt sie hervor.
     expect(screen.getByText('Alt.')).toBeDefined()
+  })
+
+  it('oeffnet zu Beginn nur die neueste Version', () => {
+    render(<Neuigkeitenliste neuigkeiten={DATEN} />)
+    expect(zeile('1.2.0').open).toBe(true)
+    expect(zeile('1.1.0').open).toBe(false)
+  })
+
+  it('merkt sich, was von Hand auf- und zugeklappt wird', async () => {
+    render(<Neuigkeitenliste neuigkeiten={DATEN} />)
+    const alt = zeile('1.1.0')
+    alt.open = true
+    fireEvent(alt, new Event('toggle'))
+    const neu = zeile('1.2.0')
+    neu.open = false
+    fireEvent(neu, new Event('toggle'))
+
+    await waitFor(() => expect(zeile('1.1.0').open).toBe(true))
+    expect(zeile('1.2.0').open).toBe(false)
+  })
+
+  it('oeffnet waehrend einer Suche jede Version mit mindestens einem Suchwort', () => {
+    // „alt" steht nur unter 1.1.0, „zwei" nur unter 1.2.0: Die Karte passt
+    // mit beiden Woertern, und beide Zeilen muessen offen sein.
+    const { rerender } = render(<Neuigkeitenliste neuigkeiten={DATEN} woerter={['alt', 'zwei']} />)
+    expect(zeile('1.1.0').open).toBe(true)
+    expect(zeile('1.2.0').open).toBe(true)
+
+    // Ohne Suche gilt wieder der Handzustand: nur die neueste.
+    rerender(<Neuigkeitenliste neuigkeiten={DATEN} woerter={[]} />)
+    expect(zeile('1.1.0').open).toBe(false)
+    expect(zeile('1.2.0').open).toBe(true)
+  })
+
+  it('findet eine Version auch an ihrer Nummer', () => {
+    render(<Neuigkeitenliste neuigkeiten={DATEN} woerter={['1.1.0']} />)
+    expect(zeile('1.1.0').open).toBe(true)
+  })
+
+  it('traegt keine Ueberschrift (die Hilfe zaehlt h2 als Karten)', () => {
+    render(<Neuigkeitenliste neuigkeiten={DATEN} />)
+    expect(screen.queryAllByRole('heading')).toHaveLength(0)
   })
 
   it('hat einen Leerzustand mit Satz', () => {
