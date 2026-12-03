@@ -420,7 +420,8 @@ input[type="month"]::-webkit-calendar-picker-indicator {
    Die uebrigen Tabellen passen ab 48rem und behalten ihre Tabelle am Tablet.
    Unter 48rem greift weiter der Block oben; dieser wiederholt nur die
    Regeln, die eine Tabelle ohne Gruppenkopf, Fusszeile und Satzzeile
-   braucht. Wer oben eine dieser Regeln aendert, zieht sie hier mit.
+   braucht. Wer oben eine dieser Regeln aendert, zieht sie hier mit;
+   scripts/kartenliste-gleich.test.mjs vergleicht beide Bloecke (test:tools).
 
    Die Zeile muss dazu ihre `md:`-Klassen auf `lg:` heben (NutzerZeile.tsx,
    Zeilenaktionen mit `nurSymbole`): Sonst stuenden zwischen 48 und 64rem
