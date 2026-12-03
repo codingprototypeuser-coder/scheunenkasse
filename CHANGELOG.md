@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.3.7](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.6...v1.3.7) (2026-12-03)
+
+### Behoben
+
+* **einkauf:** shorten the receipt buttons to "Scannen" and "Foto", side by side, spec 3.73 ([17ab29b](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/17ab29bbd2b862e39a6aa9bae83378c44a2dd597))
+
 ## [1.3.6](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.5...v1.3.6) (2026-12-03)
 
 ### Behoben

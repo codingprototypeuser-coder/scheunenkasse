@@ -35,10 +35,15 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Beim Einkauf heißen die Knöpfe jetzt kurz „Scannen“ und „Foto“ und stehen auch auf dem Handy nebeneinander."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.3.7",
+      "datum": "2026-12-03",
+      "punkte": [
+        "Beim Einkauf heißen die Knöpfe jetzt kurz „Scannen“ und „Foto“ und stehen auch auf dem Handy nebeneinander."
+      ]
+    },
     {
       "version": "1.3.6",
       "datum": "2026-12-03",
