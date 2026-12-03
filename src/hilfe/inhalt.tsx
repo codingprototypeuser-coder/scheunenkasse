@@ -336,8 +336,10 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     begriff: 'Normale Preise',
     erklaerung: (
       <>
-        Die Preise, die gelten, wenn keine Festpreise eingeschaltet sind.
-        Gepflegt werden sie bei den Getränken. Früher: Standardpreise,
+        Die Preise, die gelten, solange keine Festpreise gelten.
+        Gepflegt werden sie bei den Getränken. Mit „Einschalten bis …“ in ihrer Zeile unter
+        „Preislisten“ gelten bis dahin nur sie, auch wenn Festpreise mit
+        Zeitfenster oder Wiederholung an der Reihe wären. Früher: Standardpreise,
         Standardliste.
       </>
     ),

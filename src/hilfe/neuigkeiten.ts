@@ -35,7 +35,9 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Unter „Preislisten“ steht jetzt, wozu „Normale Preise“ einschalten gut ist: Bis „Gilt bis“ setzen alle Festpreise aus, auch Zeitfenster und Wiederholungen."
+  ],
   "versionen": [
     {
       "version": "1.5.0",

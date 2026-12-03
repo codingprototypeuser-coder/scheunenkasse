@@ -696,7 +696,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
           <tbody>
             <tr role="row" className="border-b border-rand">
               <td role="cell" data-label="Bezeichnung" className="py-2">{STANDARDLISTE_BEZEICHNUNG}</td>
-              <td role="cell" data-label="Gültigkeit" className="py-2">Immer gültig, wenn keine Festpreisliste eingeschaltet ist</td>
+              <td role="cell" data-label="Gültigkeit" className="py-2">Gelten, solange keine Festpreise gelten. Eingeschaltet setzen sie alle Festpreise bis „Gilt bis“ aus.</td>
               <td role="cell" data-label="Aktionen" className="py-2">
                 <Zeilenaktionen>
                   <Knopf
@@ -1045,6 +1045,15 @@ export function Preislisten({ client }: { client: Kassenclient }) {
             onEinschalten={() => void aktiviere()}
             onAbbrechen={() => { setAktivierungsFehler(null); setAktivierungsZiel(null) }}
           >
+            {aktivierungsZiel.id === STANDARDLISTE_ID && (
+              // Wozu die normalen Preise einschalten? Die Anordnung steht auf Stufe 1
+              // und sticht Zeitfenster und Wiederholung jeder Festpreisliste
+              // (private.festpreise_gruende, order by g.stufe). "Jetzt beenden" kann
+              // das nicht: Es beendet nur, was gerade gilt.
+              <p className="text-sm">
+                Bis „Gilt bis“ gelten nur die normalen Preise, auch wenn eine Festpreisliste mit Zeitfenster oder Wiederholung an der Reihe wäre.
+              </p>
+            )}
             {geltendJetzt !== null && (
               // Rein informativ (Teil 4): kein Vorbelegen von giltBis damit —
               // wer ein frueheres Ende tippt, tut es wissentlich, nicht

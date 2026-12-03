@@ -483,6 +483,23 @@ describe('Preislisten', () => {
     expect(await screen.findByRole('button', { name: 'Sommerfest: Ausblenden' })).toBeDefined()
   })
 
+  it('erklärt an der Zeile „Normale Preise“, dass Einschalten alle Festpreise aussetzt', async () => {
+    await baue()
+    const zeile = within(screen.getByText('Normale Preise').closest('tr')!)
+    expect(zeile.getByText('Gelten, solange keine Festpreise gelten. Eingeschaltet setzen sie alle Festpreise bis „Gilt bis“ aus.')).toBeDefined()
+  })
+
+  it('nennt im Dialog „Normale Preise“, dass auch Zeitfenster und Wiederholung aussetzen, und nur dort', async () => {
+    await baue()
+    const satz = 'Bis „Gilt bis“ gelten nur die normalen Preise, auch wenn eine Festpreisliste mit Zeitfenster oder Wiederholung an der Reihe wäre.'
+    fireEvent.click(screen.getByRole('button', { name: 'Normale Preise: Einschalten bis …' }))
+    expect(within(screen.getByRole('dialog')).getByText(satz)).toBeDefined()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /abbrechen/i }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sommerfest: Einschalten bis …' }))
+    expect(within(screen.getByRole('dialog')).queryByText(satz)).toBeNull()
+  })
+
   it('zeigt nach „Einschalten bis …“ sofort den Hinweis auf die laufenden Festpreise', async () => {
     vi.mocked(setzeUebersteuerung).mockResolvedValue({
       id: 'u1', preislisteId: 's1', bezeichnung: 'Sommerfest', giltAb: '2026-09-11T20:00:00Z',
