@@ -72,7 +72,7 @@ describe('Kategorien — Zweck der Seite', () => {
     baue()
 
     await waitFor(() => screen.getByRole('heading', { level: 2, name: 'Gruppen' }))
-    expect(screen.getByText(/Die Reiter der Kasse\./).textContent).toMatch(/die Reihenfolge am Tresen\.$/)
+    expect(screen.getByText(/Die Reiter der Kasse:/).textContent).toMatch(/die Reihenfolge am Tresen\.$/)
     expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=kategorien#kategorien')
   })
 })

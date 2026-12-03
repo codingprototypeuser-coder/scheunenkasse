@@ -131,7 +131,7 @@ describe('Einkauf', () => {
   it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
     await baueMitListe()
     expect(screen.getByRole('heading', { level: 2, name: 'Einkauf' })).toBeDefined()
-    expect(screen.getByText(/Einkäufe erfassen\./).textContent).toMatch(/Einkaufspreis des Getränks fort\.$/)
+    expect(screen.getByText(/Einkäufe erfassen:/).textContent).toMatch(/erhöht den Bestand\.$/)
     expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=einkauf#einkauf')
   })
 

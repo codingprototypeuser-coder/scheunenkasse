@@ -10,11 +10,12 @@ import { NEUIGKEITEN } from './neuigkeiten'
  * einer geschlossenen Karte ist zwar da, aber die Suche soll nicht davon
  * abhaengen, was gerade gerendert ist.
  *
- * WAS HINEINGEHT: Titel, Wozu, der Zusatz zu „Wer darf", So geht es, Worauf
- * achten; beim Einstieg der Titel „Erste Schritte" und sein Text; bei den
- * Begriffen jeder Begriff mit seiner Erklaerung. Die Beschriftungen der
- * Bloecke („Wozu", „So geht es", „Worauf achten") NICHT: Sie stehen an jeder
- * Karte und traefen deshalb jede — suchindex.test.ts misst das.
+ * WAS HINEINGEHT: Titel, Wozu, der Zusatz zu „Wer darf", die Schritte, das
+ * Beispiel und „Gut zu wissen“ (3.75); beim Einstieg der Titel „Erste
+ * Schritte" und sein Text; bei den Begriffen jeder Begriff mit seiner
+ * Erklaerung. Die Beschriftungen der Bloecke („Beispiel", „Gut zu wissen")
+ * NICHT: Sie stehen an jeder Karte und traefen deshalb jede —
+ * suchindex.test.ts misst das.
  *
  * Der Titel kommt aus der Navigation, wie auf der Seite selbst: Er steht
  * nicht in HILFE (inhalt.tsx erklaert, warum).
@@ -46,7 +47,8 @@ function baueSuchtext(): Readonly<Record<Kartenkennung, string>> {
         textAus(inhalt.wozu),
         textAus(inhalt.werZusatz),
         textAus(inhalt.soGehtEs),
-        textAus(inhalt.woraufAchten),
+        textAus(inhalt.beispiel),
+        textAus(inhalt.gutZuWissen),
       ].join(' '),
     )
   }

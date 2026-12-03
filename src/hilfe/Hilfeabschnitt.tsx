@@ -17,6 +17,11 @@ export interface Kartenzustand {
  * Eine Karte der Hilfe zu einem Menuepunkt: Titel und Rolle aus dem
  * Menuepunkt, die Bloecke aus dem Inhalt.
  *
+ * KURZFORM seit Spezifikation 3.75 (Inhaber 03.12.2026: „Das liest von den
+ * Nutzern keiner.“): ein Satz Wozu, zwei bis vier Schritte, ein Beispiel im
+ * Kasten, hoechstens vier Punkte „Gut zu wissen“. Wozu und Schritte tragen
+ * keine Beschriftung mehr; der Satz und die Nummern sprechen fuer sich.
+ *
  * „Wer darf" steht als Rollenmarken in der Kopfzeile; im Rumpf nur noch dort
  * als Block, wo ein `werZusatz` mehr sagt als die Mindestrolle (Abschluss,
  * Preislisten). Die Kennung des Punktes ist die id — und damit der
@@ -48,21 +53,26 @@ export function Hilfeabschnitt({
       {...karte}
     >
       {rueckweg}
-      <h3 className="font-medium">Wozu</h3>
       {inhalt.wozu}
 
       {inhalt.werZusatz === undefined ? null : (
-        <>
-          <h3 className="font-medium">Wer darf</h3>
-          <p>{inhalt.werZusatz}</p>
-        </>
+        <p>
+          <span className="font-medium">Wer darf:</span> {inhalt.werZusatz}
+        </p>
       )}
 
-      <h3 className="font-medium">So geht es</h3>
       {inhalt.soGehtEs}
 
-      <h3 className="font-medium">Worauf achten</h3>
-      {inhalt.woraufAchten}
+      {/* Spezifikation 3.75: das Beispiel als abgesetzter Kasten. Kein
+          <Hinweis>: der rendert ein h2, und die Seite zaehlt jedes h2 als
+          Karte. */}
+      <div className="rounded-kachel border-l-4 border-primaer bg-flaeche-2 px-3 py-2">
+        <h3 className="font-medium">Beispiel</h3>
+        {inhalt.beispiel}
+      </div>
+
+      <h3 className="font-medium">Gut zu wissen</h3>
+      {inhalt.gutZuWissen}
     </Hilfekarte>
   )
 }

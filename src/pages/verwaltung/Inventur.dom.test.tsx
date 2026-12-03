@@ -56,7 +56,7 @@ describe('Inventur (Liste)', () => {
     baue()
 
     await waitFor(() => screen.getByRole('heading', { level: 2, name: 'Inventur' }))
-    expect(screen.getByText(/Das ganze Lager zählen/).textContent).toMatch(/Für einzelne Getränke reicht Nachzählen\.$/)
+    expect(screen.getByText(/Das ganze Lager zählen/).textContent).toMatch(/für einzelne Getränke reicht Nachzählen\.$/)
     expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=inventur#inventur')
   })
 

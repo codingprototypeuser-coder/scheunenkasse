@@ -1,3 +1,5 @@
+import { Children, isValidElement } from 'react'
+import type { ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
 import { SCHNELL, alleMenuepunkte } from '../lib/navigation'
 import { EINSTIEG, GLOSSAR, HILFE } from './inhalt'
@@ -36,11 +38,12 @@ describe('HILFE', () => {
     }
   })
 
-  it('fuellt jeden Abschnitt in allen drei Pflichtfeldern', () => {
+  it('fuellt jeden Abschnitt in allen vier Pflichtfeldern (3.75)', () => {
     for (const [kennung, abschnitt] of Object.entries(HILFE)) {
       expect(abschnitt.wozu, `wozu fehlt bei "${kennung}"`).toBeTruthy()
       expect(abschnitt.soGehtEs, `soGehtEs fehlt bei "${kennung}"`).toBeTruthy()
-      expect(abschnitt.woraufAchten, `woraufAchten fehlt bei "${kennung}"`).toBeTruthy()
+      expect(abschnitt.beispiel, `beispiel fehlt bei "${kennung}"`).toBeTruthy()
+      expect(abschnitt.gutZuWissen, `gutZuWissen fehlt bei "${kennung}"`).toBeTruthy()
     }
   })
 
@@ -70,6 +73,48 @@ describe('HILFE', () => {
 
     expect(tresor).toBeGreaterThanOrEqual(0)
     expect(zwischen).toBe(tresor + 1)
+  })
+})
+
+/**
+ * Spezifikation 3.75: die Kurzform. Der Inhaber am 02.12.2026: „Das muss kurz
+ * und knapp sein und eher mit Beispielen als viele Worte erklärt werden.“
+ * Gemessen wird die FORM, damit die Karten nicht still wieder wachsen.
+ */
+describe('HILFE in Kurzform (3.75)', () => {
+  /** Die Listenpunkte eines <ol>/<ul>-Literals, ohne es zu rendern. */
+  function punkte(knoten: unknown, tag: 'ol' | 'ul'): unknown[] {
+    if (!isValidElement<{ children?: ReactNode }>(knoten) || knoten.type !== tag) {
+      throw new Error(`kein <${tag}>`)
+    }
+    return Children.toArray(knoten.props.children).filter((kind) => isValidElement(kind) && kind.type === 'li')
+  }
+
+  it.each(Object.entries(HILFE))('„%s“: zwei bis vier Schritte', (_, abschnitt: Hilfeabschnitt) => {
+    const zahl = punkte(abschnitt.soGehtEs, 'ol').length
+    expect(zahl).toBeGreaterThanOrEqual(2)
+    expect(zahl).toBeLessThanOrEqual(4)
+  })
+
+  it.each(Object.entries(HILFE))('„%s“: höchstens vier Punkte „Gut zu wissen“', (_, abschnitt: Hilfeabschnitt) => {
+    const zahl = punkte(abschnitt.gutZuWissen, 'ul').length
+    expect(zahl).toBeGreaterThanOrEqual(1)
+    expect(zahl).toBeLessThanOrEqual(4)
+  })
+
+  it.each(Object.entries(HILFE))('„%s“: Wozu hat höchstens zwei kurze Sätze', (_, abschnitt: Hilfeabschnitt) => {
+    // Zwei wie im freigegebenen Vorbild der Kasse („Getränke verkaufen. Jeder
+    // Bon zieht den Bestand ab.“). Ein Satz endet mit Punkt; „z. B.“ kommt im
+    // Wozu nicht vor.
+    const text = textAus(abschnitt.wozu)
+    expect(text.split(/[.!?](?:\s|$)/).filter((teil) => teil.trim() !== '').length).toBeLessThanOrEqual(2)
+    expect(text.split(' ').length).toBeLessThanOrEqual(25)
+  })
+
+  it.each(Object.entries(HILFE))('„%s“: ein kurzes Beispiel', (_, abschnitt: Hilfeabschnitt) => {
+    const woerter = textAus(abschnitt.beispiel).split(' ').length
+    expect(woerter).toBeGreaterThan(3)
+    expect(woerter).toBeLessThanOrEqual(60)
   })
 })
 
@@ -152,7 +197,7 @@ describe('GLOSSAR in einfachen Woertern', () => {
 
 describe('HILFE in einfachen Woertern', () => {
   const karte = (abschnitt: Hilfeabschnitt) =>
-    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.beispiel, abschnitt.gutZuWissen].map(textAus).join(' ')
 
   it('stellt beim Nachzählen richtig, was abgewiesen wird: die negative eingetippte Zahl', () => {
     const nachzaehlen = karte(HILFE.zaehlung)
@@ -168,15 +213,7 @@ describe('HILFE in einfachen Woertern', () => {
     )
   })
 
-  it('nennt bei der Abrechnung den Hinweis, wenn mehr Wechselgeld bleiben soll als gezählt', () => {
-    const abrechnung = karte(HILFE.abschluss)
-
-    expect(abrechnung).toContain('„Bitte die Beträge prüfen“')
-    expect(abrechnung).toContain('Abrechnen bleibt trotzdem möglich')
-  })
-
   it('nennt die Wege mit den neuen Menünamen', () => {
-    expect(karte(HILFE.kasse)).toContain('„Getränk suchen“')
     expect(karte(HILFE.bestand)).toContain('„Einkaufsliste“')
     // Seit Ergaenzung 3.13 (F-24) steht der vierte Filter fuer jede Rolle.
     expect(karte(HILFE.bestand)).toContain('„Unter null“ oder „Einkaufsliste“')
@@ -196,7 +233,7 @@ describe('HILFE in einfachen Woertern', () => {
  */
 describe('HILFE und GLOSSAR zu Bruch eintragen', () => {
   const karte = (abschnitt: Hilfeabschnitt) =>
-    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.beispiel, abschnitt.gutZuWissen].map(textAus).join(' ')
 
   it('erklaert beim Bestand Knopf, Pflichtgrund, Unveraenderlichkeit und Liste', () => {
     const bestand = karte(HILFE.bestand)
@@ -230,7 +267,7 @@ describe('HILFE und GLOSSAR zu Bruch eintragen', () => {
  */
 describe('HILFE und GLOSSAR zu Festpreise pflegen', () => {
   const karte = textAus(
-    [HILFE.preislisten.wozu, HILFE.preislisten.werZusatz, HILFE.preislisten.soGehtEs, HILFE.preislisten.woraufAchten],
+    [HILFE.preislisten.wozu, HILFE.preislisten.werZusatz, HILFE.preislisten.soGehtEs, HILFE.preislisten.beispiel, HILFE.preislisten.gutZuWissen],
   )
   const begriff = (name: string) => {
     const eintrag = GLOSSAR.find((e) => e.begriff === name)
@@ -250,7 +287,7 @@ describe('HILFE und GLOSSAR zu Festpreise pflegen', () => {
 
   it('sagt, dass Beenden und Ausblenden nur nach vorn wirken und Einschalten sofort gilt', () => {
     expect(karte).toContain('Ein Bon, der vorher kassiert wurde, behält den Festpreis')
-    expect(karte).toContain('Wer zu früh beendet hat, schaltet die Liste mit „Einschalten bis …“ wieder ein')
+    expect(karte).toContain('wer zu früh beendet hat, schaltet die Liste mit „Einschalten bis …“ wieder ein')
   })
 
   it('sagt, wann eine Liste nur noch ausgeblendet werden kann', () => {
@@ -283,7 +320,7 @@ describe('HILFE und GLOSSAR zu Festpreise pflegen', () => {
  */
 describe('HILFE zu den Festpreisen je Getraenk (3.54)', () => {
   const karte = textAus(
-    [HILFE.preislisten.wozu, HILFE.preislisten.werZusatz, HILFE.preislisten.soGehtEs, HILFE.preislisten.woraufAchten],
+    [HILFE.preislisten.wozu, HILFE.preislisten.werZusatz, HILFE.preislisten.soGehtEs, HILFE.preislisten.beispiel, HILFE.preislisten.gutZuWissen],
   )
 
   it('nennt den Weg ueber „Preise“ und die Seite „Festpreise: …“', () => {
@@ -292,14 +329,15 @@ describe('HILFE zu den Festpreisen je Getraenk (3.54)', () => {
   })
 
   it('erklaert leeres Feld, 0 und das eine Speichern', () => {
-    expect(karte).toContain('Ein leeres Feld heißt normaler Preis, 0 heißt kostenlos.')
-    expect(karte).toContain('Ein „Speichern“ unten übernimmt alles auf einmal.')
+    expect(karte).toContain('Ein leeres Feld heißt normaler Preis, 0 heißt kostenlos')
+    expect(karte).toContain('alle Preise eintragen, unten ein „Speichern“')
   })
 
-  it('erklaert das Zuruecknehmen und die ausgeblendete Liste', () => {
-    expect(karte).toContain('Einen Festpreis nimmst du zurück, indem du sein Feld leerst und speicherst.')
-    expect(karte).toContain('gebuchte Bons behalten ihren')
-    expect(karte).toContain('Bei einer ausgeblendeten Liste zeigt „Preise“ die Festpreise nur an.')
+  it('erklaert das Zuruecknehmen', () => {
+    // 3.75: Der Satz zur ausgeblendeten Liste („zeigt „Preise“ die Festpreise
+    // nur an“) ist gestrichen; die Seite zeigt es selbst.
+    expect(karte).toContain('ein geleertes Feld nimmt den Festpreis zurück')
+    expect(karte).toContain('Ein Bon, der vorher kassiert wurde, behält den Festpreis')
   })
 
   it('nennt den alten Weg nicht mehr', () => {
@@ -317,7 +355,7 @@ describe('HILFE zu den Festpreisen je Getraenk (3.54)', () => {
  */
 describe('HILFE und GLOSSAR zum Zweck und zur Kommentarpflicht', () => {
   const karte = (abschnitt: Hilfeabschnitt) =>
-    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.beispiel, abschnitt.gutZuWissen].map(textAus).join(' ')
   const zweck = () => textAus(GLOSSAR.find((e) => e.begriff === 'Zweck')?.erklaerung)
   const arten = () =>
     textAus(GLOSSAR.find((e) => e.begriff === 'Geld eingelegt, Geld entnommen, Trinkgeld, Pauschale für eine Feier')?.erklaerung)
@@ -348,7 +386,7 @@ describe('HILFE und GLOSSAR zum Zweck und zur Kommentarpflicht', () => {
 
   it('verlangt den Kommentar auch im Tresor-Schritt, vor „Übergeben am“ (3.51)', () => {
     const schritt = textAus(HILFE.abschluss.soGehtEs)
-    const tresor = schritt.slice(schritt.indexOf('Geld in den Tresor geben:'))
+    const tresor = schritt.slice(schritt.indexOf('„Geld in den Tresor geben“:'))
 
     expect(tresor.indexOf('„Kommentar (Pflicht)“')).toBeGreaterThan(-1)
     expect(tresor.indexOf('„Kommentar (Pflicht)“')).toBeLessThan(tresor.indexOf('„Übergeben am“'))
@@ -358,8 +396,8 @@ describe('HILFE und GLOSSAR zum Zweck und zur Kommentarpflicht', () => {
     const abrechnung = karte(HILFE.abschluss)
 
     expect(abrechnung).toContain('„Bitte kurz angeben, worum es geht, mit mindestens drei Zeichen.“')
-    expect(abrechnung).toContain('auch bei „Geld in den Tresor geben“')
-    expect(abrechnung).toContain('„Geld in den Tresor geben“ braucht keinen Zweck')
+    expect(abrechnung).toContain('Jeder Geldeintrag, auch für den Tresor, braucht den „Kommentar (Pflicht)“')
+    expect(abrechnung).toContain('der Tresor braucht keinen')
   })
 
   it('fuehrt „Zweck“ im Glossar mit Einkauf fuer bar bezahlte Getraenke', () => {
@@ -381,7 +419,7 @@ describe('HILFE und GLOSSAR zum Zweck und zur Kommentarpflicht', () => {
  */
 describe('HILFE zum Tresorzeitpunkt', () => {
   const karte = (abschnitt: Hilfeabschnitt) =>
-    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.beispiel, abschnitt.gutZuWissen].map(textAus).join(' ')
 
   it('nennt das Feld „Übergeben am“ statt „Jetzt“ und „Früher übergeben“', () => {
     const abrechnung = karte(HILFE.abschluss)
@@ -403,7 +441,7 @@ describe('HILFE zum Tresorzeitpunkt', () => {
  */
 describe('HILFE und GLOSSAR zur Wochenuebersicht', () => {
   const karte = (abschnitt: Hilfeabschnitt) =>
-    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.beispiel, abschnitt.gutZuWissen].map(textAus).join(' ')
 
   it('hat die Karte nur fuer Verwalter und Admin', () => {
     const punkt = alleMenuepunkte().find((p) => p.kennung === 'wochenuebersicht')
@@ -417,32 +455,21 @@ describe('HILFE und GLOSSAR zur Wochenuebersicht', () => {
 
     expect(wochen).toContain('„Letzte Woche“')
     expect(wochen).toContain('„Diese Woche“')
-    expect(wochen).toContain('„Abrechnungen als CSV“')
     expect(wochen).toContain('6 Uhr')
     expect(wochen).toContain('nicht nach der Abrechnung')
     expect(wochen).toContain('Monatsabrechnung')
   })
 
-  it('erklaert das Teilen an den drei Stellen', () => {
-    expect(karte(HILFE.abschluss)).toContain('„Teilen“')
-    expect(karte(HILFE.abschluss)).toContain('Text ohne Namen')
-    expect(karte(HILFE.wochenuebersicht)).toContain('„Teilen“')
-    expect(karte(HILFE.wochenuebersicht)).toContain('mit den Namen, die darin stehen')
-    expect(karte(HILFE.wochenuebersicht)).toContain('wird der Text kopiert')
-    expect(karte(HILFE.monatsabschluss)).toContain('„Teilen“')
-    expect(karte(HILFE.monatsabschluss)).toContain('„Als CSV“ zu speichern')
-  })
-
-  it('knuepft die Dateien an das Geraet und nennt den dritten Ersatzweg', () => {
+  it('erklaert das Teilen in Wochenuebersicht und Monatsabrechnung', () => {
+    // 3.75: Das Teilen der Abrechnung („Text ohne Namen“), die Datei der
+    // Einkaeufe und der Ersatzweg zum Markieren sind aus der Hilfe gestrichen;
+    // die Seiten zeigen sie selbst.
     const wochen = karte(HILFE.wochenuebersicht)
-    const monat = karte(HILFE.monatsabschluss)
-
-    expect(wochen).toContain('Die CSV-Dateien gehen mit, wenn das Gerät Dateien teilen kann')
-    // Ohne Einkaeufe geht deren Datei nicht mit (Befund B-4, 25.11.2026).
-    expect(wochen).toContain('die Einkäufe nur, wenn es im Zeitraum welche gab')
-    expect(monat).toContain('Die CSV-Datei geht mit, wenn das Gerät Dateien teilen kann')
-    expect(wochen).toContain('steht er zum Markieren da')
-    expect(monat).toContain('steht er zum Markieren da')
+    expect(wochen).toContain('„Teilen“')
+    expect(wochen).toContain('gehen die CSV-Dateien mit, wenn das Gerät Dateien teilen kann')
+    expect(wochen).toContain('mit den Namen, die darin stehen')
+    expect(wochen).toContain('wird der Text kopiert')
+    expect(karte(HILFE.monatsabschluss)).toContain('„Teilen“')
   })
 
   it('fuehrt die Wochenuebersicht im Glossar', () => {
@@ -461,44 +488,27 @@ describe('HILFE und GLOSSAR zur Wochenuebersicht', () => {
  */
 describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
   const karte = (abschnitt: Hilfeabschnitt) =>
-    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.beispiel, abschnitt.gutZuWissen].map(textAus).join(' ')
 
   it('erklaert beim Einkauf das Fotografieren, das Pruefen und das Merken', () => {
     const einkauf = karte(HILFE.einkauf)
 
     expect(einkauf).toContain('„Scannen“')
     // Spez 3.71: der zweite Weg zum Foto
-    expect(einkauf).toContain('Ein Foto, das schon auf dem Handy ist, nimmt „Foto“.')
+    expect(einkauf).toContain('„Foto“ für ein Foto, das schon auf dem Handy ist')
     expect(einkauf).not.toContain('„Kassenzettel fotografieren“')
     expect(einkauf).toContain('„Kassenzettel prüfen“')
     expect(einkauf).toContain('„Merken“')
-    expect(einkauf).toContain('Pfand')
-    // Gebucht wird nur mit dem Knopf der Lieferung, nie beim Uebernehmen.
+    // Gebucht wird nur mit dem Knopf des Einkaufs, nie beim Uebernehmen.
     expect(einkauf).toContain('Gespeichert wird erst mit „Einkauf speichern“')
   })
 
-  it('nennt beim Einkauf die Haken (Spez 3.42), die vorbelegte Suche und die Menge je Zeile', () => {
-    const einkauf = karte(HILFE.einkauf)
-
-    expect(einkauf).toContain('daneben steht ein grüner Haken')
-    expect(einkauf).toContain('Ein grüner Haken hinter dem Getränk heißt: vom Kassenzettel übernommen.')
-    expect(einkauf).toContain('Ein von Hand gewähltes Getränk hat keinen Haken.')
-    expect(einkauf).toContain('beginnt „Getränk wählen“ die Suche mit einem Wort aus der Zeile')
-    expect(einkauf).toContain('wenn es zu allen vorgeschlagenen Getränken passt')
-    expect(einkauf).not.toContain('Erkannt am Kassenzettel.')
-    expect(einkauf).toContain('die gelesene Anzahl und der Einzelpreis')
-  })
-
-  it('erklaert den Tipp an der Zeile (3.48), den Sammelknopf und wann gelernt wird', () => {
-    const einkauf = karte(HILFE.einkauf)
-
-    expect(einkauf).toContain('„3 nicht zugeordnete Zeilen weglassen“ sie in einem Zug weg')
-    expect(einkauf).toContain('„Carlsberg alkoholfrei 0,5 l zuordnen“')
-    expect(einkauf).toContain('Weggelassene Zeilen kommen nicht in den Einkauf')
-    expect(einkauf).toContain('„Wieder aufnehmen“')
-    expect(einkauf).toContain('Gemerkte Zuordnungen werden geladen …')
-    // Verworfen heisst: nichts gelernt. Das war in der Handabnahme die offene Frage.
-    expect(einkauf).toContain('Gelernt wird erst beim „Übernehmen“')
+  it('nennt beim Einkauf den Haken (Spez 3.42)', () => {
+    // 3.75: vorbelegte Suche, Sammelknopf „… weglassen“, „Wieder aufnehmen“
+    // und die Einzelheiten zum Lernen sind aus der Hilfe gestrichen; der
+    // Pruefschritt zeigt sie selbst.
+    expect(karte(HILFE.einkauf)).toContain('Ein grüner Haken hinter dem Getränk heißt: vom Kassenzettel übernommen.')
+    expect(karte(HILFE.einkauf)).not.toContain('Erkannt am Kassenzettel.')
   })
 
   it('nennt den Weg zum Einkauf als direkten Menuepunkt „Einkauf“ (3.18)', () => {
@@ -540,13 +550,9 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
     }
   })
 
-  it('nennt beim Einkauf den Rückfall auf das Gerät und die Bitte um einen Kassenzettel je Foto (3.41)', () => {
+  it('nennt beim Einkauf, welcher Weg gilt, und die Bitte um einen Kassenzettel je Foto (3.41)', () => {
     const einkauf = karte(HILFE.einkauf)
-    // Per KI kommt keine Nummer des Geschaefts und keine Vorlage: beides nur beim Lesen auf dem Geraet.
-    expect(einkauf).toContain('das Pfand jeder Zeile, das Leergut und die Nummer des Geschäfts mit')
-    expect(einkauf).toContain('werden beim Lesen auf dem Gerät nach dem Aufbau dieser Geschäfte')
     expect(einkauf).toContain('Welcher Weg gilt, sagt der Satz unter „Scannen“.')
-    expect(einkauf).toContain('Antwortet der KI-Dienst nicht oder ist sein Limit erreicht, liest das Gerät den Kassenzettel selbst.')
     expect(einkauf).toContain('Liest die KI, wird ein Foto mit mehreren nicht gelesen; liest das Gerät, liest es alles auf dem Foto zusammen.')
   })
 
@@ -561,30 +567,24 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
 
 describe('HILFE zu den Mails aus der App (3.23)', () => {
   const karte = (abschnitt: Hilfeabschnitt) =>
-    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.beispiel, abschnitt.gutZuWissen].map(textAus).join(' ')
 
   it('erklaert bei „Nutzer“ den Schalter, die Testmail und wer das eigene Konto schaltet', () => {
     // Die Beschriftungen stehen von Hand hier; sie muessen MAILS_SCHALTER und
     // TESTMAIL in src/nutzer/mailstand.ts gleichen (hilfe/ greift nicht dorthin).
     const nutzer = karte(HILFE.nutzer)
 
-    expect(nutzer).toContain('„E-Mails empfangen“ schickt Verwaltern und Admins eine Mail')
-    expect(nutzer).toContain('mit dem Bericht als PDF')
-    expect(nutzer).toContain('Das geht nur mit E-Mail-Adresse.')
-    expect(nutzer).toContain('Das eigene Konto schaltet ein anderer Admin.')
-    expect(nutzer).toContain('„Testmail senden“ prüft die Einrichtung, auch an der eigenen Zeile.')
+    expect(nutzer).toContain('„E-Mails empfangen“ schickt Verwaltern und Admins den Bericht als PDF, nur mit E-Mail-Adresse')
+    expect(nutzer).toContain('das eigene Konto schaltet ein anderer Admin')
+    expect(nutzer).toContain('„Testmail senden“ prüft die Einrichtung, auch an der eigenen Zeile')
     expect(nutzer).toContain('„Erneut versuchen“')
   })
 
   it('verspricht keine Zustellung genau einmal', () => {
-    // Ruling F4: mindestens einmal. Doppelt nur, wenn die Rueckmeldung fehlt.
-    expect(karte(HILFE.nutzer)).toContain('In seltenen Fällen kommt eine Mail doppelt an')
-  })
-
-  it('sagt bei der Abrechnung, wo Admins von nicht zugestellten Mails und einem stehenden Versand erfahren', () => {
-    expect(karte(HILFE.abschluss)).toContain(
-      'Konnten Mails nicht zugestellt werden oder läuft der Mailversand nicht, steht das für Admins oben auf der Seite.',
-    )
+    // Ruling F4: mindestens einmal. Der Satz „In seltenen Fällen kommt eine
+    // Mail doppelt an“ ist seit 3.75 gestrichen; die Hilfe darf aber auch
+    // nicht das Gegenteil behaupten.
+    expect(karte(HILFE.nutzer)).not.toMatch(/genau einmal|nie doppelt/)
   })
 })
 
@@ -594,13 +594,11 @@ describe('HILFE zu den Mails aus der App (3.23)', () => {
  */
 describe('HILFE beantwortet die offenen Fragen der Nutzerrückmeldung', () => {
   const karte = (abschnitt: Hilfeabschnitt) =>
-    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.beispiel, abschnitt.gutZuWissen].map(textAus).join(' ')
 
   it('sagt an der Kasse, dass nur bar bezahlt wird', () => {
     const kasse = karte(HILFE.kasse)
     expect(kasse).toContain('Bezahlt wird nur bar')
-    expect(kasse).toContain('Karte')
-    expect(kasse).toContain('Anschreiben')
   })
 
   it('rechnet „Auffüllen auf“ an einem Beispiel vor, aufgerundet auf ganze Kästen', () => {
@@ -642,7 +640,8 @@ describe('HILFE beantwortet die offenen Fragen der Nutzerrückmeldung', () => {
   })
 
   it('sagt bei der Lieferung, dass jede Position ihre Stückzahl nennt', () => {
-    expect(karte(HILFE.einkauf)).toContain('wie viele Stück in den Bestand kommen')
+    // Seit 3.75 als Beispiel: „…, dass 60 Stück in den Bestand kommen.“
+    expect(karte(HILFE.einkauf)).toMatch(/Unter der Position steht [^.]*\d+ Stück in den Bestand kommen/)
   })
 
   it('nennt bei der Monatsabrechnung den Weg zur PDF-Datei am Rechner', () => {
@@ -660,58 +659,31 @@ describe('HILFE beantwortet die offenen Fragen der Nutzerrückmeldung', () => {
  */
 describe('HILFE zum Inventurvergleich (3.37)', () => {
   const karte = (abschnitt: Hilfeabschnitt) =>
-    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.woraufAchten].map(textAus).join(' ')
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.beispiel, abschnitt.gutZuWissen].map(textAus).join(' ')
 
-  it('nennt im Ablauf die drei Wege zum Vergleich und die Schnellwahl', () => {
+  // 3.75: „Danach vergleichen mit“, „Zum Vergleich“, „Von Inventur“ und „Bis
+  // Inventur“, „errechnet“, die Spaltennamen des Berichts, die Faelle ohne
+  // Zaehlung und „Kasse im selben Zeitraum“ sind aus der Hilfe gestrichen; der
+  // Vergleichsbericht zeigt sie selbst.
+  it('nennt im Ablauf die Wege zum Vergleich und die Schnellwahl', () => {
     const ablauf = textAus(HILFE.inventur.soGehtEs)
     expect(ablauf).toContain('„Inventuren vergleichen“')
     expect(ablauf).toContain('„Mit früherer Inventur vergleichen“')
-    expect(ablauf).toContain('„Danach vergleichen mit“')
-    expect(ablauf).toContain('„Zum Vergleich“')
     expect(ablauf).toContain('„Woche“, „Monat“ oder „Jahr“')
-    expect(ablauf).toContain('„Von Inventur“ und „Bis Inventur“')
   })
 
-  it('unterscheidet errechnet von gezählt und rechnet Unbekanntes nicht in Euro', () => {
-    const achten = textAus(HILFE.inventur.woraufAchten)
-    expect(achten).toContain('„errechnet“')
-    expect(achten).toContain('„nicht gezählt“')
-    expect(achten).toContain('nicht in Euro')
+  it('unterscheidet „nicht gezählt“ von 0', () => {
+    const achten = textAus(HILFE.inventur.gutZuWissen)
+    expect(achten).toContain('„nicht gezählt“ und ist keine Null')
+    expect(achten).toContain('eine 0 bucht den ganzen Bestand dieses Getränks aus')
   })
 
-  it('erklärt den Abstand zwischen Verbrauch und Verkauft, ohne eine Ursache zu behaupten', () => {
-    const achten = textAus(HILFE.inventur.woraufAchten)
+  it('erklärt den Abstand, ohne eine Ursache zu behaupten, und ohne den Bruch hineinzurechnen (Ruling G)', () => {
+    const achten = textAus(HILFE.inventur.gutZuWissen)
     expect(achten).toContain('„Abstand“')
-    expect(achten).toContain('„Verbrauch zum normalen Preis“')
-    expect(achten).toContain('„Verkauft in Euro“')
-    expect(achten).toContain('Freigetränk')
-    expect(achten).toContain('Welches davon, sagt die Zahl nicht.')
-  })
-
-  it('sagt, dass der eingetragene Bruch nicht im Abstand steckt (Ruling G)', () => {
-    const achten = textAus(HILFE.inventur.woraufAchten)
-    expect(achten).not.toContain('Darin steckt auch der eingetragene Bruch')
-    expect(achten).toContain('minus „Bruch zum normalen Preis“')
     expect(achten).toContain('als Freigetränk, zu einem Festpreis oder ohne Bon')
-  })
-
-  it('markiert ohne Zaehlung in der frueheren Inventur nur Anfang und Verbrauch als errechnet', () => {
-    const achten = textAus(HILFE.inventur.woraufAchten)
-    expect(achten).toContain('Anfang und Verbrauch sind dann aus den Buchungen errechnet')
-    expect(achten).not.toContain('Ungeklärt und Verbrauch stehen dann nur als Menge da')
-  })
-
-  it('nennt ohne Zaehlung in der spaeteren Inventur alle leeren Spalten allgemein', () => {
-    const achten = textAus(HILFE.inventur.woraufAchten)
-    expect(achten).toContain('bleiben die gezählten Spalten und ihre Beträge leer')
-    expect(achten).not.toContain('bleiben Gezählt, Ungeklärt und Verbrauch')
-  })
-
-  it('sagt, dass die Kasse nur daneben steht und keinem Getränk zugerechnet wird', () => {
-    const achten = textAus(HILFE.inventur.woraufAchten)
-    expect(achten).toContain('„Kasse im selben Zeitraum“')
-    expect(achten).toContain('nur daneben')
-    expect(achten).toContain('keinem Getränk')
+    expect(achten).toContain('Welches davon, sagt die Zahl nicht.')
+    expect(achten).not.toContain('Darin steckt auch der eingetragene Bruch')
   })
 
   it('sagt „normaler Preis“, nie das alte Wort', () => {
@@ -756,26 +728,24 @@ describe('HILFE und GLOSSAR zur Pauschale fuer eine Feier (3.52)', () => {
     expect(zweck()).toMatch(/nicht bei[^.]*„Pauschale für eine Feier“/)
   })
 
-  it('nennt die Pauschale und ihr Datum im Schritt „Geld ein- oder austragen“', () => {
-    const schritt = textAus(HILFE.abschluss.soGehtEs)
-
-    expect(schritt).toContain('„Pauschale für eine Feier“')
-    expect(schritt).toContain('„Datum der Feier“')
+  it('nennt die Pauschale im Schritt und ihr Datum auf der Karte', () => {
+    expect(textAus(HILFE.abschluss.soGehtEs)).toContain('„Pauschale für eine Feier“')
+    expect(textAus(HILFE.abschluss.gutZuWissen)).toContain('Die Pauschale mit „Datum der Feier“ buchen')
   })
 
   it('sagt, dass die Pauschale rechtzeitig gebucht werden soll', () => {
-    const achten = textAus(HILFE.abschluss.woraufAchten)
+    const achten = textAus(HILFE.abschluss.gutZuWissen)
 
-    expect(achten).toContain(
-      'Trag die Pauschale ein, sobald das Geld in der Kasse liegt. „Erwartet“ zählt sie ab dem Moment, in dem sie gebucht ist. Trägst du sie erst nach dem Abrechnen nach, zeigt die eine Abrechnung zu viel Geld und die nächste zu wenig.',
-    )
+    // Seit 3.75 unpersoenlich und kurz; der Satz zu „Erwartet“ ist gestrichen.
+    expect(achten).toContain('sobald das Geld in der Kasse liegt')
+    expect(achten).toContain('zeigt eine Abrechnung zu viel und die nächste zu wenig')
   })
 
   it('erklaert auf der Inventurkarte den Verbrauch eines Abends mit Pauschale', () => {
-    const achten = textAus(HILFE.inventur.woraufAchten)
+    const achten = textAus(HILFE.inventur.gutZuWissen)
 
     expect(achten).toContain(
-      'An einem Abend mit Pauschale werden keine Getränke gebucht. Die nächste Inventur zeigt diesen Verbrauch deshalb als „Ungeklärt“.',
+      'An einem Abend mit Pauschale werden keine Getränke gebucht; die nächste Inventur zeigt diesen Verbrauch deshalb als „Ungeklärt“.',
     )
   })
 })

@@ -48,11 +48,11 @@ describe('SUCHTEXT', () => {
   )
 
   it('nimmt die Beschriftungen der Bloecke nicht mit', () => {
-    // „Wozu", „So geht es", „Worauf achten" stehen an JEDER Karte — im Index
-    // traefen sie jede und damit keine.
+    // „Gut zu wissen" steht an JEDER Karte (3.75), im Index traefe es jede und
+    // damit keine. „Beispiel" fehlt hier mit Absicht: Das Wort darf im Text
+    // selbst vorkommen (beim Begriff zum Auffuellen).
     for (const [kennung, text] of Object.entries(SUCHTEXT)) {
-      expect(enthaeltAlle(text, ['so geht es']), `"So geht es" in "${kennung}"`).toBe(false)
-      expect(enthaeltAlle(text, ['worauf achten']), `"Worauf achten" in "${kennung}"`).toBe(false)
+      expect(enthaeltAlle(text, ['gut zu wissen']), `"Gut zu wissen" in "${kennung}"`).toBe(false)
     }
   })
 })

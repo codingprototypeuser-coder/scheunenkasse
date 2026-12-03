@@ -243,17 +243,23 @@ describe('Hilfeseite', () => {
     expect(davor & Node.DOCUMENT_POSITION_PRECEDING, 'Getränke und Preise steht nach #abschluss').not.toBe(0)
   })
 
-  it('gliedert den Inhalt in Wozu, So geht es und Worauf achten; „Wer darf" nur mit Zusatz', () => {
-    // „Wer darf" wandert in die Kopfzeile (Rollenmarken). Im Rumpf steht der
-    // Block nur noch dort, wo die Mindestrolle nicht die ganze Wahrheit ist.
-    baue('benutzer')
+  it('gliedert den Inhalt in Beispiel und Gut zu wissen; „Wer darf:" nur mit Zusatz (3.75)', () => {
+    // Wozu und Schritte tragen seit 3.75 keine Beschriftung. „Wer darf" steht
+    // in der Kopfzeile (Rollenmarken); im Rumpf nur dort, wo die Mindestrolle
+    // nicht die ganze Wahrheit ist, als Zeile „Wer darf: …".
+    baue('verwalter')
 
     const ueberschriften = (kennung: string) =>
       abschnitt(kennung)
         .getAllByRole('heading', { level: 3 })
         .map((ueberschrift) => ueberschrift.textContent)
-    expect(ueberschriften('kasse')).toEqual(['Wozu', 'So geht es', 'Worauf achten'])
-    expect(ueberschriften('abschluss')).toEqual(['Wozu', 'Wer darf', 'So geht es', 'Worauf achten'])
+    expect(ueberschriften('kasse')).toEqual(['Beispiel', 'Gut zu wissen'])
+    expect(ueberschriften('abschluss')).toEqual(['Beispiel', 'Gut zu wissen'])
+    // Im Rumpf gemessen: Die Rollenmarken der Kopfzeile tragen „Wer darf: …"
+    // fuer Hilfstechnik selbst.
+    const rumpf = (kennung: string) => karte(kennung).querySelector('.fliesstext')?.textContent
+    expect(rumpf('kasse')).not.toContain('Wer darf:')
+    expect(rumpf('abschluss')).toContain('Wer darf:')
   })
 
   it('leitet „Wer darf" aus der Navigation ab', () => {
@@ -338,7 +344,7 @@ describe('Hilfeseite', () => {
     const inhalt = karte('kasse').querySelector('.fliesstext')
 
     expect(inhalt).not.toBeNull()
-    expect(within(inhalt as HTMLElement).getAllByRole('heading', { level: 3 }).length).toBe(3)
+    expect(within(inhalt as HTMLElement).getAllByRole('heading', { level: 3 }).length).toBe(2)
   })
 
   it('oeffnet die Karte zum Sprunganker beim Laden', async () => {

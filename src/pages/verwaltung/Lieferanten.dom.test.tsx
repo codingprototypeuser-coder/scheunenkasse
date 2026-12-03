@@ -69,7 +69,7 @@ describe('Lieferanten — Leerzustand', () => {
     baue()
 
     await screen.findByRole('heading', { level: 2, name: 'Geschäfte' })
-    expect(screen.getByText(/Wo Getränke gekauft werden\./).textContent).toMatch(/beim Erfassen eines Einkaufs zur Auswahl\.$/)
+    expect(screen.getByText(/Wo Getränke gekauft werden:/).textContent).toMatch(/beim Erfassen eines Einkaufs zur Auswahl\.$/)
     expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=lieferanten#lieferanten')
   })
 })

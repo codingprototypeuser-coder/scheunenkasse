@@ -35,7 +35,9 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Die Hilfe ist kürzer: Jede Karte zeigt wenige Schritte und ein farbig abgesetztes Beispiel."
+  ],
   "versionen": [
     {
       "version": "1.4.0",
