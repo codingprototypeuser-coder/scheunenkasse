@@ -10,7 +10,8 @@
  * SOFORT 202, DANN IM HINTERGRUND (Doku guides/functions/background-tasks):
  * net.http_post trennt nach 5 s; der Versand laeuft in EdgeRuntime.waitUntil
  * weiter. Neue Runden beginnen nur bis 100 s nach dem Start, unter der
- * Laufzeitgrenze von 150 s.
+ * Laufzeitgrenze von 150 s. Dass der Lauf darunter BLEIBT, ist damit nicht
+ * gesagt: Eine begonnene Runde laeuft zu Ende (smtp.ts, KURZE FRISTEN).
  *
  * DER DIENSTSCHLUESSEL: SUPABASE_SECRET_KEYS ist ein JSON-Objekt mit dem
  * Schluessel `default` (gemessen in dev am 28.11.2026: Objekt, ein
