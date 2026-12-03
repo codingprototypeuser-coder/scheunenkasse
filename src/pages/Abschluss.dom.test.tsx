@@ -75,6 +75,13 @@ vi.mock('../data/bargeld')
 vi.mock('../data/kasseneroeffnung')
 vi.mock('../data/kassenabschluss')
 vi.mock('../data/nutzerVerwaltung')
+// Die Nachfrage vor dem Hinweis „Der Mailversand läuft nicht.“ wartet im
+// Betrieb 30 s; hier 0, damit die Faelle nicht warten. Das Warten selbst
+// prueft src/nutzer/mailstand.test.ts.
+vi.mock('../nutzer/mailstand', async (original) => ({
+  ...(await original<typeof import('../nutzer/mailstand')>()),
+  VERSAND_STEHT_NACHFRAGE_MS: 0,
+}))
 
 const CLIENT = {} as Kassenclient
 
@@ -3289,6 +3296,19 @@ describe('Hinweis auf nicht zugestellte Mails (Spezifikation 3.23)', () => {
     )
     expect(screen.queryByText(/zugestellt werden/)).toBeNull()
     expect(screen.queryByRole('link', { name: STOERUNG_VERWEIS })).toBeNull()
+  })
+
+  it('zeigt den Hinweis nicht, wenn die Nachfrage den stehenden Versand nicht bestaetigt', async () => {
+    // Gleich nach „Erneut versuchen“ auf „Nutzer“: faellig, letzter Lauf alt,
+    // Sekunden spaeter hat die Funktion abgeholt.
+    vi.mocked(ladeMailStoerungen)
+      .mockResolvedValueOnce({ gescheitert: 0, versandSteht: true })
+      .mockResolvedValueOnce({ gescheitert: 0, versandSteht: false })
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'admin')
+
+    await waitFor(() => expect(ladeMailStoerungen).toHaveBeenCalledTimes(2))
+    await act(async () => {})
+    expect(screen.queryByText(VERSAND_STEHT_TITEL)).toBeNull()
   })
 
   it('zeigt beides, wenn Mails gescheitert sind und der Versand steht', async () => {

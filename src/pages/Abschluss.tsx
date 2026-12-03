@@ -51,7 +51,14 @@ import {
   UEBERGABE_NEGATIV_SATZ,
 } from '../abschluss/saetze'
 import { istSumme, nurGezaehlte, STUECKELUNGEN } from '../abschluss/zaehlung'
-import { STOERUNG_VERWEIS, VERSAND_STEHT_SATZ, VERSAND_STEHT_TITEL, stoerungSatz } from '../nutzer/mailstand'
+import {
+  STOERUNG_VERWEIS,
+  VERSAND_STEHT_NACHFRAGE_MS,
+  VERSAND_STEHT_SATZ,
+  VERSAND_STEHT_TITEL,
+  bestaetigteStoerungen,
+  stoerungSatz,
+} from '../nutzer/mailstand'
 import type { MailStoerungen } from '../nutzer/typen'
 import type {
   Abschlussergebnis,
@@ -371,6 +378,9 @@ export function Abschluss({ client }: { client: Kassenclient }) {
    * Der Hinweis auf den stehenden Versand steht nur hier und nicht im Kasten
    * auf „Nutzer“: Dort laedt „Erneut versuchen“ sofort neu, bevor die
    * Funktion abholen konnte, und der Satz erschiene fuer Sekunden zu Unrecht.
+   * Hier gilt dasselbe, wenn jemand gleich danach auf „Abrechnung“ wechselt;
+   * deshalb erscheint der Satz erst, wenn eine zweite Abfrage nach 30
+   * Sekunden ihn bestaetigt (bestaetigteStoerungen in src/nutzer/mailstand.ts).
    *
    * EINE NEBENAUSKUNFT: Die Abrechnung muss ohne sie gehen. Ein Fehler wird
    * deshalb im Lader gefangen und als console.warn festgehalten, statt als
@@ -386,7 +396,10 @@ export function Abschluss({ client }: { client: Kassenclient }) {
   const mailStoerungen = useAsync(
     () =>
       istAdmin
-        ? ladeMailStoerungen(client).catch((unbekannt: unknown) => {
+        ? bestaetigteStoerungen(
+            () => ladeMailStoerungen(client),
+            () => new Promise((fertig) => setTimeout(fertig, VERSAND_STEHT_NACHFRAGE_MS)),
+          ).catch((unbekannt: unknown) => {
             console.warn('Die gescheiterten Mails liessen sich nicht zaehlen:', zuAppError(unbekannt))
             return KEINE_MAILSTOERUNG
           })

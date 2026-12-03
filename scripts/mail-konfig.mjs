@@ -32,7 +32,8 @@
  * der Datenbank. Verglichen werden nur diese, ausgegeben wird je Name
  * „gesetzt“, „fehlt“ oder „weicht ab“.
  *
- * Lokale Eingaben, beide optional, in ae_localdocs/ (von Git ignoriert):
+ * Lokale Eingaben, beide optional, in ae_localdocs/ (von Git ignoriert),
+ * gelesen relativ zur Wurzel des Repositorys, nicht zum Arbeitsverzeichnis:
  *   mail-postfach.json         {host, port, benutzer, passwort, absender}
  *   mail-positivliste-dev.txt  eine Adresse je Zeile, nur dev
  *
@@ -44,11 +45,13 @@
  *   node scripts/mail-konfig.mjs prod --setzen  # Wache, setzen, gegenlesen
  *
  * Rueckgabewerte: 0 vollstaendig, 1 unvollstaendig, 2 unbekanntes Projekt
- * oder unbrauchbare Postfach-Datei, 3 Fehler der Management-API,
- * 4 PostgREST gibt `net` oder `cron` frei.
+ * oder unbrauchbare Postfach-Datei oder unlesbare Positivliste, 3 Fehler
+ * der Management-API,
+ * 4 PostgREST gibt `net` oder `cron` frei, oder `db_schema` fehlt oder ist leer.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { token } from './db-query.mjs'
 
@@ -67,6 +70,8 @@ export const APP_URL = {
   prod: 'https://scheunenkasse.netlify.app',
 }
 
+/** Die Wurzel des Repositorys; die Dateinamen unten gelten relativ dazu. */
+const WURZEL = fileURLToPath(new URL('..', import.meta.url))
 const POSTFACH_DATEI = 'ae_localdocs/mail-postfach.json'
 const LISTE_DATEI = 'ae_localdocs/mail-positivliste-dev.txt'
 const POSTFACH_FELDER = ['host', 'port', 'benutzer', 'passwort', 'absender']
@@ -248,12 +253,19 @@ function sql(ref, query, { geheim = false } = {}) {
   return api(ref, 'POST', '/database/query', { query }, { geheim })
 }
 
-function lokaleEingaben(projekt) {
+/**
+ * Liest Postfach und Positivliste. Jeder Fehler wird zu `fehler` (Exit 2)
+ * und nennt nur die Datei: Die Meldungen von JSON.parse und readFileSync
+ * zitierten sonst womoeglich den Inhalt. `wurzel` nur fuer Tests.
+ */
+export function lokaleEingaben(projekt, wurzel = WURZEL) {
+  const postfachPfad = join(wurzel, POSTFACH_DATEI)
+  const listePfad = join(wurzel, LISTE_DATEI)
   let postfach = null
-  if (existsSync(POSTFACH_DATEI)) {
+  if (existsSync(postfachPfad)) {
     let roh
     try {
-      roh = JSON.parse(readFileSync(POSTFACH_DATEI, 'utf8'))
+      roh = JSON.parse(readFileSync(postfachPfad, 'utf8'))
     } catch {
       // Ohne den Grund: Die Meldung von JSON.parse zitiert die Eingabe.
       return { fehler: `${POSTFACH_DATEI} ist kein lesbares JSON.` }
@@ -262,9 +274,14 @@ function lokaleEingaben(projekt) {
     if (fehler !== null) return { fehler }
     postfach = roh
   }
-  const positivliste = projekt === 'dev' && existsSync(LISTE_DATEI)
-    ? leseListe(readFileSync(LISTE_DATEI, 'utf8'))
-    : []
+  let positivliste = []
+  if (projekt === 'dev' && existsSync(listePfad)) {
+    try {
+      positivliste = leseListe(readFileSync(listePfad, 'utf8'))
+    } catch {
+      return { fehler: `${LISTE_DATEI} lässt sich nicht lesen.` }
+    }
+  }
   return { postfach, positivliste, fehler: null }
 }
 

@@ -292,16 +292,23 @@ führt: PostgREST gibt nur `public` und `graphql_public` frei. Das prüft
    | Rückgabewert | Bedeutung |
    | --- | --- |
    | 0 | vollständig: beide Vault-Einträge, `MAIL_SCHLUESSEL` gleich dem Vault-Schlüssel, `MAIL_UMGEBUNG` genau der Projektname |
-   | 1 | unvollständig, oder gesetzt und das Gegenlesen stimmt nicht, oder (nur mit `--setzen`) der Schlüssel aus Vault hat nicht die Form 64 Hex-Zeichen, dann ist nichts gesetzt; nicht weitermachen |
-   | 2 | unbekanntes Projekt oder unbrauchbare `mail-postfach.json` (Feld fehlt, kein Text, Port nicht 465) |
+   | 1 | unvollständig, oder gesetzt und das Gegenlesen stimmt nicht, oder (nur mit `--setzen`) der Schlüssel aus Vault hat nicht die Form 64 Hex-Zeichen: dann stehen die Vault-Einträge schon, die Secrets der Funktion aber nicht; nicht weitermachen |
+   | 2 | unbekanntes Projekt, unbrauchbare `mail-postfach.json` (Feld fehlt, kein Text, Port nicht 465) oder unlesbare `mail-positivliste-dev.txt`; nichts gesetzt |
    | 3 | Fehler der Management-API, kein Netz oder kein Token |
    | 4 | PostgREST gibt `net` oder `cron` frei, oder `db_schema` fehlt oder ist leer (dann ist das nicht prüfbar); nichts gesetzt |
 
-   **Bei 4** ist der geteilte Schlüssel womöglich über die API lesbar gewesen.
-   Zuerst `net` und `cron` aus den freigegebenen Schemas nehmen (Einstellung
-   `db_schema` von PostgREST, im Dashboard bei der Data API; gelesen ist sie
-   über `GET /v1/projects/<ref>/postgrest`, der Weg zum Ändern ist nicht
-   nachgemessen), dann den Schlüssel erneuern (unten).
+   **Bei 4** sagt die Meldung, welcher der beiden Fälle vorliegt. Beide
+   hängen an der Einstellung `db_schema` von PostgREST (im Dashboard bei der
+   Data API; gelesen ist sie über `GET /v1/projects/<ref>/postgrest`, der Weg
+   zum Ändern ist nicht nachgemessen).
+
+   - **`net` oder `cron` frei:** Der geteilte Schlüssel ist womöglich über
+     die API lesbar gewesen. Zuerst beide aus den freigegebenen Schemas
+     nehmen, dann den Schlüssel erneuern (unten).
+   - **`db_schema` fehlt oder ist leer:** Ob `net` oder `cron` frei sind, ist
+     dann nicht prüfbar, und gesetzt wurde nichts. Die Einstellung ansehen
+     und das Skript erneut laufen lassen; zu erneuern ist der Schlüssel erst,
+     wenn sich dabei `net` oder `cron` als frei herausstellt.
 
    Ohne `mail-postfach.json` bleiben die `SMTP_*` ungesetzt, und jede Mail
    scheitert sichtbar mit „Das Postfach ist noch nicht eingerichtet.“ Das ist

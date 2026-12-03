@@ -4,7 +4,7 @@
 // SK134). Was hier steht, ist Anzeige, nicht Durchsetzung.
 
 import { formatiereZeitpunkt } from '../lib/datetime'
-import type { MailStand, NutzerZeile } from './typen'
+import type { MailStand, MailStoerungen, NutzerZeile } from './typen'
 
 export const MAILS_SCHALTER = 'E-Mails empfangen'
 export const TESTMAIL = 'Testmail senden'
@@ -35,6 +35,32 @@ export const STOERUNG_ERNEUT_HINWEIS =
 export const VERSAND_STEHT_TITEL = 'Der Mailversand läuft nicht.'
 export const VERSAND_STEHT_SATZ =
   'Seit über 30 Minuten wartet eine Mail, ohne dass der Versand sie abholt. Das liegt an der Einrichtung, nicht an den Adressen.'
+
+/**
+ * Wie lange die Seite „Abrechnung“ wartet, bevor sie ein gemeldetes
+ * versand_steht noch einmal erfragt. Gleich nach „Erneut versuchen“ auf
+ * „Nutzer“ sind die Zeilen wieder faellig, waehrend der letzte Lauf noch alt
+ * ist: Die Datenbank meldet dann fuer die Sekunden bis zum Abholen „steht“.
+ * Ein echter Stillstand dauert mindestens 30 Minuten; 30 Sekunden Warten
+ * kosten dort nichts.
+ */
+export const VERSAND_STEHT_NACHFRAGE_MS = 30_000
+
+/**
+ * Die Stoerungen, wobei versand_steht erst gilt, wenn eine zweite Abfrage
+ * nach `warten` es bestaetigt; dann zaehlt die zweite Antwort ganz. Ohne
+ * versand_steht bleibt es bei einer Abfrage. Ein Fehler der zweiten Abfrage
+ * geht an den Aufrufer wie einer der ersten.
+ */
+export async function bestaetigteStoerungen(
+  laden: () => Promise<MailStoerungen>,
+  warten: () => Promise<void>,
+): Promise<MailStoerungen> {
+  const erste = await laden()
+  if (!erste.versandSteht) return erste
+  await warten()
+  return laden()
+}
 
 /**
  * Was die Spalte „Mails“ einer Zeile zeigt.

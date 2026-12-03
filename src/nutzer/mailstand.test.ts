@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { STOERUNG_ERNEUT_HINWEIS, erneutSatz, istEmpfaenger, mailspalte, mailStandSatz, stoerungSatz } from './mailstand'
+import { describe, expect, it, vi } from 'vitest'
+import { STOERUNG_ERNEUT_HINWEIS, bestaetigteStoerungen, erneutSatz, istEmpfaenger, mailspalte, mailStandSatz, stoerungSatz } from './mailstand'
 import type { NutzerZeile } from './typen'
 
 /** Ein Empfaenger in jeder Hinsicht; die Faelle drehen je eine Eigenschaft. */
@@ -110,5 +110,50 @@ describe('stoerungSatz und erneutSatz', () => {
     expect(STOERUNG_ERNEUT_HINWEIS).toBe(
       '„Erneut versuchen“ schickt alle gescheiterten Mails noch einmal. Die Spalte „Mails“ zeigt je Person nur die letzte.',
     )
+  })
+})
+
+describe('bestaetigteStoerungen', () => {
+  it('fragt ohne versand_steht genau einmal und wartet nicht', async () => {
+    const laden = vi.fn(async () => ({ gescheitert: 2, versandSteht: false }))
+    const warten = vi.fn(async () => {})
+
+    expect(await bestaetigteStoerungen(laden, warten)).toEqual({ gescheitert: 2, versandSteht: false })
+    expect(laden).toHaveBeenCalledTimes(1)
+    expect(warten).not.toHaveBeenCalled()
+  })
+
+  it('verwirft ein versand_steht, das die zweite Abfrage nicht bestaetigt (gleich nach „Erneut versuchen“)', async () => {
+    const laden = vi
+      .fn<() => Promise<{ gescheitert: number; versandSteht: boolean }>>()
+      .mockResolvedValueOnce({ gescheitert: 0, versandSteht: true })
+      .mockResolvedValueOnce({ gescheitert: 0, versandSteht: false })
+    const warten = vi.fn(async () => {})
+
+    expect(await bestaetigteStoerungen(laden, warten)).toEqual({ gescheitert: 0, versandSteht: false })
+    expect(warten).toHaveBeenCalledTimes(1)
+    expect(laden).toHaveBeenCalledTimes(2)
+  })
+
+  it('meldet ein bestaetigtes versand_steht, mit der Zahl der zweiten Abfrage', async () => {
+    const laden = vi
+      .fn<() => Promise<{ gescheitert: number; versandSteht: boolean }>>()
+      .mockResolvedValueOnce({ gescheitert: 1, versandSteht: true })
+      .mockResolvedValueOnce({ gescheitert: 3, versandSteht: true })
+
+    expect(await bestaetigteStoerungen(laden, async () => {})).toEqual({ gescheitert: 3, versandSteht: true })
+  })
+
+  it('fragt erst nach dem Warten ein zweites Mal', async () => {
+    let freigeben: () => void = () => {}
+    const laden = vi.fn(async () => ({ gescheitert: 0, versandSteht: true }))
+    const ergebnis = bestaetigteStoerungen(laden, () => new Promise<void>((fertig) => (freigeben = fertig)))
+
+    await vi.waitFor(() => expect(laden).toHaveBeenCalledTimes(1))
+    await Promise.resolve()
+    expect(laden).toHaveBeenCalledTimes(1)
+    freigeben()
+    await ergebnis
+    expect(laden).toHaveBeenCalledTimes(2)
   })
 })

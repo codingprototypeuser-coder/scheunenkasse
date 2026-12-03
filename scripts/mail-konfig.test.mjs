@@ -4,8 +4,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
-  api, bewerte, leseListe, pruefePostfach, pruefeSchemas, pruefeSchluessel, secretsFuer, zeige,
+  api, bewerte, leseListe, lokaleEingaben, pruefePostfach, pruefeSchemas, pruefeSchluessel, secretsFuer, zeige,
 } from './mail-konfig.mjs'
 
 const POSTFACH = { host: 'smtp.example.org', port: 465, benutzer: 'kasse', passwort: 'pw', absender: 'kasse@example.org' }
@@ -236,4 +239,41 @@ test('api: eine Antwort, die kein JSON ist, wird nicht zitiert', async () => {
 
 test('api: ohne geheim bleibt der Text der API in der Meldung', async () => {
   assert.match(await apiMit(new Response('{"message":"Feld x"}', { status: 400, statusText: 'Bad Request' }), false), /Feld x/)
+})
+
+/** Eine Wurzel mit ae_localdocs/ im Temp-Verzeichnis; `bau` legt Dateien an. */
+function mitWurzel(bau, f) {
+  const wurzel = mkdtempSync(join(tmpdir(), 'mail-konfig-'))
+  try {
+    mkdirSync(join(wurzel, 'ae_localdocs'))
+    bau(join(wurzel, 'ae_localdocs'))
+    return f(wurzel)
+  } finally {
+    rmSync(wurzel, { recursive: true, force: true })
+  }
+}
+
+test('lokaleEingaben: eine unlesbare Positivliste wird zum Fehler mit Dateinamen, ohne Wurf', () => {
+  // Ein Verzeichnis an der Stelle der Datei: readFileSync wirft EISDIR.
+  const e = mitWurzel((ae) => mkdirSync(join(ae, 'mail-positivliste-dev.txt')), (w) => lokaleEingaben('dev', w))
+  assert.equal(e.fehler, 'ae_localdocs/mail-positivliste-dev.txt lässt sich nicht lesen.')
+})
+
+test('lokaleEingaben: liest relativ zur übergebenen Wurzel, nicht zum Arbeitsverzeichnis', () => {
+  const e = mitWurzel(
+    (ae) => writeFileSync(join(ae, 'mail-positivliste-dev.txt'), 'a@example.org\n\n b@example.org \n'),
+    (w) => lokaleEingaben('dev', w),
+  )
+  assert.deepEqual(e, { postfach: null, positivliste: ['a@example.org', 'b@example.org'], fehler: null })
+})
+
+test('lokaleEingaben: prod liest keine Positivliste, auch keine unlesbare', () => {
+  const e = mitWurzel((ae) => mkdirSync(join(ae, 'mail-positivliste-dev.txt')), (w) => lokaleEingaben('prod', w))
+  assert.deepEqual(e, { postfach: null, positivliste: [], fehler: null })
+})
+
+test('lokaleEingaben: ein kaputtes Postfach nennt die Datei, nicht den Inhalt', () => {
+  const e = mitWurzel((ae) => writeFileSync(join(ae, 'mail-postfach.json'), '{"passwort": "geheim'), (w) => lokaleEingaben('dev', w))
+  assert.equal(e.fehler, 'ae_localdocs/mail-postfach.json ist kein lesbares JSON.')
+  assert.doesNotMatch(e.fehler, /geheim/)
 })
