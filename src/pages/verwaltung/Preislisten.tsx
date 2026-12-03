@@ -696,7 +696,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
           <tbody>
             <tr role="row" className="border-b border-rand">
               <td role="cell" data-label="Bezeichnung" className="py-2">{STANDARDLISTE_BEZEICHNUNG}</td>
-              <td role="cell" data-label="Gültigkeit" className="py-2">Gelten, solange keine Festpreise gelten. Eingeschaltet setzen sie Zeitfenster und Wiederholungen bis „Gilt bis“ aus.</td>
+              <td role="cell" data-label="Gültigkeit" className="py-2">Gelten, solange keine Festpreise gelten. Eingeschaltet setzen sie Zeitfenster und Wiederholungen bis „Gilt&nbsp;bis“ aus.</td>
               <td role="cell" data-label="Aktionen" className="py-2">
                 <Zeilenaktionen>
                   <Knopf
@@ -1051,7 +1051,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               // (private.festpreise_gruende, order by g.stufe). "Jetzt beenden" kann
               // das nicht: Es beendet nur, was gerade gilt.
               <p className="text-sm">
-                Bis „Gilt bis“ gelten die normalen Preise, auch wenn eine Festpreisliste mit Zeitfenster oder Wiederholung an der Reihe wäre. Eine danach eingeschaltete Festpreisliste gilt trotzdem.
+                Bis „Gilt&nbsp;bis“ gelten die normalen Preise, auch wenn eine Festpreisliste mit Zeitfenster oder Wiederholung an der Reihe wäre. Eine danach eingeschaltete Festpreisliste gilt trotzdem.
               </p>
             )}
             {geltendJetzt !== null && (

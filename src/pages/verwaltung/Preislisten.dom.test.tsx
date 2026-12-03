@@ -483,9 +483,16 @@ describe('Preislisten', () => {
     expect(await screen.findByRole('button', { name: 'Sommerfest: Ausblenden' })).toBeDefined()
   })
 
+  // Geschuetztes Leerzeichen (U+00A0); der Standard-Normalizer von Testing
+  // Library macht daraus ein gewoehnliches, getByText findet den Satz also so
+  // oder so. Erst textContent sieht den Unterschied.
+  const GILT_BIS_GESCHUETZT = `Gilt${String.fromCharCode(0xa0)}bis`
+
   it('erklärt an der Zeile „Normale Preise“, dass Einschalten Zeitfenster und Wiederholungen aussetzt', async () => {
     await baue()
     const zeile = within(screen.getByText('Normale Preise').closest('tr')!)
+    // "Gilt bis" ist der Name eines Feldes und darf nicht umbrechen (360 px, 03.12.2026).
+    expect(zeile.getByText(/^Gelten, solange/).textContent).toContain(GILT_BIS_GESCHUETZT)
     expect(zeile.getByText('Gelten, solange keine Festpreise gelten. Eingeschaltet setzen sie Zeitfenster und Wiederholungen bis „Gilt bis“ aus.')).toBeDefined()
   })
 
@@ -494,6 +501,7 @@ describe('Preislisten', () => {
     const satz = 'Bis „Gilt bis“ gelten die normalen Preise, auch wenn eine Festpreisliste mit Zeitfenster oder Wiederholung an der Reihe wäre. Eine danach eingeschaltete Festpreisliste gilt trotzdem.'
     fireEvent.click(screen.getByRole('button', { name: 'Normale Preise: Einschalten bis …' }))
     expect(within(screen.getByRole('dialog')).getByText(satz)).toBeDefined()
+    expect(within(screen.getByRole('dialog')).getByText(satz).textContent).toContain(GILT_BIS_GESCHUETZT)
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /abbrechen/i }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Sommerfest: Einschalten bis …' }))

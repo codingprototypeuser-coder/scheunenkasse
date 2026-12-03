@@ -35,7 +35,9 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Unter „Preislisten“ bricht „Gilt bis“ am Telefon nicht mehr mitten im Namen um."
+  ],
   "versionen": [
     {
       "version": "1.5.1",
