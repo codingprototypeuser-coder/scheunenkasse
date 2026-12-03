@@ -363,7 +363,7 @@ describe('Preislisten', () => {
   it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {
     await baue()
 
-    expect(screen.getByText(/Festpreise für Feste und Feiern anlegen, einschalten und beenden\./)).toBeDefined()
+    expect(screen.getByText(/Neben den normalen Preisen Festpreise für Feste und Feiern anlegen, einschalten und beenden\./)).toBeDefined()
     expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe('/hilfe?von=preislisten#preislisten')
   })
 

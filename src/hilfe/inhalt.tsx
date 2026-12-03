@@ -546,7 +546,7 @@ export const HILFE = {
       </p>
     ),
     werZusatz:
-      'Eine Abrechnung bestätigen dürfen nur Verwalter und Admin, korrigieren nur ein Admin.',
+      'Eine Abrechnung bestätigen dürfen nur Verwalter und Admin. Korrigieren kann sie nur ein Admin, und die Korrektur wird daneben festgehalten.',
     soGehtEs: (
       <ol>
         <li>
@@ -590,9 +590,7 @@ export const HILFE = {
           Tresor braucht keinen.
         </li>
         <li>
-          Die Pauschale mit „Datum der Feier“ buchen, sobald das Geld in der
-          Kasse liegt: Nach dem Abrechnen nachgetragen, zeigt eine Abrechnung
-          zu viel und die nächste zu wenig.
+          Die Pauschale buchen, sobald das Geld in der Kasse liegt; das „Datum der Feier“ darf später sein. Nach dem Abrechnen nachgetragen, zeigt eine Abrechnung zu viel und die nächste zu wenig.
         </li>
         <li>
           Vergessenes Geld im Tresor nachtragen: bei „Übergeben am“ den
@@ -695,7 +693,7 @@ export const HILFE = {
     ),
   },
   preislisten: {
-    wozu: <p>Festpreise für Feste und Feiern anlegen, einschalten und beenden.</p>,
+    wozu: <p>Neben den normalen Preisen Festpreise für Feste und Feiern anlegen, einschalten und beenden.</p>,
     werZusatz: <>Ein Benutzer kann keine Preisliste einschalten, ändern oder beenden, auch nicht an der Kasse.</>,
     soGehtEs: (
       <ol>

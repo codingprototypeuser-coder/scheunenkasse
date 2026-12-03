@@ -730,7 +730,7 @@ describe('HILFE und GLOSSAR zur Pauschale fuer eine Feier (3.52)', () => {
 
   it('nennt die Pauschale im Schritt und ihr Datum auf der Karte', () => {
     expect(textAus(HILFE.abschluss.soGehtEs)).toContain('„Pauschale für eine Feier“')
-    expect(textAus(HILFE.abschluss.gutZuWissen)).toContain('Die Pauschale mit „Datum der Feier“ buchen')
+    expect(textAus(HILFE.abschluss.gutZuWissen)).toContain('das „Datum der Feier“ darf später sein')
   })
 
   it('sagt, dass die Pauschale rechtzeitig gebucht werden soll', () => {
