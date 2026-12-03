@@ -166,7 +166,7 @@ export const PFADE = {
       <circle cx="12" cy="13" r="3" />
     </>
   ),
-  // image (Spez 3.71: „Foto wählen“ neben „Kassenzettel scannen“)
+  // image (Spez 3.71/3.73: „Foto“ neben „Scannen“)
   bild: (
     <>
       <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />

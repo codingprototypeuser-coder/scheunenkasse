@@ -196,7 +196,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
    * wechselt waehrend einer Sitzung nicht.
    *
    * DAZU, OB DAS LESEN PER KI OFFEN IST (Spez 3.41), im selben Durchlauf:
-   * Der Satz unter „Kassenzettel scannen“ steht dann von Anfang an
+   * Der Satz unter „Scannen“ steht dann von Anfang an
    * richtig da und springt nicht, nachdem das Formular schon steht.
    * kiVerfuegbar lehnt nie ab (bei jedem Fehler false, mit Warnung), es haelt
    * die Seite also nie im Fehler fest. Ob gelesen werden DARF, entscheidet
@@ -264,7 +264,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   // Der Satz, wenn das Merken nach einer Uebernahme scheiterte. Die Lieferung
   // ist davon nicht betroffen, deshalb eine Warnung und kein Fehler.
   const [merkFehler, setMerkFehler] = useState<string | null>(null)
-  // Spez 3.71: Der Tipp auf „Kassenzettel scannen“ oeffnete nichts, weil der
+  // Spez 3.71: Der Tipp auf „Scannen“ oeffnete nichts, weil der
   // Browser die Kamera nicht benutzen darf (Dateiknopf, onNichtGeoeffnet).
   const [kameraZu, setKameraZu] = useState(false)
   // Die Laufnummer des Merkens (Review, Minor 2): Jedes neue Foto und jede
@@ -686,10 +686,12 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           {formularSteht && zettel === null && (
             // Zwei Wege zum selben Foto (Spez 3.71, Issue #156): Chrome auf
             // Android bietet ohne `capture` keine Kamera an, mit `capture`
-            // keine Galerie. „Foto wählen“ ist das Feld von vorher (am iPhone
-            // gemessen) und der Ausweg, wenn die Kamera verweigert ist. Unter
-            // 40rem untereinander und gleich breit, darueber nebeneinander.
-            <div className="grid w-full gap-2 sm:flex sm:w-auto">
+            // keine Galerie. „Foto“ ist das Feld von vorher (am iPhone
+            // gemessen) und der Ausweg, wenn die Kamera verweigert ist. Immer
+            // nebeneinander und gleich breit (Spez 3.73, Wunsch des Inhabers,
+            // N-16): unter 40rem je die halbe Breite, darueber neben der
+            // Ueberschrift, beide so breit wie der breitere.
+            <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
               <Dateiknopf
                 symbol="foto"
                 accept="image/*"
@@ -699,7 +701,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                 onNichtGeoeffnet={() => setKameraZu(true)}
                 onAngetippt={() => setKameraZu(false)}
               >
-                Kassenzettel scannen
+                Scannen
               </Dateiknopf>
               <Dateiknopf
                 symbol="bild"
@@ -708,7 +710,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                 onDatei={waehleFoto}
                 onAngetippt={() => setKameraZu(false)}
               >
-                Foto wählen
+                Foto
               </Dateiknopf>
             </div>
           )}
@@ -727,7 +729,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
             <p>
               Vermutlich darf der Browser die Kamera nicht benutzen. Das lässt sich in den
               Einstellungen des Handys bei der App des Browsers erlauben. Bis dahin den
-              Kassenzettel mit der Kamera-App fotografieren und „Foto wählen“ antippen.
+              Kassenzettel mit der Kamera-App fotografieren und „Foto“ antippen.
             </p>
           </Hinweis>
         )}

@@ -923,7 +923,7 @@ describe('EinkaufNeu: Position entfernen', () => {
   })
 })
 
-// Etappe 2, Kassenzettel fotografieren (Task 18; Knopf seit 3.71 „Kassenzettel scannen“): die Anbindung der Erfassung.
+// Etappe 2, Kassenzettel fotografieren (Task 18; Knoepfe seit 3.73 „Scannen“ und „Foto“): die Anbindung der Erfassung.
 // Die Erfassung selbst ist oben eine Attrappe; geprueft wird, was die Seite
 // hineingibt und was sie mit dem Ergebnis macht.
 describe('EinkaufNeu: Kassenzettel scannen', () => {
@@ -965,7 +965,7 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
   })
 
   function waehleFoto(datei: File = FOTO) {
-    fireEvent.change(screen.getByLabelText('Kassenzettel scannen'), { target: { files: [datei] } })
+    fireEvent.change(screen.getByLabelText('Scannen'), { target: { files: [datei] } })
   }
 
   function erfassung(): ErfassungProps {
@@ -1009,8 +1009,8 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
     vi.mocked(ladeArtikel).mockReturnValue(new Promise((loese) => { ladeFertig = loese }))
     const erster = render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
     expect(screen.getByText('Geschäfte und Getränke werden geladen …')).toBeDefined()
-    expect(screen.queryByLabelText('Kassenzettel scannen')).toBeNull()
-    expect(screen.queryByLabelText('Foto wählen')).toBeNull()
+    expect(screen.queryByLabelText('Scannen')).toBeNull()
+    expect(screen.queryByLabelText('Foto')).toBeNull()
     expect(screen.queryByText(SATZ_FOTO)).toBeNull()
 
     await act(async () => {
@@ -1018,24 +1018,29 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
       await Promise.resolve()
     })
     await screen.findByLabelText(/geschäft/i)
-    const feld = screen.getByLabelText('Kassenzettel scannen') as HTMLInputElement
+    const feld = screen.getByLabelText('Scannen') as HTMLInputElement
     expect(feld.type).toBe('file')
     expect(feld.accept).toBe('image/*')
     // Spez 3.71, Issue #156: die Kamera mit capture, die Galerie ohne.
     // Vertauscht faende Chrome auf Android wieder keine Kamera.
     expect(feld.getAttribute('capture')).toBe('environment')
-    const galerie = screen.getByLabelText('Foto wählen') as HTMLInputElement
+    const galerie = screen.getByLabelText('Foto') as HTMLInputElement
     expect(galerie.type).toBe('file')
     expect(galerie.accept).toBe('image/*')
     expect(galerie.getAttribute('capture')).toBeNull()
+    // Spez 3.73: immer nebeneinander und gleich breit, im selben Raster.
+    // jsdom misst nicht; die Breite ist am Emulator mit 360 px gemessen.
+    const raster = feld.closest('div')
+    expect(raster?.className.split(' ')).toEqual(expect.arrayContaining(['grid', 'grid-cols-2']))
+    expect(raster?.contains(galerie)).toBe(true)
     expect(screen.getByText(SATZ_FOTO)).toBeDefined()
     erster.unmount()
 
     vi.mocked(ladeArtikel).mockRejectedValue(new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }))
     render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Geschäfte und Getränke konnten nicht geladen werden')
-    expect(screen.queryByLabelText('Kassenzettel scannen')).toBeNull()
-    expect(screen.queryByLabelText('Foto wählen')).toBeNull()
+    expect(screen.queryByLabelText('Scannen')).toBeNull()
+    expect(screen.queryByLabelText('Foto')).toBeNull()
     expect(screen.queryByText(SATZ_FOTO)).toBeNull()
     // Die Ueberschrift steht in jeder Phase.
     expect(screen.getByRole('heading', { name: 'Einkauf erfassen' })).toBeDefined()
@@ -1330,8 +1335,8 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
     vi.mocked(bucheWareneingang).mockReturnValue(new Promise((loese) => { antworte = loese }))
     await baue()
     fuelleEineZeile()
-    const feld = screen.getByLabelText('Kassenzettel scannen') as HTMLInputElement
-    const galerie = screen.getByLabelText('Foto wählen') as HTMLInputElement
+    const feld = screen.getByLabelText('Scannen') as HTMLInputElement
+    const galerie = screen.getByLabelText('Foto') as HTMLInputElement
     expect(feld.disabled).toBe(false)
     expect(galerie.disabled).toBe(false)
 
@@ -1345,15 +1350,15 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
       await Promise.resolve()
     })
     await screen.findByText(/Einkauf gespeichert:/)
-    expect((screen.getByLabelText('Kassenzettel scannen') as HTMLInputElement).disabled).toBe(false)
+    expect((screen.getByLabelText('Scannen') as HTMLInputElement).disabled).toBe(false)
   })
 
   it('bietet in den beiden Leerzuständen keinen Dateiknopf', async () => {
     vi.mocked(ladeArtikel).mockResolvedValue([])
     const erster = render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Kein aktives Getränk')
-    expect(screen.queryByLabelText('Kassenzettel scannen')).toBeNull()
-    expect(screen.queryByLabelText('Foto wählen')).toBeNull()
+    expect(screen.queryByLabelText('Scannen')).toBeNull()
+    expect(screen.queryByLabelText('Foto')).toBeNull()
     expect(screen.queryByText(SATZ_FOTO)).toBeNull()
     erster.unmount()
 
@@ -1361,8 +1366,8 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
     vi.mocked(ladeLieferanten).mockResolvedValue([])
     render(<MemoryRouter><EinkaufNeu client={CLIENT} /></MemoryRouter>)
     await screen.findByText('Kein aktives Geschäft')
-    expect(screen.queryByLabelText('Kassenzettel scannen')).toBeNull()
-    expect(screen.queryByLabelText('Foto wählen')).toBeNull()
+    expect(screen.queryByLabelText('Scannen')).toBeNull()
+    expect(screen.queryByLabelText('Foto')).toBeNull()
     expect(screen.queryByText(SATZ_FOTO)).toBeNull()
   })
 
@@ -1456,43 +1461,43 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
     await baue()
     waehleFoto()
     expect(screen.getByText('Attrappe der Erfassung')).toBeDefined()
-    expect(screen.queryByLabelText('Kassenzettel scannen')).toBeNull()
-    expect(screen.queryByLabelText('Foto wählen')).toBeNull()
+    expect(screen.queryByLabelText('Scannen')).toBeNull()
+    expect(screen.queryByLabelText('Foto')).toBeNull()
     expect(screen.queryByText(SATZ_FOTO)).toBeNull()
     expect(screen.getByRole('heading', { name: 'Einkauf erfassen' })).toBeDefined()
 
     fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
-    expect(screen.getByLabelText('Kassenzettel scannen')).toBeDefined()
+    expect(screen.getByLabelText('Scannen')).toBeDefined()
     expect(screen.getByText(SATZ_FOTO)).toBeDefined()
   })
 
-  it('3.71: reicht auch das Foto aus „Foto wählen“ an die Erfassung', async () => {
+  it('3.71: reicht auch das Foto aus „Foto“ an die Erfassung', async () => {
     await baue()
-    fireEvent.change(screen.getByLabelText('Foto wählen'), { target: { files: [FOTO] } })
+    fireEvent.change(screen.getByLabelText('Foto'), { target: { files: [FOTO] } })
     expect(erfassung().datei).toBe(FOTO)
   })
 
   it('3.71: sagt, wenn die Kamera nicht aufging, und nimmt den Satz mit dem nächsten Foto weg', async () => {
     const TITEL = 'Die Kamera ging nicht auf'
     await baue()
-    const kamera = screen.getByLabelText('Kassenzettel scannen')
+    const kamera = screen.getByLabelText('Scannen')
     expect(screen.queryByRole('heading', { name: TITEL })).toBeNull()
 
     // Verweigert: cancel, ohne dass die Seite verdeckt war (Dateiknopf).
     fireEvent.click(kamera)
     fireEvent(kamera, new Event('cancel'))
     expect(screen.getByRole('heading', { name: TITEL })).toBeDefined()
-    expect(screen.getByText(/Kamera-App fotografieren und „Foto wählen“ antippen\./)).toBeDefined()
+    expect(screen.getByText(/Kamera-App fotografieren und „Foto“ antippen\./)).toBeDefined()
 
-    fireEvent.change(screen.getByLabelText('Foto wählen'), { target: { files: [FOTO] } })
+    fireEvent.change(screen.getByLabelText('Foto'), { target: { files: [FOTO] } })
     fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
     expect(screen.queryByRole('heading', { name: TITEL })).toBeNull()
   })
 
-  it('3.71: nimmt den Hinweis mit dem nächsten Tipp weg, auch auf „Foto wählen“', async () => {
+  it('3.71: nimmt den Hinweis mit dem nächsten Tipp weg, auch auf „Foto“', async () => {
     const TITEL = 'Die Kamera ging nicht auf'
     await baue()
-    const kamera = screen.getByLabelText('Kassenzettel scannen')
+    const kamera = screen.getByLabelText('Scannen')
     fireEvent.click(kamera)
     fireEvent(kamera, new Event('cancel'))
     expect(screen.getByRole('heading', { name: TITEL })).toBeDefined()
@@ -1507,14 +1512,14 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
     fireEvent.click(kamera)
     fireEvent(kamera, new Event('cancel'))
     expect(screen.getByRole('heading', { name: TITEL })).toBeDefined()
-    fireEvent.click(screen.getByLabelText('Foto wählen'))
+    fireEvent.click(screen.getByLabelText('Foto'))
     expect(screen.queryByRole('heading', { name: TITEL })).toBeNull()
   })
 
   it('3.71: nimmt den Hinweis nach dem Speichern weg', async () => {
     vi.mocked(bucheWareneingang).mockResolvedValue({ wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1 })
     await baue()
-    const kamera = screen.getByLabelText('Kassenzettel scannen')
+    const kamera = screen.getByLabelText('Scannen')
     fireEvent.click(kamera)
     fireEvent(kamera, new Event('cancel'))
     expect(screen.getByRole('heading', { name: 'Die Kamera ging nicht auf' })).toBeDefined()
@@ -1526,7 +1531,7 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
 
   it('3.71: schweigt, wenn die Kamera offen war und abgebrochen wurde', async () => {
     await baue()
-    const kamera = screen.getByLabelText('Kassenzettel scannen')
+    const kamera = screen.getByLabelText('Scannen')
     fireEvent.click(kamera)
     fireEvent.blur(window)
     fireEvent(kamera, new Event('cancel'))

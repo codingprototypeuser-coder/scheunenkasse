@@ -351,7 +351,7 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     erklaerung: (
       <>
         Der Beleg, den ein Markt beim Einkauf mitgibt. In „Einkauf erfassen“
-        liest „Kassenzettel scannen“ ihn und füllt den Einkauf vor. Ist
+        liest „Scannen“ ihn und füllt den Einkauf vor. Ist
         das Lesen per KI eingeschaltet, wird das Foto zum Lesen an einen
         KI-Dienst geschickt. Sonst liest das Gerät den Kassenzettel selbst,
         und das Foto bleibt auf dem Gerät. Nicht zu verwechseln mit dem Bon:
@@ -1063,9 +1063,9 @@ export const HILFE = {
         </li>
         <li>„Neu“ öffnet „Einkauf erfassen“.</li>
         <li>
-          Mit einem Kassenzettel: „Kassenzettel scannen“ antippen und den
-          Zettel flach und formatfüllend fotografieren. Ein Foto, das schon
-          auf dem Handy ist, nimmt „Foto wählen“. Unter „Kassenzettel
+          Mit einem Kassenzettel: „Scannen“ antippen und den Zettel flach
+          und formatfüllend fotografieren. Ein Foto, das schon auf dem Handy
+          ist, nimmt „Foto“. Unter „Kassenzettel
           prüfen“ jede Zeile einem Getränk zuordnen oder weglassen, dann
           „Übernehmen“. Gespeichert wird erst mit „Einkauf speichern“.
         </li>
@@ -1190,7 +1190,7 @@ export const HILFE = {
           Ist das Lesen per KI eingeschaltet, wird das Foto zum Lesen an einen
           KI-Dienst geschickt. Sonst liest das Gerät den Kassenzettel selbst,
           und das Foto bleibt auf dem Gerät. Welcher Weg gilt, sagt der Satz
-          unter „Kassenzettel scannen“. Antwortet der KI-Dienst nicht
+          unter „Scannen“. Antwortet der KI-Dienst nicht
           oder ist sein Limit erreicht, liest das Gerät den Kassenzettel
           selbst. Während gelesen wird, deckt die Animation die Seite ab; beim
           Lesen per KI steht darunter, wie viele Lesungen per KI es heute sind,
