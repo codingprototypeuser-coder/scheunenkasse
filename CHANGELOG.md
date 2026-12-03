@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.3.6](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.5...v1.3.6) (2026-12-03)
+
+### Behoben
+
+* **mail:** confirm a stalled delivery before warning, harden mail-konfig, spec 3.72 ([2a760a5](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/2a760a5e1101d9bff2870770964ca368c90d0a5e))
+
 ## [1.3.5](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.4...v1.3.5) (2026-12-02)
 
 ### Behoben

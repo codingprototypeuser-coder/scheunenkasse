@@ -35,10 +35,15 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Auf „Abrechnung“ erscheint „Der Mailversand läuft nicht.“ nicht mehr zu Unrecht, wenn gerade erst „Erneut versuchen“ getippt wurde."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.3.6",
+      "datum": "2026-12-03",
+      "punkte": [
+        "Auf „Abrechnung“ erscheint „Der Mailversand läuft nicht.“ nicht mehr zu Unrecht, wenn gerade erst „Erneut versuchen“ getippt wurde."
+      ]
+    },
     {
       "version": "1.3.5",
       "datum": "2026-12-03",
