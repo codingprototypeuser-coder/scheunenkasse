@@ -488,12 +488,12 @@ describe('Preislisten', () => {
   // oder so. Erst textContent sieht den Unterschied.
   const GILT_BIS_GESCHUETZT = `Gilt${String.fromCharCode(0xa0)}bis`
 
-  it('erklärt an der Zeile „Normale Preise“, dass Einschalten Zeitfenster und Wiederholungen aussetzt', async () => {
+  it('erklärt an der Zeile „Normale Preise“, dass Einschalten vor Zeitfenster und Wiederholung geht', async () => {
     await baue()
     const zeile = within(screen.getByText('Normale Preise').closest('tr')!)
     // "Gilt bis" ist der Name eines Feldes und darf nicht umbrechen (360 px, 03.12.2026).
-    expect(zeile.getByText(/^Gelten, solange/).textContent).toContain(GILT_BIS_GESCHUETZT)
-    expect(zeile.getByText('Gelten, solange keine Festpreise gelten. Eingeschaltet setzen sie Zeitfenster und Wiederholungen bis „Gilt bis“ aus.')).toBeDefined()
+    expect(zeile.getByText(/^Gelten, wenn/).textContent).toContain(GILT_BIS_GESCHUETZT)
+    expect(zeile.getByText('Gelten, wenn keine Festpreise gelten. Eingeschaltet haben die normalen Preise bis „Gilt bis“ Vorrang vor Festpreisen mit Zeitfenster oder Wiederholung.')).toBeDefined()
   })
 
   it('nennt im Dialog „Normale Preise“, dass auch Zeitfenster und Wiederholung aussetzen, und nur dort', async () => {

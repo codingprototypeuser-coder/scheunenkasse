@@ -144,7 +144,7 @@ const ALLE = [KAFFEE, PILS, SPEZI, GLUEHWEIN]
 const MIT_NEGATIVEM = [KAFFEE, PILS, SPEZI, ROTWEIN, GLUEHWEIN]
 
 const VORBEFUELLT_SATZ =
-  'Die Felder zeigen den Bestand, den das System führt. Ändern Sie nur, was Sie anders gezählt haben.'
+  'Die Felder zeigen den Bestand, den das System führt. Nur ändern, was anders gezählt wurde.'
 
 const KOMMENTAR_LABEL = 'Womit hängt das Nachzählen zusammen?'
 const KOMMENTAR = 'Lieferung nachgezählt'

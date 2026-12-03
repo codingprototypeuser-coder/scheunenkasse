@@ -696,7 +696,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
           <tbody>
             <tr role="row" className="border-b border-rand">
               <td role="cell" data-label="Bezeichnung" className="py-2">{STANDARDLISTE_BEZEICHNUNG}</td>
-              <td role="cell" data-label="Gültigkeit" className="py-2">Gelten, solange keine Festpreise gelten. Eingeschaltet setzen sie Zeitfenster und Wiederholungen bis „Gilt&nbsp;bis“ aus.</td>
+              <td role="cell" data-label="Gültigkeit" className="py-2">Gelten, wenn keine Festpreise gelten. Eingeschaltet haben die normalen Preise bis „Gilt&nbsp;bis“ Vorrang vor Festpreisen mit Zeitfenster oder Wiederholung.</td>
               <td role="cell" data-label="Aktionen" className="py-2">
                 <Zeilenaktionen>
                   <Knopf

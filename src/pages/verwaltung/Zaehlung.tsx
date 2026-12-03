@@ -51,7 +51,7 @@ import type { Kassenclient } from '../../lib/supabase'
 
 /** Woertlich aus dem Auftrag, und er steht UEBER der Liste. */
 const VORBEFUELLT_SATZ =
-  'Die Felder zeigen den Bestand, den das System führt. Ändern Sie nur, was Sie anders gezählt haben.'
+  'Die Felder zeigen den Bestand, den das System führt. Nur ändern, was anders gezählt wurde.'
 
 /** Das Pflichtfeld unter der Liste. Der Text ist zugleich die Beschriftung. */
 const KOMMENTAR_LABEL = 'Womit hängt das Nachzählen zusammen?'
