@@ -327,6 +327,11 @@ darauf rebasen. Die Version steht nie von Hand in `package.json`, und die
 Release-Nachricht bekommt nie `[skip ci]`: Netlify übersprünge den Commit, und
 die Nummer in der App liefe hinterher (`scripts/release-konfig.test.mjs`).
 Live ist eine Version erst, wenn die Anmeldeseite sie zeigt.
+Gemessen wird das mit `npm run live:messen -- X.Y.Z --satz "…"` (ein Satz aus
+„Was ist neu“, freiwillig): Das Skript liest die Nummer hinter „Version …“ aus
+dem ausgelieferten Bundle, nicht irgendeine Zeichenkette X.Y.Z, und wartet,
+bis Netlify den Release-Commit gebaut hat (Rückgabewert 0 live, 1 nicht live
+nach der Wartezeit, 3 Site oder Text „Version …“ nicht lesbar).
 
 **Jede Änderung an der Oberfläche bekommt einen Satz unter „Was ist neu“**
 (Spezifikation 3.64; vom Inhaber am 02.12.2026 an Claude übertragen: „für
