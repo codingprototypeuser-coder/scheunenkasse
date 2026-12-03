@@ -2,6 +2,16 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.5.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.4.0...v1.5.0) (2026-12-03)
+
+### Neu
+
+* **hilfe:** short help cards with an example box, spec 3.75 ([48e2faf](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/48e2faf0f6357fecfed0a8ad1fc45dd5dc63d92d))
+
+### Behoben
+
+* **hilfe:** name normal prices on Preislisten, clarify correction and Pauschale date, F-71 addendum 3.75 ([9b9d9f8](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/9b9d9f826965a2768b5615f57cbd41b1cce86f09))
+
 ## [1.4.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.3.7...v1.4.0) (2026-12-03)
 
 ### Neu
