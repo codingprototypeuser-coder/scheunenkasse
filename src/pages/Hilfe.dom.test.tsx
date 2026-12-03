@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { Hilfe } from './Hilfe'
 import { version } from '../../package.json'
@@ -8,6 +8,7 @@ import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
 import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
 import { alleMenuepunkte } from '../lib/navigation'
+import { installationAbfangen } from '../lib/installation'
 
 /**
  * Die Hilfeseite ohne Shell: Sie braucht nur die Sitzung (fuer die Rolle) und
@@ -505,6 +506,30 @@ describe('Erste Schritte (Umfang)', () => {
     baue('admin')
     expect(screen.getByText(/Die drei Rollen\./)).toBeDefined()
     expect(screen.queryByText(/nicht nur ausgeblendet/)).toBeNull()
+  })
+})
+
+describe('Als App installieren (3.61)', () => {
+  // Der Baustein selbst ist in src/components/Installationshinweis*.test.tsx
+  // geprueft; hier nur, dass er in der Karte „Erste Schritte“ steht. Mit dem
+  // echten Stand aus src/lib/installation.ts, gefuettert mit einem Angebot.
+  let abmelden: () => void = () => {}
+  afterEach(() => abmelden())
+
+  it('zeigt den Knopf in „Erste Schritte“, wenn der Browser anbietet', () => {
+    abmelden = installationAbfangen(window)
+    const angebot = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: vi.fn(async () => {}),
+      userChoice: new Promise(() => {}),
+    })
+    act(() => {
+      window.dispatchEvent(angebot)
+    })
+
+    baue('benutzer')
+
+    expect(within(karte('einstieg')).getByRole('button', { name: 'Als App installieren' })).toBeDefined()
+    expect(screen.getAllByRole('button', { name: 'Als App installieren' })).toHaveLength(1)
   })
 })
 

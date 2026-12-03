@@ -144,8 +144,11 @@ describe('Installationshinweis', () => {
     expect(container.innerHTML).toBe('')
   })
 
-  it('zeigt nach einer Ablehnung nichts', () => {
-    stand({ ergebnis: 'abgelehnt' })
+  // Scharf gestellt (03.12.2026): Der fruehere Fall „abgelehnt, sonst nichts“
+  // war auch ohne jede Behandlung von „abgelehnt“ leer, wie „kein Angebot“.
+  // Hier stuende ohne die Behandlung der Knopf da.
+  it('zeigt nach einer Ablehnung keinen Knopf, auch wenn noch ein Angebot im Stand steht', () => {
+    stand({ ergebnis: 'abgelehnt', angebot: true })
 
     const { container } = render(<Installationshinweis kennung={ANDROID_CHROME} beruehrungspunkte={5} />)
 

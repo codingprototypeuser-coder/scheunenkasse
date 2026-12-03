@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { Login } from './Login'
 import { version } from '../../package.json'
@@ -8,6 +8,7 @@ import { SitzungKontext } from '../auth/sitzungKontext'
 import type { Sitzung } from '../auth/sitzungKontext'
 import type { AuthPhase } from '../auth/authZustand'
 import { AppError } from '../lib/errors'
+import { installationAbfangen } from '../lib/installation'
 
 function baue(
   anmelden: Sitzung['anmelden'] = () => Promise.resolve(),
@@ -477,5 +478,36 @@ describe('Was ist neu (3.64)', () => {
     // Unter dem Kasten steht der Weg zur Ruecksetzung; der Installationsknopf
     // davor erscheint in jsdom nicht (kein Installationsangebot).
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Neues Passwort per Mail' })))
+  })
+})
+
+describe('Als App installieren (3.61)', () => {
+  // Der Baustein selbst ist in src/components/Installationshinweis*.test.tsx
+  // geprueft; hier nur, dass die Anmeldeseite ihn traegt. Mit dem echten
+  // Stand aus src/lib/installation.ts, gefuettert mit einem Angebot.
+  let abmelden: () => void = () => {}
+  afterEach(() => abmelden())
+
+  it('zeigt den Knopf, wenn der Browser anbietet', () => {
+    abmelden = installationAbfangen(window)
+    const angebot = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: vi.fn(async () => {}),
+      userChoice: new Promise(() => {}),
+    })
+    act(() => {
+      window.dispatchEvent(angebot)
+    })
+
+    baue()
+
+    expect(screen.getByRole('button', { name: 'Als App installieren' })).toBeDefined()
+  })
+
+  it('zeigt ohne Angebot keinen Knopf', () => {
+    abmelden = installationAbfangen(window)
+
+    baue()
+
+    expect(screen.queryByRole('button', { name: 'Als App installieren' })).toBeNull()
   })
 })

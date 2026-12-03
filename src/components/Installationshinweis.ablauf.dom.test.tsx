@@ -70,6 +70,21 @@ describe('Installationshinweis mit dem echten Stand', () => {
     expect(region.textContent).toBe('Installiert. Die Kasse ist jetzt als App auf diesem Gerät.')
   })
 
+  it('raeumt nach einer Ablehnung im Dialog Knopf und Statusregion ab', async () => {
+    const { waehlen } = angebotMitOffenerWahl()
+    const { container } = render(<Installationshinweis kennung={ANDROID_CHROME} beruehrungspunkte={5} />)
+    expect(screen.getByRole('button', { name: 'Als App installieren' })).toBeTruthy()
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Als App installieren' }))
+    })
+    await act(async () => {
+      waehlen('dismissed')
+    })
+
+    expect(container.innerHTML).toBe('')
+  })
+
   // Spezifikation 3.68: Auch ein echtes Angebot des Samsung-Browsers wird
   // nicht als Knopf weitergereicht; seine App scheitert an Play Protect.
   it('reicht in Samsung Internet ein echtes Angebot nicht als Knopf weiter', () => {
