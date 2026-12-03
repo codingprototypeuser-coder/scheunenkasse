@@ -8,7 +8,7 @@
 // src/pages/Bestand.dom.test.tsx:177-178, :242 und :271.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NavigationssperreKontext } from '../../components/navigationssperreKontext'
 import type { Navigationssperre } from '../../components/navigationssperreKontext'
 import type { KassenzettelErfassung } from '../../einkauf/kassenzettel/KassenzettelErfassung'
@@ -927,6 +927,18 @@ describe('EinkaufNeu: Position entfernen', () => {
 // Die Erfassung selbst ist oben eine Attrappe; geprueft wird, was die Seite
 // hineingibt und was sie mit dem Ergebnis macht.
 describe('EinkaufNeu: Kassenzettel scannen', () => {
+  // Die Erkennung „Kamera ging nicht auf“ zaehlt nur ein `cancel` binnen 2 s
+  // nach dem Tipp (Dateiknopf.tsx, performance.now). Unter Last in der vollen
+  // Suite lag ein Render dazwischen einmal laenger (03.12.2026, einmal rot in
+  // drei Laeufen). Die Uhr steht deshalb fest; die Zeitgrenze selbst pruefen
+  // die Faelle in src/components/Dateiknopf.dom.test.tsx.
+  beforeEach(() => {
+    vi.spyOn(performance, 'now').mockReturnValue(1000)
+  })
+  afterEach(() => {
+    vi.mocked(performance.now).mockRestore()
+  })
+
   const FOTO = new File(['foto'], 'zettel.jpg', { type: 'image/jpeg' })
   const SATZ_FOTO =
     'Den Kassenzettel flach hinlegen und gerade, hell und formatfüllend fotografieren. Das Foto bleibt auf diesem Gerät.'
