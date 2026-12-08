@@ -457,9 +457,14 @@ in prod nur auf ausdrückliches Wort des Projektinhabers:
    `GET https://api.supabase.com/v1/projects/<ref>/functions/mail-versand/body`
    mit `Accept: multipart/form-data`, wie unter „Kassenzettel mit KI lesen“
    für `kassenzettel-lesen` beschrieben; `monatsbericht.ts` und
-   `mailinhalt.ts` darin müssen dem Checkout gleichen. **Für `mail-versand`
-   ist dieser Weg nicht gemessen**, auch nicht, unter welchem Pfad die Module
-   im Bündel stehen. In dev ist die Migration schon eingespielt (08.12.2026):
+   `mailinhalt.ts` darin müssen dem Checkout gleichen. Für `mail-versand`
+   gemessen am 08.12.2026 in dev (Version 18): Ohne eigenen `Accept`-Kopf
+   liefert der Endpunkt das Bündel als ESZIP 2.3 (`application/octet-stream`,
+   rund 32 MB), mit dem Quelltext der Module. Den Stand belegt eine Suche nach
+   Wörtern, die nur der neue Stand kennt, etwa `einkaeufeAbFassung5` oder
+   „Summe Warenwert“. `grep -c` gab auf der Binärdatei keine verwertbare
+   Ausgabe; eine Bytesuche (in Python `daten.count(wort.encode())`) zählt
+   verlässlich. Den Token liest das Skript aus der Datei, nie im Befehl. In dev ist die Migration schon eingespielt (08.12.2026):
    **Bis zu diesem Deploy in dev keinen Monat erzeugen.**
 2. **Dasselbe nach prod** (`--remote=cvyvclvxoiozyskdlgxg`), nur mit dem Wort
    des Projektinhabers, aus demselben Stand und mit derselben Prüfung.
