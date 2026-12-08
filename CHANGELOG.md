@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.6.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.5.3...v1.6.0) (2026-12-08)
+
+### Neu
+
+* **getraenke:** sell a drink by the glass from the bottle, spec 3.78 ([8172705](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/8172705c38d659678f45abc682c122d5db1eaebf))
+
 ## [1.5.3](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.5.2...v1.5.3) (2026-12-03)
 
 ### Behoben
