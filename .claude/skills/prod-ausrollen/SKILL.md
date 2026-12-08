@@ -1,0 +1,358 @@
+---
+name: prod-ausrollen
+description: Use when preparing or carrying out a Scheunenkasse rollout to production - new migrations to prod (supabase db push against prod), deploying mail-versand or kassenzettel-lesen to prod, merging a PR to main and measuring the release live ("nach prod", "ausrollen", "einspielen", "deployen", "mergen", "live messen"). Covers asking the owner for the word; no prod step runs without it.
+---
+
+# Einen PR nach prod ausrollen
+
+## Überblick
+
+Der Merge auf `main` deployt nur die Oberfläche. Migrationen, Edge Functions, Secrets und Projekteinstellungen reisen nicht mit und gehen **vor** dem Merge nach prod. Begründungen: Runbook, „Eine Etappe nach prod bringen“ und der Abschnitt der Etappe; weichen dortige Blöcke ab, gelten diese.
+
+Die Helfer prüfen, verknüpfen und messen (siehe Dateiköpfe). Eingespielt, deployt und gemergt wird **nur** mit den wörtlichen Befehlen der Blöcke (Test: `scripts/prod-ausrollen.test.mjs`). `ausflug.sh` setzt beim Laden einen `trap`, der am Ende dev herstellt und als **letzte** Zeile `trap: <ref>` schreibt; steht dann nicht dev, endet der Aufruf ungleich 0. Die Node-Helfer enden mit `ok …` (0) oder `ABBRUCH …` (1 Befund, 2 Aufruf, 3 Netz). Entschieden wird am Rückgabewert.
+
+## Die Schranke: das Wort des Inhabers
+
+**[Wort]** steht an allem, was in prod wirkt oder es liest: Schritte 5, 6, 7, 9 und die Leseblöcke am Ende.
+
+- **Erst fragen.** Eine Nachricht nennt PR, Schritte in Reihenfolge (Edge Function, Migrationsversionen, Merge) und ein Altgeräte-Fenster und fragt, ob eine Veranstaltung läuft. Dann **im Chat warten**. Vorbild: „Ja, mail-versand nach prod, dann Migration und mergen“. Schritte 1 bis 4 und 8 brauchen kein Wort.
+- **Das Wort gilt nur für diesen PR und die genannten Schritte.** Secrets, Projekteinstellungen und KI-Schalter brauchen ein eigenes.
+- **Ändert sich der Stand** (Rebase, Review), neu fragen; `pa_stand_pruefen` und `pa_merge_pruefen` brechen dann ab.
+- **Ein Abbruch ist kein Anlass für einen anderen Weg.** Stehen bleiben, die `ABBRUCH`-Zeile im Wortlaut berichten, fragen.
+
+## Ablauf
+
+- `<checkout>`: Wurzel des Checkouts mit dem Etappenbranch, **nie** auf `main`; der Deploy bündelt den Arbeitsbaum. Ist es der Hauptordner, dort vor Schritt 9 `git switch main`.
+- `<hauptordner>`: erste Zeile von `git -C <checkout> worktree list --porcelain` hinter `worktree `.
+- `<branch>`, `<nr>`, `<headRefOid>` aus Schritt 1, `<versionen>` aus Schritt 2, `<scratchpad>` für Rumpfdateien (32 MB).
+
+Blöcke genau so ausführen, nur Platzhalter ersetzt (ein vergessener scheitert geschlossen); jeder ist **ein** Aufruf, denn der `trap` schützt nur seine Shell. `EOF` bleibt in Spalte 0. Kein eigener EXIT-`trap`.
+
+### 1. Vorprüfung
+
+```sh
+cd <checkout> && git fetch origin && git log --oneline origin/main..HEAD && cat supabase/.temp/project-ref && test -s ae_localdocs/superbase-token && echo "Token da"
+```
+
+```sh
+cd <checkout> && gh pr view <nr> --json state,mergeable,headRefName,headRefOid,statusCheckRollup --jq '{state, mergeable, headRefName, headRefOid, checks: [.statusCheckRollup[] | "\(.name) \(.conclusion)"]}'
+```
+
+```sh
+cd <checkout> && bash -euo pipefail <<'EOF'
+source .claude/skills/prod-ausrollen/ausflug.sh
+pa_stand_pruefen <branch> <headRefOid>
+EOF
+```
+
+Weiter nur bei: `project-ref` dev, Token da, PR `OPEN` und `MERGEABLE`, alle Checks `SUCCESS`, `headRefName` gleich `<branch>`, `ok Stand: …`. Fehlt `origin/main`: rebasen, `git push --force-with-lease origin <branch>` als eigener Aufruf (nur `feat/`, `fix/`, `docs/`), CI abwarten, Schritt 1 neu. **Nicht während eines Fests.** Testmails in dev vorher ankündigen.
+
+### 2. Entscheiden, welche Schritte anfallen
+
+```sh
+cd <checkout> && git diff --name-only origin/main...HEAD
+```
+
+```sh
+cd <checkout> && echo "neue Versionen:" && git diff --name-only --diff-filter=A origin/main...HEAD -- supabase/migrations/ | sed -E 's#.*/([0-9]{14})_.*#\1#' && echo "geänderte oder gelöschte Migrationen (muss leer sein):" && git diff --name-only --diff-filter=MDR origin/main...HEAD -- supabase/migrations/ && echo "SQL geändert:" && git diff --name-only origin/main...HEAD -- 'supabase/*.sql'
+```
+
+```sh
+cd <checkout> && echo "mail-versand:" && git diff --name-only origin/main...HEAD -- src/lib/money.ts src/lib/datetime.ts src/lib/anlass.ts src/lib/artikelname.ts src/lib/bargeldtext.ts src/lib/monatsbericht.ts src/lib/mailinhalt.ts supabase/functions/mail-versand/ supabase/config.toml && git diff origin/main...HEAD -- supabase/migrations/ | grep -cE '^\+.*(mail_daten|bericht_daten)' ; echo "kassenzettel-lesen:" && git diff --name-only origin/main...HEAD -- src/lib/kassenzettelki.ts supabase/functions/kassenzettel-lesen/ supabase/config.toml
+```
+
+```sh
+cd <checkout> && echo "Projekteinstellungen, Vault, Secrets:" && git diff origin/main...HEAD -- supabase/migrations/ | grep -cE '^\+.*(auth_mail_abfangen|supabase_auth_admin|vault\.|mail_versand_anstossen|kassenzettel_ki_einstellung)' ; git diff --name-only origin/main...HEAD -- scripts/auth-konfig.mjs scripts/mail-konfig.mjs scripts/ki-konfig.mjs
+```
+
+| Befund | Folge |
+|---|---|
+| neue Migrationen (`<versionen>`) | Schritte 3, 6, 7, 8 |
+| SQL ohne neue Migration | Schritt 3 |
+| Migration geändert oder gelöscht | **Abbruch** |
+| `mail-versand:` nennt Dateien (außer `*_test.ts`; bei `config.toml` nur `[functions.mail-versand]`), oder die Zahl ist ab 1 | `mail-versand` nach dev und prod (4, 5) |
+| `kassenzettel-lesen:` nennt Dateien (außer Tests; `[functions.kassenzettel-lesen]`) | ebenso `kassenzettel-lesen` |
+| Signatur geändert, Recht entzogen | Altgeräte-Fenster: Einspielen und Merge direkt hintereinander; REST-Probe (Grenzen) |
+| Projekteinstellungen: Zahl ab 1, ein Konfig-Skript, oder das Runbook der Etappe nennt Hook, `rate_limit_email_sent`, Secrets, KI-Schalter | **vor Schritt 9** nach Runbook 1.1 mit eigenem Wort; danach endet `node scripts/<x>-konfig.mjs prod` mit 0 |
+| nichts davon | Schritte 1, 9 bis 11; das Wort gilt dem Merge |
+
+**Reihenfolge:** „Funktion zuerst“, wenn ihr neuer Stand die alte Datenbank liest (3.52, 3.80), sonst „Migration zuerst“ (3.23, 3.41, 3.66): dann 6 bis 8 vor 4 und 5, Merge nach 5. Im Zweifel fragen.
+
+### 3. Tests und Workflow „Datenbanktests“ (bei geändertem SQL)
+
+`test:db` folgt der Verknüpfung und schreibt in Testtransaktionen:
+
+```sh
+cd <checkout> && bash -euo pipefail <<'EOF'
+source .claude/skills/prod-ausrollen/ausflug.sh
+pa_ref_pruefen dev
+npm run test:db </dev/null
+EOF
+```
+
+Muss mit 0 enden (3: dev pausiert, der Inhaber weckt es). Ist eine Funktion betroffen, die Prüfungen der CI:
+
+```sh
+cd <checkout> && deno check --frozen --config supabase/functions/mail-versand/deno.json supabase/functions/mail-versand/index.ts && deno test --frozen --config supabase/functions/mail-versand/deno.json supabase/functions/mail-versand/
+```
+
+```sh
+cd <checkout> && deno check --frozen --config supabase/functions/kassenzettel-lesen/deno.json supabase/functions/kassenzettel-lesen/ && deno test --frozen --config supabase/functions/kassenzettel-lesen/deno.json supabase/functions/kassenzettel-lesen/
+```
+
+Der Workflow läuft den Code des Branches mit dem Kontotoken; ändert der PR es, erst fragen:
+
+```sh
+cd <checkout> && bash -euo pipefail <<'EOF'
+source .claude/skills/prod-ausrollen/ausflug.sh
+pa_stand_pruefen <branch> <headRefOid>
+pa_unveraendert .github/workflows/db-tests.yml scripts/db-test.mjs scripts/db-query.mjs scripts/db-abbild.mjs scripts/db-abgleich.mjs supabase/abbild.sql package.json
+EOF
+```
+
+Dann auf dem Branch auslösen (nicht auf `main`):
+
+```sh
+cd <checkout> && date -u +%Y-%m-%dT%H:%M:%SZ && gh workflow run db-tests.yml --ref <branch> -f abbild=true
+```
+
+```sh
+cd <checkout> && gh run list --workflow=db-tests.yml --branch <branch> --limit 3 --json databaseId,status,conclusion,headSha,createdAt
+```
+
+Den Lauf mit `createdAt` nach der ausgegebenen Zeit **und** `headSha` gleich `<headRefOid>`; sonst warten, neu listen.
+
+```sh
+cd <checkout> && gh run watch <id> --exit-status
+```
+
+Bash-Timeout 600000 oder Hintergrund. Rot: `gh run view <id> --log-failed`, vor prod klären („Das Dev-Projekt antwortet nicht“: pausiert).
+
+### 4. Edge Function nach dev
+
+Für `kassenzettel-lesen` dasselbe mit deren Namen, nie mit `--no-verify-jwt`.
+
+```sh
+cd <checkout> && bash -euo pipefail <<'EOF'
+source .claude/skills/prod-ausrollen/ausflug.sh
+pa_stand_pruefen <branch> <headRefOid>
+pa_token_laden
+npx supabase@latest functions deploy mail-versand --use-api --remote=swgzdjwxedstqaednphx --yes </dev/null
+EOF
+```
+
+Gegenprobe der JWT-Prüfung (nicht des Stands):
+
+```sh
+curl -sS -o /dev/null -w '%{http_code} %{size_download}\n' -X POST https://swgzdjwxedstqaednphx.supabase.co/functions/v1/mail-versand && curl -sS -o /dev/null -w '%{http_code} %{size_download}\n' https://swgzdjwxedstqaednphx.supabase.co/functions/v1/mail-versand
+```
+
+`mail-versand`: `401 0` und `405 0`, sonst Abbruch (JWT-Prüfung an, `pg_net` käme nicht durch; `verify_jwt = false` in `config.toml`). `kassenzettel-lesen`: `POST` gibt `401`; `400`, `403`, `502` oder `503` heißt JWT-Prüfung aus, Abbruch.
+
+**Stand über den Rumpf:** zwei Wörter, die der PR in den gebündelten Modulen hinzufügt (Bezeichner, Bildschirmsatz; keine Kommentare), möglichst eins, das er entfernt, hinter `--ohne`. `rumpf.mjs neu` prüft am Quelltext, dass sie den Stand unterscheiden.
+
+```sh
+cd <checkout> && node .claude/skills/prod-ausrollen/rumpf.mjs neu mail-versand <wort> <wort> --ohne <altes-wort> && node .claude/skills/prod-ausrollen/rumpf.mjs holen dev mail-versand <scratchpad>/mail-versand-dev.eszip && node .claude/skills/prod-ausrollen/rumpf.mjs suchen <scratchpad>/mail-versand-dev.eszip <wort> <wort> --ohne <altes-wort>
+```
+
+### 5. [Wort] Edge Function nach prod
+
+Aus demselben Checkout und Stand wie Schritt 4:
+
+```sh
+cd <checkout> && bash -euo pipefail <<'EOF'
+source .claude/skills/prod-ausrollen/ausflug.sh
+pa_stand_pruefen <branch> <headRefOid>
+pa_token_laden
+npx supabase@latest functions deploy mail-versand --use-api --remote=cvyvclvxoiozyskdlgxg --yes </dev/null
+EOF
+```
+
+```sh
+curl -sS -o /dev/null -w '%{http_code} %{size_download}\n' -X POST https://cvyvclvxoiozyskdlgxg.supabase.co/functions/v1/mail-versand && curl -sS -o /dev/null -w '%{http_code} %{size_download}\n' https://cvyvclvxoiozyskdlgxg.supabase.co/functions/v1/mail-versand
+```
+
+Erwartet wie in Schritt 4, sonst Abbruch.
+
+```sh
+cd <checkout> && node .claude/skills/prod-ausrollen/rumpf.mjs holen prod mail-versand <scratchpad>/mail-versand-prod.eszip && node .claude/skills/prod-ausrollen/rumpf.mjs suchen <scratchpad>/mail-versand-prod.eszip <wort> <wort> --ohne <altes-wort> && node .claude/skills/prod-ausrollen/rumpf.mjs vergleichen <scratchpad>/mail-versand-dev.eszip <scratchpad>/mail-versand-prod.eszip
+```
+
+Erwartet `ok bytegleich`; sonst stehen bleiben und berichten.
+
+### 6. [Wort] Ausflug A: nur ansehen
+
+```sh
+cd <checkout> && bash -euo pipefail <<'EOF'
+source .claude/skills/prod-ausrollen/ausflug.sh
+pa_stand_pruefen <branch> <headRefOid>
+pa_token_laden
+pa_verknuepfen prod
+npx supabase@latest db push --remote --dry-run --yes </dev/null 2>&1 | tee ae_localdocs/trockenlauf-prod.txt
+pa_ziel_pruefen ae_localdocs/trockenlauf-prod.txt prod
+npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
+pa_tor node .claude/skills/prod-ausrollen/migrationsliste.mjs vor --projekt prod ae_localdocs/migrationsliste-prod.txt <versionen>
+EOF
+```
+
+Weiter nur, wenn der Trockenlauf prod und **genau** `<versionen>` nennt, die Liste `ok vor dem Einspielen` meldet und die letzte Zeile `trap: swgzdjwxedstqaednphx` ist.
+
+### 7. [Wort] Ausflug B: einspielen
+
+```sh
+cd <checkout> && bash -euo pipefail <<'EOF'
+source .claude/skills/prod-ausrollen/ausflug.sh
+pa_stand_pruefen <branch> <headRefOid>
+pa_unveraendert supabase/abbild.sql scripts/db-query.mjs scripts/db-abbild.mjs package.json
+pa_token_laden
+pa_verknuepfen prod
+npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
+pa_tor node .claude/skills/prod-ausrollen/migrationsliste.mjs vor --projekt prod ae_localdocs/migrationsliste-prod.txt <versionen>
+npx supabase@latest db push --remote --dry-run --yes </dev/null 2>&1 | tee ae_localdocs/trockenlauf-prod.txt
+pa_ziel_pruefen ae_localdocs/trockenlauf-prod.txt prod
+npx supabase@latest db push --remote --yes </dev/null
+npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
+pa_tor node .claude/skills/prod-ausrollen/migrationsliste.mjs nach --projekt prod ae_localdocs/migrationsliste-prod.txt <versionen>
+npm run --silent db:abbild </dev/null > ae_localdocs/abbild-prod.txt
+[ "$(wc -l < ae_localdocs/abbild-prod.txt)" -gt 1000 ] || pa_abbruch "Das prod-Abbild ist zu kurz; fehlte der Token?"
+EOF
+```
+
+Erwartet: `Applying migration …` für genau `<versionen>`, `ok nach dem Einspielen`, letzte Zeile `trap: swgzdjwxedstqaednphx`. Das prod-Abbild entsteht nur hier, mit dem Code von `main` (`pa_unveraendert`). B **nie** wiederholen, wenn das Einspielen lief. `55P04`: Rückfall im Runbook (Pauschale für eine Feier, Schritt 2) nach Rückfrage.
+
+Lesende Nachmessung in prod (wenn das Runbook der Etappe sie verlangt), mit ausdrücklicher Referenz; ein blankes `--remote` läse dev:
+
+```sh
+cd <checkout> && bash -euo pipefail <<'EOF'
+source .claude/skills/prod-ausrollen/ausflug.sh
+pa_stand_pruefen <branch> <headRefOid>
+pa_token_laden
+npx supabase@latest db query --remote=cvyvclvxoiozyskdlgxg --read-only -o json "<sql>" </dev/null
+EOF
+```
+
+### 8. Strukturabgleich, die Abnahme
+
+```sh
+cd <checkout> && bash -euo pipefail <<'EOF'
+source .claude/skills/prod-ausrollen/ausflug.sh
+pa_ref_pruefen dev
+npm run --silent db:abbild </dev/null > ae_localdocs/abbild-dev.txt
+node .claude/skills/prod-ausrollen/abbild-diff.mjs ae_localdocs/abbild-dev.txt ae_localdocs/abbild-prod.txt
+EOF
+```
+
+`ok Abbilder gleich bis auf …` heißt weiter, sonst vor dem nächsten Kassieren erklären (`< migration …`: meist eine fremde Etappe in dev).
+
+### 9. [Wort] Merge
+
+Mit Altgeräte-Fenster direkt nach Schritt 8 (bei „Migration zuerst“ samt 4 und 5). Vorbedingung: die Projekteinstellungen aus Schritt 2 sind gesetzt und gegengelesen.
+
+```sh
+cd <hauptordner> && bash -euo pipefail <<'EOF'
+source .claude/skills/prod-ausrollen/ausflug.sh
+pa_hauptordner_pruefen
+git pull --ff-only
+git fetch origin <branch>
+pa_merge_pruefen <branch> <headRefOid>
+git merge --ff-only <branch>
+git push origin main
+git fetch origin main
+git merge-base --is-ancestor <headRefOid> origin/main || pa_abbruch "origin/main enthält <headRefOid> nach dem Push nicht."
+printf 'ok origin/main enthält %s\n' "<headRefOid>"
+EOF
+```
+
+### 10. Release abwarten und live messen
+
+```sh
+cd <hauptordner> && gh run list --workflow=release.yml --limit 3 --json databaseId,status,conclusion,headSha,createdAt
+```
+
+Den Lauf mit `headSha` gleich `<headRefOid>`; sonst warten, neu listen.
+
+```sh
+cd <hauptordner> && gh run watch <id> --exit-status && git pull --ff-only && git log -1 --format=%s && { grep -q '"unveroeffentlicht": \[\]' src/hilfe/neuigkeiten.ts && echo "ok unveroeffentlicht leer" || { echo "ABBRUCH unveroeffentlicht ist nach dem Release nicht leer"; false; }; }
+```
+
+Erwartet `chore(release): X.Y.Z` und `ok unveroeffentlicht leer`. Gemessen wird mit dem Satz dieses PR:
+
+```sh
+cd <hauptordner> && npm run live:messen -- X.Y.Z --satz "<Satz>" --warten 540
+```
+
+Bash-Timeout 600000. 0 live; 1 nicht live (Netlify baut noch: warten, erneut messen, nie `netlify deploy`); 2 Aufruf falsch; 3 Site unlesbar. Danach `gh run list --branch main --limit 4`. Nur `docs`, `test`, `ci`: nichts zu messen.
+
+### 11. Aufräumen und berichten
+
+- `project-ref` zeigt `swgzdjwxedstqaednphx`. Rumpfdateien löschen; `ae_localdocs` nie ins Repository.
+- `git -C <hauptordner> worktree remove <checkout>` und `git -C <hauptordner> branch -d <branch>`.
+- Berichten: Schritte mit Uhrzeit, Versionen, Wortzählungen, Abbild-Vergleich, App-Version, `live:messen`, Nacharbeit; Geräte vor der nächsten Veranstaltung neu laden.
+- Gedächtnisnotiz der Etappe per Edit: Stand und Wort mit Uhrzeit, PR, Versionen, App-Version.
+
+## Abbruch: stehen bleiben, berichten, fragen
+
+Jede `ABBRUCH`-Zeile nennt Ursache und Abhilfe selbst. Hier steht nur, was darüber hinausgeht.
+
+| Zeichen | Abhilfe |
+|---|---|
+| letzte Zeile nicht `trap: swgzdjwxedstqaednphx`, oder `ABBRUCH Zurück nach dev ging nicht` | prod ist womöglich verknüpft. Sofort „Zurückstellen“ unten, bis `trap: swgzdjwxedstqaednphx` steht; nichts anderes, vor allem kein `test:db` |
+| `supabase/.temp/project-ref fehlt` | `mkdir -p supabase/.temp && cp <hauptordner>/supabase/.temp/project-ref supabase/.temp/ && cat supabase/.temp/project-ref`; es muss dev stehen |
+| `ae_localdocs fehlt` | `ln -s "<hauptordner>/ae_localdocs" ae_localdocs`, Eintrag in `.git/info/exclude` des Hauptordners |
+| `ABBRUCH vor dem Einspielen: offen ist …` | Version vergessen, fremder Branch, oder schon eingespielt („prod-Liste neu lesen“) |
+| `fern ohne Datei`, `local != remote` | an den Dateien vorbei eingespielt; nicht einspielen |
+| `HostedMutationConsentRequiredError`, `AccessTokenRequiredError` | `--yes` bzw. `pa_token_laden` fehlt |
+| B brach nach dem Einspielen ab | nie wiederholen. „prod-Liste neu lesen“ sagt, ob eingespielt ist (außerhalb eines Ausflugs käme die Liste von dev); „prod-Abbild neu ziehen“ holt das Abbild |
+| Rumpf: `fehlt`, `steht noch drin` | der alte Stand läuft; aus dem Branch-Checkout neu deployen |
+| Abbild: „trägt pgtap“ oder andere Zeilen | nach dem `trap` gezogen (neu ziehen), oder Drift (erst erklären) |
+| `git pull --ff-only` oder `git push origin main` abgelehnt | fremder Commit. Berichten; ein lokales `main` mit PR-Commits nur nach Rückfrage zurückstellen. Dann rebasen, ab Schritt 1, neues Wort |
+| Gegenprobe weicht ab, Test, Workflow oder CI rot | erst klären |
+
+Zurückstellen auf dev (der `trap` verknüpft dev, weil die Referenz nicht dev ist):
+
+```sh
+cd <checkout> && bash -euo pipefail <<'EOF'
+source .claude/skills/prod-ausrollen/ausflug.sh
+pa_token_laden
+EOF
+```
+
+**[Wort]** prod-Liste neu lesen:
+
+```sh
+cd <checkout> && bash -euo pipefail <<'EOF'
+source .claude/skills/prod-ausrollen/ausflug.sh
+pa_stand_pruefen <branch> <headRefOid>
+pa_token_laden
+pa_verknuepfen prod
+npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
+pa_tor node .claude/skills/prod-ausrollen/migrationsliste.mjs nach --projekt prod ae_localdocs/migrationsliste-prod.txt <versionen>
+EOF
+```
+
+**[Wort]** prod-Abbild neu ziehen:
+
+```sh
+cd <checkout> && bash -euo pipefail <<'EOF'
+source .claude/skills/prod-ausrollen/ausflug.sh
+pa_stand_pruefen <branch> <headRefOid>
+pa_unveraendert supabase/abbild.sql scripts/db-query.mjs scripts/db-abbild.mjs package.json
+pa_token_laden
+pa_verknuepfen prod
+npm run --silent db:abbild </dev/null > ae_localdocs/abbild-prod.txt
+[ "$(wc -l < ae_localdocs/abbild-prod.txt)" -gt 1000 ] || pa_abbruch "Das prod-Abbild ist zu kurz; fehlte der Token?"
+EOF
+```
+
+## Feste Regeln
+
+- **Nie `test:db` oder verändernde Tests gegen prod.** Blöcke mit `test:db` oder `db:abbild` auf dev prüfen vorher `pa_ref_pruefen dev`.
+- **Nie ein Geheimnis ausgeben.** Den Token lädt nur `pa_token_laden` oder ein Helfer. In `ae_localdocs` nie `grep`, `cat` oder `ls` auf fremde Dateien.
+- **Nie** `npm run db:push`, `apply_migration`, `supabase functions download`, `netlify deploy`, eine Version von Hand, `[skip ci]` oder Force-Push auf `main`. Gemergt wird per Fast-Forward und nur auf Wort.
+
+## Grenzen
+
+- **Projekteinstellungen und Secrets** (`scripts/auth-konfig.mjs`, `mail-konfig.mjs`, `ki-konfig.mjs`, KI-Schalter) stehen im Runbook 1.1. **Jeder Aufruf mit `prod`, auch der lesende, braucht das Wort** (`mail-konfig` liest Vault, `auth-konfig` die Auth-Konfiguration). `db push` bringt keine Vault-Secrets mit: `[db.vault]` ist in `config.toml` auskommentiert.
+- **REST-Probe nach einem Signaturwechsel** (von Hand, Gedächtnis `scheunenkasse-nachtlauf-werkzeug`): anonymer `POST` auf `/rest/v1/rpc/<funktion>`, neue **und** alte Argumentform, nur bei Funktionen ohne Recht für `anon`; erwartet 401 oder 42501, nie PGRST202 oder PGRST203. Schlüssel nie ausgeben; prod mit Wort.
+- **Gemessen am 08.12.2026:** `db push --remote --dry-run` und `db push --remote --yes` (PR 1; PR 3 mit `--linked … --yes`, laut Hilfe der CLI 3.5.0 dasselbe). Der Trockenlauf nennt `Target: project scheunenkasse-prod (cvyvclvxoiozyskdlgxg)` und die Referenz im JSON, nie die von dev. `migration list --linked` schreibt im Agentenmodus eine JSON-Zeile mit `target.project_ref` nach stdout, `Target: …` nach stderr; `--projekt prod` prüft die Herkunft.
+- **Nicht gemessen:** die Blöcke 6 und 7 gegen das echte prod (nur mit nachgebautem `npx`, mit den Ausgaben vom 08.12.); `db:abbild --read-only` im Workflow (lokal gegen dev bytegleich mit `--yes`, 1234 Zeilen).

@@ -42,7 +42,9 @@ if (!existsSync(ABFRAGE)) {
   process.exit(2)
 }
 
-const { rows, fehler } = frageAb(ABFRAGE)
+// Nur lesend (--read-only statt --yes): Das Abbild schreibt nichts, und so
+// kann es das auch gegen prod nicht (db-query.mjs, argumente()).
+const { rows, fehler } = frageAb(ABFRAGE, { nurLesen: true })
 if (fehler !== null) {
   console.error(fehler)
   process.exit(1)

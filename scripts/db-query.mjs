@@ -62,31 +62,49 @@ export function token() {
 }
 
 /**
+ * Die Argumente fuer `npx`. Das erste `--yes` gehoert npx (Paket ohne Rueckfrage
+ * holen), alles danach der CLI.
+ *
+ * Seit CLI 3.3.0 (gemessen am 23.11.2026) verlangt `db query` gegen ein
+ * gehostetes Projekt eine ausdrueckliche Bestaetigung, sobald die Datei
+ * schreiben koennte, und bricht im Agentenmodus sonst mit "Confirmation
+ * required" ab. pgTAP-Laeufe schreiben in der Testtransaktion und rollen
+ * zurueck; die CLI unterscheidet das nicht. Freigegeben vom Projektinhaber am
+ * 23.11.2026, fuer pgTAP.
+ *
+ * Mit nurLesen laeuft die Datei statt dessen mit `--read-only`, ohne
+ * Bestaetigung (CLI 3.5.0: "a hosted target needs no confirmation"). So zieht
+ * db-abbild.mjs das Abbild, auch das von prod im Ausflug (Skill
+ * prod-ausrollen). Gemessen am 08.12.2026 in dev mit CLI 3.5.0: Das Abbild ist
+ * bytegleich mit dem unter `--yes` (1234 Zeilen), die Transaktion steht auf
+ * transaction_read_only = on, und eine schreibende Anweisung weist schon die
+ * CLI am Anweisungstyp ab ("--read-only only allows SELECT, WITH, VALUES,
+ * TABLE, SHOW, EXPLAIN statements (found: CREATE)").
+ */
+export function argumente(datei, { nurLesen = false } = {}) {
+  return [
+    '--yes',
+    'supabase@latest',
+    'db',
+    'query',
+    '--linked',
+    '--file',
+    datei,
+    '--output-format',
+    'json',
+    nurLesen ? '--read-only' : '--yes',
+  ]
+}
+
+/**
  * Fuehrt die Datei aus. Ergebnis: { rows, fehler } — genau eines von beiden ist
  * null. `rows` sind die Zeilen der letzten Anweisung als Objekte, `fehler` ein
- * Satz fuer die Ausgabe.
+ * Satz fuer die Ausgabe. nurLesen: siehe argumente().
  */
-export function frageAb(datei) {
+export function frageAb(datei, { nurLesen = false } = {}) {
   const ergebnis = spawnSync(
     'npx',
-    [
-      '--yes',
-      'supabase@latest',
-      'db',
-      'query',
-      '--linked',
-      '--file',
-      datei,
-      '--output-format',
-      'json',
-      // Seit CLI 3.3.0 (gemessen am 23.11.2026) verlangt `db query` gegen ein
-      // gehostetes Projekt eine ausdrueckliche Bestaetigung, sobald die Datei
-      // schreiben koennte, und bricht im Agentenmodus sonst mit "Confirmation
-      // required" ab. pgTAP-Laeufe schreiben in der Testtransaktion und rollen
-      // zurueck; die CLI unterscheidet das nicht. Freigegeben vom
-      // Projektinhaber am 23.11.2026.
-      '--yes',
-    ],
+    argumente(datei, { nurLesen }),
     {
       env: { ...process.env, SUPABASE_ACCESS_TOKEN: token() },
       encoding: 'utf8',

@@ -921,6 +921,16 @@ baut aus dem Repository; `supabase db push` laeuft in keinem Automatismus. Die
 Migrationen muessen deshalb **vor** dem Merge nach prod, nicht danach — sonst
 laedt eine Oberflaeche, die Tabellen erwartet, die es dort nicht gibt.
 
+**Mit Claude: der Skill `prod-ausrollen`** (`.claude/skills/prod-ausrollen/SKILL.md`,
+seit 08.12.2026) führt den ganzen Weg von der Vorprüfung über Edge Function,
+beide Ausflüge und den Strukturabgleich bis zu Merge und `live:messen`. Seine
+Helfer prüfen, verknüpfen (mit `trap` zurück nach dev) und messen; Einspielen,
+Deployen und Mergen stehen wörtlich in seinen Blöcken und laufen erst nach dem
+Wort des Projektinhabers. Sein `migrationsliste.mjs` prüft dieselben
+Abbruchkriterien wie `ae_localdocs/pruefe-migrationsliste.cjs`, liegt aber im
+Repository und kennt zusätzlich den Zustand nach dem Push. Weichen die Blöcke
+hier von denen des Skills ab, gelten die des Skills.
+
 **Seit CLI 3.x (Stand 28.11.2026) in zwei Ausflügen, jeder ein Aufruf mit
 `trap`.** `db push` verlangt `--remote` (ohne Wert das verknüpfte Projekt; ohne
 die Angabe zielt es auf einen lokalen Stack) und für den echten Lauf `--yes`.
@@ -1202,9 +1212,10 @@ Der Nachweis steht in `information_schema.role_table_grants`: Dort darf fuer
 zeigt ausschliesslich `information_schema.column_privileges`.
 
 **Reihenfolge beim Ausrollen, ausnahmslos:** erst gegen `dev` pushen und dort
-pruefen, dann Pull Request, dann Merge, **dann** gegen `prod` pushen. Die
-Migration geht dem Deploy voraus, nie umgekehrt — ein Frontend, das eine noch
-nicht angewandte Spalte selektiert, bekommt einen 400er.
+pruefen, dann Pull Request, **dann** gegen `prod` pushen und erst danach
+mergen, denn der Merge ist das Deployment (Abschnitt „Eine Etappe nach prod
+bringen“). Die Migration geht dem Deploy voraus, nie umgekehrt — ein Frontend,
+das eine noch nicht angewandte Spalte selektiert, bekommt einen 400er.
 
 **Eine angewandte Migration nie nachtraeglich aendern.** Immer eine neue Datei.
 
