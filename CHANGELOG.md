@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.7.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.6.0...v1.7.0) (2026-12-08)
+
+### Neu
+
+* **einkauf:** deposit per drink and paid-from on purchases, spec 3.79 ([731e32a](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/731e32a6810cd7741560918b0c484ad6f19014c0))
+
 ## [1.6.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.5.3...v1.6.0) (2026-12-08)
 
 ### Neu

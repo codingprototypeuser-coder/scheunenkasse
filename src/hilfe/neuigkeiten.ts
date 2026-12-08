@@ -35,13 +35,18 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Unter „Getränke“ lässt sich das Pfand je Flasche und je Kasten oder Karton eintragen.",
-    "„Einkauf erfassen“ rechnet das Pfand je Zeile aus dem Getränk vor; der Betrag vom Kassenzettel hat Vorrang.",
-    "Jeder neue Einkauf sagt, ob er aus der Kasse oder aus dem Tresor bezahlt wurde.",
-    "Die Wochenübersicht zeigt je Einkauf Pfand, Leergut und was bezahlt wurde, aufgeteilt nach Kasse und Tresor."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.7.0",
+      "datum": "2026-12-08",
+      "punkte": [
+        "Unter „Getränke“ lässt sich das Pfand je Flasche und je Kasten oder Karton eintragen.",
+        "„Einkauf erfassen“ rechnet das Pfand je Zeile aus dem Getränk vor; der Betrag vom Kassenzettel hat Vorrang.",
+        "Jeder neue Einkauf sagt, ob er aus der Kasse oder aus dem Tresor bezahlt wurde.",
+        "Die Wochenübersicht zeigt je Einkauf Pfand, Leergut und was bezahlt wurde, aufgeteilt nach Kasse und Tresor."
+      ]
+    },
     {
       "version": "1.6.0",
       "datum": "2026-12-08",
