@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.8.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.7.0...v1.8.0) (2026-12-08)
+
+### Neu
+
+* **monatsabschluss:** deposit, empties and paid-from in the monthly report, spec 3.80 ([4213c09](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/4213c09dade3bde613e0b4144f08aa87871f9f9e))
+
 ## [1.7.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.6.0...v1.7.0) (2026-12-08)
 
 ### Neu
