@@ -348,6 +348,10 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
         plus Pfand minus Leergut und lässt sich nur ausrechnen, wenn Pfand und
         Leergut eingetragen sind. „Bezahlt aus“ sagt, ob das Geld aus der Kasse
         oder aus dem Tresor kam; bei älteren Einkäufen ist es nicht eingetragen.
+        Auch die Monatsabrechnung zeigt diese Zahlen, ein älterer Stand nicht.
+        Dort steht unter „In den Tresor“ zusätzlich „Für Einkäufe aus dem Tresor
+        bezahlt“, sobald ein Einkauf „Bezahlt aus“ trägt: Geld, das aus dem
+        Tresor herausging, kein Teil von „Insgesamt in den Tresor“.
       </>
     ),
   },

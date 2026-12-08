@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import {
   ladeAuswertungArtikel, ladeGegenzeichnungsanteil, ladeVerspaeteteBons,
   ladeMonatsabschluesse, ladeMonatsabschluss, erzeugeMonatsabschluss, zaehleWartendeAbrechnungen,
 } from './auswertung'
-import type { MonatsberichtDaten } from '../auswertung/typen'
+import type { MonatsberichtDaten, WochenEinkauf, WochenEinkaufSummen } from '../auswertung/typen'
+import type { MonatsberichtEinkaufBetraege, MonatsberichtEinkaufSummen } from '../lib/monatsbericht'
 import type { Kassenclient } from '../lib/supabase'
 
 function clientMitRpc(antwort: { data: unknown; error: unknown; status: number }) {
@@ -77,7 +78,12 @@ const BERICHT_DOMAENE: MonatsberichtDaten = {
   wareneingaenge: [{
     wareneingangId: 'w1', lieferantBezeichnung: 'Getränke Meier',
     lieferdatum: '2026-08-15', summeCent: 2000,
+    // Fassung 1 hat Pfand und Co. nie festgehalten: null, nicht "nicht eingetragen".
+    betraege: null,
   }],
+  // Erst Fassung 5 kennt die Summen und „Entnommen · Einkauf“ (Spez 3.80).
+  einkaeufeSummen: null,
+  entnahmenEinkaufCent: null,
   kassenabschluesse: [{
     kassenabschlussId: 'k1',
     zeitraumVon: '2026-08-15T18:00:00+02:00',
@@ -94,6 +100,26 @@ const BERICHT_DOMAENE: MonatsberichtDaten = {
   pauschaleSummeCent: null, pauschalen: [],
   bestandsveraenderung: [{ artikelId: 'a1', artikelBezeichnung: 'Pils', mengeVeraendert: 20 }],
   hinweise: ['Ein Hinweis.'],
+}
+
+/**
+ * Fassung 5 (Spez 3.80): ein Einkauf mit Pfand-Luecke aus dem Tresor, die
+ * Summen mit null und eine gebuchte Entnahme mit Zweck "Einkauf".
+ */
+const BERICHT_ROH_V5 = {
+  ...BERICHT_ROH,
+  schema_version: 5,
+  uebergabe_abschluss_cent: 700, uebergabe_zwischen_cent: 0, zwischenuebergaben: [],
+  pauschale_summe_cent: 0, pauschalen: [],
+  wareneingaenge: [{
+    wareneingang_id: 'w1', lieferant_bezeichnung: 'Getränke Meier', lieferdatum: '2026-08-15', summe_cent: 2000,
+    pfand_cent: 330, pfand_unvollstaendig: true, leergut_cent: null, bezahlt_cent: null, bezahlt_aus: 'tresor',
+  }],
+  einkaeufe_summen: {
+    anzahl: 1, ware_cent: 2000, pfand_cent: null, pfand_unvollstaendig: 1, leergut_cent: null, leergut_fehlt: 1,
+    bezahlt_cent: null, bezahlt_unbekannt: 1, bezahlt_kasse_cent: 0, bezahlt_tresor_cent: null, ohne_bezahlt_aus: 0,
+  },
+  entnahmen_einkauf_cent: 1500,
 }
 
 const ZEILE_ROH = {
@@ -365,10 +391,53 @@ describe('ladeMonatsabschluss', () => {
     }])
   })
 
-  // Die Versionsweichen (F-57, Ergaenzung 3.10) pruefen die Faelle in
-  // src/lib/monatsbericht.test.ts, wo die Abbildung seit Spez 3.23 liegt; hier
-  // bleibt der Leseweg, und BERICHT_ROH (schema_version 1) misst, dass eine
-  // gespeicherte Fassung 1 weiter rendert.
+  it('traegt bei Fassung 5 Pfand, Leergut, Bezahlt, Bezahlt aus, Summen und „Entnommen · Einkauf“ bis in den Monatsabschluss (Spez 3.80)', async () => {
+    const { client } = clientMitEiner({ data: { ...ZEILE_ROH, bericht_daten: BERICHT_ROH_V5 }, error: null, status: 200 })
+
+    const ergebnis = await ladeMonatsabschluss(client, 'm1')
+
+    expect(ergebnis?.berichtDaten.wareneingaenge).toEqual([{
+      wareneingangId: 'w1', lieferantBezeichnung: 'Getränke Meier', lieferdatum: '2026-08-15', summeCent: 2000,
+      betraege: { pfandCent: 330, pfandUnvollstaendig: true, leergutCent: null, bezahltCent: null, bezahltAus: 'tresor' },
+    }])
+    expect(ergebnis?.berichtDaten.einkaeufeSummen).toEqual({
+      anzahl: 1, wareCent: 2000, pfandCent: null, pfandUnvollstaendig: 1, leergutCent: null, leergutFehlt: 1,
+      bezahltCent: null, bezahltUnbekannt: 1, bezahltKasseCent: 0, bezahltTresorCent: null, ohneBezahltAus: 0,
+    })
+    expect(ergebnis?.berichtDaten.entnahmenEinkaufCent).toBe(1500)
+  })
+
+  it('stuerzt bei einer Fassung 5 ohne einkaeufe_summen nicht ab: Summen null, Hinweis in der Konsole', async () => {
+    // laut Datenbank unmoeglich; die Seite ruft die Abbildung ohne try.
+    const { einkaeufe_summen: _ohne, ...ohneSummen } = BERICHT_ROH_V5
+    const { client } = clientMitEiner({ data: { ...ZEILE_ROH, bericht_daten: ohneSummen }, error: null, status: 200 })
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const ergebnis = await ladeMonatsabschluss(client, 'm1')
+
+      expect(ergebnis?.berichtDaten.einkaeufeSummen).toBeNull()
+      expect(ergebnis?.berichtDaten.entnahmenEinkaufCent).toBe(1500)
+      expect(ergebnis?.berichtDaten.wareneingaenge[0]?.betraege?.pfandCent).toBe(330)
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  // Die Versionsweichen (F-57, Ergaenzung 3.10, Spez 3.80) pruefen die Faelle
+  // in src/lib/monatsbericht.test.ts, wo die Abbildung seit Spez 3.23 liegt;
+  // hier bleibt der Leseweg, und BERICHT_ROH (schema_version 1) misst, dass
+  // eine gespeicherte Fassung 1 weiter rendert.
+})
+
+describe('Monatsbericht und Wochenuebersicht teilen die Form der Einkaufszahlen (Spez 3.80)', () => {
+  it('sind Feld fuer Feld gleich, damit die Bausteine der Woche auch den Monat lesen', () => {
+    // Reine Typpruefung: tsc -b misst sie, Vitest laeuft nur hindurch.
+    expectTypeOf<MonatsberichtEinkaufSummen>().toEqualTypeOf<WochenEinkaufSummen>()
+    expectTypeOf<MonatsberichtEinkaufBetraege>().toEqualTypeOf<
+      Pick<WochenEinkauf, 'pfandCent' | 'pfandUnvollstaendig' | 'leergutCent' | 'bezahltCent' | 'bezahltAus'>
+    >()
+  })
 })
 
 describe('erzeugeMonatsabschluss', () => {

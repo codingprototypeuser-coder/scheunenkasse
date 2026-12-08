@@ -3,6 +3,7 @@ import {
   gegenzeichnungCsv, monatsabschlussCsv, ranglisteCsv, umsatzJePreislisteCsv, verspaeteteBonsCsv,
   wochenAbendeCsv, wochenEinkaeufeCsv,
 } from './csv'
+import { MONAT_KOPF_EINKAEUFE_V5, einkaufOhneBezahltAusKurz } from '../lib/monatsbericht'
 import type { Wochenuebersicht, AuswertungArtikelGesamt, AuswertungArtikelZeile, Monatsabschluss, VerspaeteterBon } from './typen'
 
 const BOM = '﻿'
@@ -85,7 +86,8 @@ describe('monatsabschlussCsv', () => {
       umsatzArtikel: [PILS],
       ranglisteArtikel: [{ artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l', menge: 12,
                            umsatzCent: 3600, rohertragCent: 1200, rohertragUnvollstaendig: false }],
-      wareneingaenge: [{ wareneingangId: 'w1', lieferantBezeichnung: 'Brauerei', lieferdatum: '2026-08-15', summeCent: 24000 }],
+      wareneingaenge: [{ wareneingangId: 'w1', lieferantBezeichnung: 'Brauerei', lieferdatum: '2026-08-15', summeCent: 24000, betraege: null }],
+      einkaeufeSummen: null, entnahmenEinkaufCent: null,
       kassenabschluesse: [{ kassenabschlussId: 'k1', zeitraumVon: '2026-08-15T16:00:00+00:00', zeitraumBis: '2026-08-15T22:00:00+00:00',
                             sollCent: 10000, istCent: 9950, differenzCent: -50, uebergabeCent: 7950,
                             korrigiert: true, gegengezeichnet: false, anlassArt: null, anlassNotiz: null }],
@@ -223,6 +225,300 @@ describe('monatsabschlussCsv', () => {
     expect(z).toContain(
       'Hinweise;Eine Abrechnung war ein Test oder eine Übung. Sie zählt in den Summen mit.;;;;;',
     )
+  })
+
+  // Spez 3.80: Bis Fassung 4 bleibt die Datei Zeichen fuer Zeichen, wie sie
+  // war. Die toContain-Pruefungen oben sagten nichts ueber zusaetzliche Zeilen.
+  describe('Fassung 1 bis 4 unverändert (Spez 3.80)', () => {
+    const DATEI_FASSUNG_1 = [
+      'Abschnitt;Bezeichnung;Zusatz;Menge;Betrag;Verdienst (Verkauf minus Einkauf);Merkmale',
+      'Gesamt;Umsatz gesamt;;;36,00;12,00;Verdienst unvollständig',
+      'Umsatz je Preisliste;Pils 0,5 l;Normale Preise;12;36,00;12,00;',
+      'Rangliste je Getränk;Pils 0,5 l;;12;36,00;12,00;',
+      'Einkäufe;Brauerei;15.08.2026;;240,00;;',
+      'Abrechnungen;15.08.2026, 18:00 bis 16.08.2026, 00:00;Erwartet;;100,00;;korrigiert',
+      'Abrechnungen;15.08.2026, 18:00 bis 16.08.2026, 00:00;Gezählt;;99,50;;korrigiert',
+      'Abrechnungen;15.08.2026, 18:00 bis 16.08.2026, 00:00;Unterschied;;-0,50;;korrigiert',
+      'Abrechnungen;15.08.2026, 18:00 bis 16.08.2026, 00:00;In den Tresor;;79,50;;korrigiert',
+      'Gesamt;Bei der Abrechnung in den Tresor;;;79,50;;',
+      'Gesamt;Zwischendurch in den Tresor;;;0,00;;',
+      'Gesamt;Insgesamt in den Tresor;;;79,50;;',
+      'Bestandsveränderung;Pils;;-12;;;',
+      'Hinweise;Ein Wareneingang wurde in einem anderen Monat erfasst.;;;;;',
+    ]
+
+    it('schreibt Fassung 1 Zeile für Zeile wie bisher', () => {
+      expect(zeilen(monatsabschlussCsv(abschluss, OHNE_ANLASS))).toEqual(DATEI_FASSUNG_1)
+    })
+
+    it('schreibt einen Bericht alter Form, dem die neuen Schlüssel ganz fehlen, wie Fassung 1', () => {
+      const alt: Monatsabschluss = {
+        ...abschluss,
+        berichtDaten: {
+          ...abschluss.berichtDaten,
+          einkaeufeSummen: undefined as unknown as Monatsabschluss['berichtDaten']['einkaeufeSummen'],
+          entnahmenEinkaufCent: undefined as unknown as Monatsabschluss['berichtDaten']['entnahmenEinkaufCent'],
+        },
+      }
+      expect(zeilen(monatsabschlussCsv(alt, OHNE_ANLASS))).toEqual(DATEI_FASSUNG_1)
+    })
+
+    it.each([1, 2, 3, 4])('schreibt bei Fassung %i je Einkauf eine Zeile und keine neuen Wörter', (schemaVersion) => {
+      const alt: Monatsabschluss = {
+        ...abschluss,
+        berichtDaten: { ...abschluss.berichtDaten, schemaVersion, pauschaleSummeCent: schemaVersion >= 4 ? 0 : null },
+      }
+      const z = zeilen(monatsabschlussCsv(alt, OHNE_ANLASS))
+      expect(z.filter((zeile) => zeile.startsWith('Einkäufe;'))).toEqual(['Einkäufe;Brauerei;15.08.2026;;240,00;;'])
+      expect(z.filter((zeile) => /Warenwert|Pfand;|Leergut|Bezahlt|bezahlt|Entnommen|unbekannt|nicht eingetragen/.test(zeile)))
+        .toEqual([])
+    })
+
+    it('schreibt eine Fassung 5 ohne lesbare Summen Zeichen für Zeichen wie Fassung 4', () => {
+      // Die Abbildung liefert einkaeufeSummen null, wenn der Schluessel in einer
+      // Fassung 5 fehlt oder unlesbar ist; dann ist die alte Datei die ehrliche.
+      // Gesetzte Betraege an der Zeile und eine Entnahme aendern daran nichts.
+      const fassung4: Monatsabschluss = {
+        ...abschluss,
+        berichtDaten: { ...abschluss.berichtDaten, schemaVersion: 4, pauschaleSummeCent: 0 },
+      }
+      const w = abschluss.berichtDaten.wareneingaenge[0]!
+      const kaputt: Monatsabschluss = {
+        ...fassung4,
+        berichtDaten: {
+          ...fassung4.berichtDaten,
+          schemaVersion: 5,
+          wareneingaenge: [{
+            ...w,
+            betraege: { pfandCent: 360, pfandUnvollstaendig: false, leergutCent: 150, bezahltCent: 24210, bezahltAus: 'tresor' },
+          }],
+          einkaeufeSummen: null,
+          entnahmenEinkaufCent: 3000,
+        },
+      }
+      expect(monatsabschlussCsv(kaputt, OHNE_ANLASS)).toBe(monatsabschlussCsv(fassung4, OHNE_ANLASS))
+      expect(zeilen(monatsabschlussCsv(fassung4, OHNE_ANLASS))).toEqual([
+        ...DATEI_FASSUNG_1.slice(0, 9),
+        'Gesamt;Pauschalen für Feiern;;;0,00;;',
+        ...DATEI_FASSUNG_1.slice(9),
+      ])
+    })
+  })
+
+  describe('Einkäufe ab Fassung 5 (Spez 3.80)', () => {
+    const W = abschluss.berichtDaten.wareneingaenge[0]!
+
+    // Drei Einkaeufe, je einer mit allem eingetragen (Kasse), mit Luecke im
+    // Pfand und ohne Leergut (Tresor) und einer von vor 3.79. Die Summen
+    // passen dazu, wie private.einkauf_summen sie liefert.
+    const GEMISCHT: Monatsabschluss = {
+      ...abschluss,
+      berichtDaten: {
+        ...abschluss.berichtDaten,
+        schemaVersion: 5,
+        pauschaleSummeCent: 0,
+        wareneingaenge: [
+          { ...W, wareneingangId: 'w1', lieferantBezeichnung: 'Getränke Meier', lieferdatum: '2026-08-03', summeCent: 2000,
+            betraege: { pfandCent: 360, pfandUnvollstaendig: false, leergutCent: 150, bezahltCent: 2210, bezahltAus: 'kasse' } },
+          { ...W, wareneingangId: 'w2', summeCent: 24000,
+            betraege: { pfandCent: 1200, pfandUnvollstaendig: true, leergutCent: null, bezahltCent: null, bezahltAus: 'tresor' } },
+          { ...W, wareneingangId: 'w3', lieferantBezeichnung: 'Markt', lieferdatum: '2026-08-20', summeCent: 500,
+            betraege: { pfandCent: null, pfandUnvollstaendig: true, leergutCent: null, bezahltCent: null, bezahltAus: null } },
+        ],
+        einkaeufeSummen: {
+          anzahl: 3, wareCent: 26500, pfandCent: null, pfandUnvollstaendig: 2, leergutCent: null, leergutFehlt: 2,
+          bezahltCent: null, bezahltUnbekannt: 2, bezahltKasseCent: 2210, bezahltTresorCent: null, ohneBezahltAus: 1,
+        },
+        entnahmenEinkaufCent: 3000,
+      },
+    }
+
+    // Alles eingetragen, eingetragenes „kein Pfand“, und aus dem Tresor kam
+    // ein Guthaben zurueck (mehr Leergut als Ware).
+    const BEKANNT: Monatsabschluss = {
+      ...GEMISCHT,
+      berichtDaten: {
+        ...GEMISCHT.berichtDaten,
+        wareneingaenge: [
+          { ...W, wareneingangId: 'w1', lieferantBezeichnung: 'Getränke Meier', lieferdatum: '2026-08-03', summeCent: 2000,
+            betraege: { pfandCent: 0, pfandUnvollstaendig: false, leergutCent: 150, bezahltCent: 1850, bezahltAus: 'kasse' } },
+          { ...W, wareneingangId: 'w2', summeCent: 500,
+            betraege: { pfandCent: 0, pfandUnvollstaendig: false, leergutCent: 1500, bezahltCent: -1000, bezahltAus: 'tresor' } },
+        ],
+        einkaeufeSummen: {
+          anzahl: 2, wareCent: 2500, pfandCent: 0, pfandUnvollstaendig: 0, leergutCent: 1650, leergutFehlt: 0,
+          bezahltCent: 850, bezahltUnbekannt: 0, bezahltKasseCent: 1850, bezahltTresorCent: -1000, ohneBezahltAus: 0,
+        },
+        entnahmenEinkaufCent: 1850,
+      },
+    }
+
+    /** Die Zeilen von den Einkaeufen bis vor die Abrechnungen. */
+    function einkaufsblock(z: string[]): string[] {
+      return z.slice(z.findIndex((zeile) => zeile.startsWith('Einkäufe;')), z.findIndex((zeile) => zeile.startsWith('Abrechnungen;')))
+    }
+
+    /** Die Zeile direkt unter „Insgesamt in den Tresor“. */
+    function unterInsgesamt(z: string[]): string | undefined {
+      return z[z.findIndex((zeile) => zeile.startsWith('Gesamt;Insgesamt in den Tresor;')) + 1]
+    }
+
+    it('schreibt je Einkauf vier Zeilen und die Gesamtzeilen; jede leere Zelle sagt, warum', () => {
+      expect(einkaufsblock(zeilen(monatsabschlussCsv(GEMISCHT, OHNE_ANLASS)))).toEqual([
+        'Einkäufe;03.08.2026, Getränke Meier;Warenwert;;20,00;;',
+        'Einkäufe;03.08.2026, Getränke Meier;Pfand;;3,60;;',
+        'Einkäufe;03.08.2026, Getränke Meier;Leergut;;1,50;;',
+        'Einkäufe;03.08.2026, Getränke Meier;Bezahlt;;22,10;;Bezahlt aus: Kasse',
+        'Einkäufe;15.08.2026, Brauerei;Warenwert;;240,00;;',
+        'Einkäufe;15.08.2026, Brauerei;Pfand;;12,00;;Pfand unvollständig',
+        'Einkäufe;15.08.2026, Brauerei;Leergut;;;;Leergut nicht eingetragen',
+        'Einkäufe;15.08.2026, Brauerei;Bezahlt;;;;Bezahlt unbekannt, Bezahlt aus: Tresor',
+        'Einkäufe;20.08.2026, Markt;Warenwert;;5,00;;',
+        'Einkäufe;20.08.2026, Markt;Pfand;;;;Pfand nicht eingetragen',
+        'Einkäufe;20.08.2026, Markt;Leergut;;;;Leergut nicht eingetragen',
+        'Einkäufe;20.08.2026, Markt;Bezahlt;;;;Bezahlt unbekannt, Bezahlt aus: nicht eingetragen',
+        'Gesamt;Einkäufe;Warenwert;;265,00;;',
+        'Gesamt;Einkäufe;Pfand;;;;Pfand unvollständig',
+        'Gesamt;Einkäufe;Leergut;;;;Leergut unvollständig',
+        'Gesamt;Einkäufe;Bezahlt;;;;Bezahlt unbekannt',
+        // Ein Einkauf ohne „Bezahlt aus“: Die Kassensumme ist eine Teilsumme und sagt es.
+        'Gesamt;Für Einkäufe aus der Kasse bezahlt;;;22,10;;1 Einkauf ohne „Bezahlt aus“',
+        'Gesamt;Entnommen · Einkauf;;;30,00;;',
+      ])
+    })
+
+    it('unterscheidet in den Gesamtzeilen 0,00, eine Lücke und „unbekannt“', () => {
+      const block = einkaufsblock(zeilen(monatsabschlussCsv(BEKANNT, OHNE_ANLASS)))
+      expect(block.filter((zeile) => zeile.startsWith('Gesamt;'))).toEqual([
+        'Gesamt;Einkäufe;Warenwert;;25,00;;',
+        'Gesamt;Einkäufe;Pfand;;0,00;;',
+        'Gesamt;Einkäufe;Leergut;;16,50;;',
+        'Gesamt;Einkäufe;Bezahlt;;8,50;;',
+        'Gesamt;Für Einkäufe aus der Kasse bezahlt;;;18,50;;',
+        'Gesamt;Entnommen · Einkauf;;;18,50;;',
+      ])
+      expect(block).toContain('Einkäufe;15.08.2026, Brauerei;Bezahlt;;-10,00;;Bezahlt aus: Tresor')
+      // Ein unbekannter Kassenanteil ist leer und heisst „unbekannt“.
+      const kasseUnbekannt: Monatsabschluss = {
+        ...BEKANNT,
+        berichtDaten: { ...BEKANNT.berichtDaten, einkaeufeSummen: { ...BEKANNT.berichtDaten.einkaeufeSummen!, bezahltKasseCent: null } },
+      }
+      expect(zeilen(monatsabschlussCsv(kasseUnbekannt, OHNE_ANLASS))).toContain('Gesamt;Für Einkäufe aus der Kasse bezahlt;;;;;unbekannt')
+    })
+
+    it('setzt „Für Einkäufe aus dem Tresor bezahlt“ direkt unter „Insgesamt in den Tresor“, auch negativ oder unbekannt', () => {
+      expect(unterInsgesamt(zeilen(monatsabschlussCsv(BEKANNT, OHNE_ANLASS))))
+        .toBe('Gesamt;Für Einkäufe aus dem Tresor bezahlt;;;-10,00;;')
+      expect(unterInsgesamt(zeilen(monatsabschlussCsv(GEMISCHT, OHNE_ANLASS))))
+        .toBe('Gesamt;Für Einkäufe aus dem Tresor bezahlt;;;;;unbekannt, 1 Einkauf ohne „Bezahlt aus“')
+      // Die Zeile gibt es genau einmal.
+      expect(zeilen(monatsabschlussCsv(GEMISCHT, OHNE_ANLASS)).filter((zeile) => zeile.includes('aus dem Tresor'))).toHaveLength(1)
+    })
+
+    it('kennzeichnet Kassen- und Tresorzeile mit der Kurzform, solange bei einem Teil „Bezahlt aus“ fehlt', () => {
+      // Die Summen sagen: drei Einkaeufe, zwei davon ohne „Bezahlt aus“. Die
+      // Gesamtzeilen lesen nur die Summen, die Liste darueber zaehlt hier nicht.
+      const mitSummen = (teil: { anzahl: number; ohneBezahltAus: number }): Monatsabschluss => ({
+        ...BEKANNT,
+        berichtDaten: {
+          ...BEKANNT.berichtDaten,
+          einkaeufeSummen: { ...BEKANNT.berichtDaten.einkaeufeSummen!, bezahltTresorCent: 0, ...teil },
+        },
+      })
+      const kurz = einkaufOhneBezahltAusKurz(2)
+      expect(kurz).toBe('2 Einkäufe ohne „Bezahlt aus“')
+      const z = zeilen(monatsabschlussCsv(mitSummen({ anzahl: 3, ohneBezahltAus: 2 }), OHNE_ANLASS))
+      expect(z).toContain(`Gesamt;Für Einkäufe aus der Kasse bezahlt;;;18,50;;${kurz}`)
+      expect(unterInsgesamt(z)).toBe(`Gesamt;Für Einkäufe aus dem Tresor bezahlt;;;0,00;;${kurz}`)
+      // Ein Merkmal, kein Satz: ohne Punkt, und der Satz der Seite steht nirgends.
+      expect(z.filter((zeile) => zeile.includes('woher das Geld kam'))).toEqual([])
+      // Und im Singular, genau bei 1.
+      expect(unterInsgesamt(zeilen(monatsabschlussCsv(mitSummen({ anzahl: 2, ohneBezahltAus: 1 }), OHNE_ANLASS))))
+        .toBe('Gesamt;Für Einkäufe aus dem Tresor bezahlt;;;0,00;;1 Einkauf ohne „Bezahlt aus“')
+    })
+
+    it('lässt Kassen- und Tresorzeile weg, wenn kein Einkauf „Bezahlt aus“ trägt', () => {
+      // einkauf_summen liefert dann 0 statt null; 0,00 waere eine Behauptung.
+      const ohneQuelle: Monatsabschluss = {
+        ...BEKANNT,
+        berichtDaten: {
+          ...BEKANNT.berichtDaten,
+          wareneingaenge: BEKANNT.berichtDaten.wareneingaenge.map((w) => ({ ...w, betraege: { ...w.betraege!, bezahltAus: null } })),
+          einkaeufeSummen: { ...BEKANNT.berichtDaten.einkaeufeSummen!, bezahltKasseCent: 0, bezahltTresorCent: 0, ohneBezahltAus: 2 },
+        },
+      }
+      const z = zeilen(monatsabschlussCsv(ohneQuelle, OHNE_ANLASS))
+      expect(z.filter((zeile) => /aus der Kasse|aus dem Tresor/.test(zeile))).toEqual([])
+      expect(unterInsgesamt(z)).toBe('Bestandsveränderung;Pils;;-12;;;')
+      expect(z).toContain('Gesamt;Einkäufe;Bezahlt;;8,50;;')
+    })
+
+    it('schreibt ohne Einkauf die Summen 0,00 und „Entnommen · Einkauf“, aber keine Kassen- und Tresorzeile', () => {
+      const leer = (entnahmenEinkaufCent: number | null): Monatsabschluss => ({
+        ...BEKANNT,
+        berichtDaten: {
+          ...BEKANNT.berichtDaten,
+          wareneingaenge: [],
+          einkaeufeSummen: {
+            anzahl: 0, wareCent: 0, pfandCent: 0, pfandUnvollstaendig: 0, leergutCent: 0, leergutFehlt: 0,
+            bezahltCent: 0, bezahltUnbekannt: 0, bezahltKasseCent: 0, bezahltTresorCent: 0, ohneBezahltAus: 0,
+          },
+          entnahmenEinkaufCent,
+        },
+      })
+      const gesamt = (z: string[]) => z.filter((zeile) => /^Gesamt;(Einkäufe|Entnommen|Für Einkäufe)/.test(zeile))
+      expect(gesamt(zeilen(monatsabschlussCsv(leer(3000), OHNE_ANLASS)))).toEqual([
+        'Gesamt;Einkäufe;Warenwert;;0,00;;',
+        'Gesamt;Einkäufe;Pfand;;0,00;;',
+        'Gesamt;Einkäufe;Leergut;;0,00;;',
+        'Gesamt;Einkäufe;Bezahlt;;0,00;;',
+        'Gesamt;Entnommen · Einkauf;;;30,00;;',
+      ])
+      expect(zeilen(monatsabschlussCsv(leer(0), OHNE_ANLASS))).toContain('Gesamt;Entnommen · Einkauf;;;0,00;;')
+      // Ohne lesbaren Wert fuer die Entnahmen entfaellt die Zeile, statt 0,00 zu behaupten.
+      expect(monatsabschlussCsv(leer(null), OHNE_ANLASS)).not.toContain('Entnommen')
+      expect(unterInsgesamt(zeilen(monatsabschlussCsv(leer(3000), OHNE_ANLASS)))).toBe('Bestandsveränderung;Pils;;-12;;;')
+    })
+
+    it('schreibt eine Fassung 5, in der eine Zeile keine Beträge trägt, Zeichen für Zeichen wie Fassung 4', () => {
+      // Laut Abbildung traegt ab Fassung 5 jede Zeile Betraege. Fehlen sie
+      // trotzdem, waehlt die Weiche (einkaeufeAbFassung5) wie Bildschirm, Druck
+      // und Teiltext die alte Form: keine Gesamtzeilen der Einkaeufe, keine
+      // Kassen- und keine Tresorzeile, auch wenn die Summen sie truegen.
+      const [erste, zweite] = BEKANNT.berichtDaten.wareneingaenge
+      const ohneBetraege: Monatsabschluss = {
+        ...BEKANNT,
+        berichtDaten: { ...BEKANNT.berichtDaten, wareneingaenge: [erste!, { ...zweite!, betraege: null }] },
+      }
+      const fassung4: Monatsabschluss = {
+        ...BEKANNT,
+        berichtDaten: {
+          ...BEKANNT.berichtDaten,
+          schemaVersion: 4,
+          wareneingaenge: [{ ...erste!, betraege: null }, { ...zweite!, betraege: null }],
+          einkaeufeSummen: null,
+          entnahmenEinkaufCent: null,
+        },
+      }
+      expect(monatsabschlussCsv(ohneBetraege, OHNE_ANLASS)).toBe(monatsabschlussCsv(fassung4, OHNE_ANLASS))
+      const z = zeilen(monatsabschlussCsv(ohneBetraege, OHNE_ANLASS))
+      expect(z.filter((zeile) => zeile.startsWith('Einkäufe;'))).toEqual([
+        'Einkäufe;Getränke Meier;03.08.2026;;20,00;;',
+        'Einkäufe;Brauerei;15.08.2026;;5,00;;',
+      ])
+      expect(z.filter((zeile) => /aus der Kasse|aus dem Tresor|Entnommen|Gesamt;Einkäufe/.test(zeile))).toEqual([])
+    })
+
+    it('nennt die Beträge mit den Spaltenwörtern der Seite und hält die Reihenfolge der übrigen Abschnitte', () => {
+      const z = zeilen(monatsabschlussCsv(GEMISCHT, OHNE_ANLASS))
+      const zusaetze = new Set(z.filter((zeile) => zeile.startsWith('Einkäufe;')).map((zeile) => zeile.split(';')[2]))
+      expect([...zusaetze]).toEqual(['Warenwert', 'Pfand', 'Leergut', 'Bezahlt'])
+      for (const wort of zusaetze) expect(MONAT_KOPF_EINKAEUFE_V5).toContain(wort)
+      expect(z[0]).toBe('Abschnitt;Bezeichnung;Zusatz;Menge;Betrag;Verdienst (Verkauf minus Einkauf);Merkmale')
+      // Die Pauschalensumme bleibt direkt vor den Tresorzeilen (Spez 3.52).
+      expect(z[z.indexOf('Gesamt;Pauschalen für Feiern;;;0,00;;') + 1]).toBe('Gesamt;Bei der Abrechnung in den Tresor;;;79,50;;')
+      expect(z.at(-1)).toBe('Hinweise;Ein Wareneingang wurde in einem anderen Monat erfasst.;;;;;')
+    })
   })
 })
 

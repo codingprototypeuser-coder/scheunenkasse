@@ -260,3 +260,113 @@ F-72 und F-73). Der Text oben bleibt, wie er entschieden wurde.
 - **Der Teilen-Text** schreibt „bezahlt unbekannt“, wenn sich „Bezahlt“ nicht
   ausrechnen lässt, und die Zeile hängt an der Zahl der Einkäufe, nicht am
   Betrag: Auch ein Einkauf mit dem Warenwert 0 (nur Leergut zurück) zählt.
+
+## Nachtrag: PR 3 (Spez 3.80)
+
+Gebaut am 08.12.2026 auf das Wort des Inhabers „Ja, fang mit PR 3 an“. Das
+Nichtziel oben („die Monatsabrechnung. Sie bekommt dieselben Zahlen mit
+`schema_version` 5 vor dem 01.01.2027.“) ist damit eingelöst; der Rollout
+oben („Kein Redeploy einer Edge Function“) gilt für diesen Teil nicht.
+
+- **Datenbank:** `monatsabschluss_buchen` schreibt Fassung 5
+  (`20261208110000_monatsbericht_pfand.sql`) und hängt nur an: fünf Schlüssel
+  je Einkauf aus `private.einkauf_zeilen` (`pfand_cent`,
+  `pfand_unvollstaendig`, `leergut_cent`, `bezahlt_cent`, `bezahlt_aus`), die
+  Liste nach Einkaufstag geordnet, `einkaeufe_summen` gleich
+  `private.einkauf_summen` und `entnahmen_einkauf_cent` mit dem Filter von
+  `geld.entnahme_je_zweck.einkauf`. `440_monatsbericht_pfand.sql` hält Monat
+  und Woche über dieselben Tage gleich, Zeile für Zeile, in den Summen und bei
+  der Entnahme; `232`, `310` und `400` halten jetzt 5 fest.
+- **Die Tresorzeile heißt „Für Einkäufe aus dem Tresor bezahlt“, nicht
+  „davon aus dem Tresor“** (so der Plan). „Insgesamt in den Tresor“ ist Geld,
+  das hineinging, nach `zeitraum_von` und `uebergeben_am`; die neue Zeile ist
+  Geld, das herausging, nach dem Einkaufstag, oft aus früheren Monaten, und
+  sie kann negativ oder unbekannt sein. Ein „davon“ lüde zum Abziehen ein, also
+  zu einem Tresorbestand, den die App nicht führt. Sie steht als eigene, nicht
+  fette Zeile direkt unter „Insgesamt in den Tresor“, ohne Schlusspunkt, und
+  folgt derselben Regel wie „Davon aus der Kasse …“ (`einkaufMitBezahltAus`),
+  hängt also auch am Ergebnis der Weiche (nächster Punkt).
+- **Die Tresorzeile als Teilsumme** (eigene Entscheidung, vom Inhaber
+  korrigierbar). Fehlt bei einem Teil der Einkäufe „Bezahlt aus“, zählt die
+  Zeile nur die Einkäufe mit „Tresor“. Deshalb steht direkt unter ihr „Bei 1
+  Einkauf fehlt, woher das Geld kam.“ bzw. „Bei n Einkäufen fehlt, woher das
+  Geld kam.“, auf der Detailseite, im Druck, im Mail-PDF und im Teilen-Text,
+  nur wenn die Zeile erscheint und mindestens ein Einkauf ohne „Bezahlt aus“
+  ist. Auf Seite, Druck und PDF steht derselbe Satz weiter auch unter der
+  Einkaufstabelle, er wiederholt sich dort also; der Teilen-Text hat ihn nur
+  unter der Tresorzeile. Anlass: Der erste Bericht der Fassung 5 (Dezember
+  2026) enthält in prod sehr wahrscheinlich den Einkauf vom 05.12., der vor
+  „Bezahlt aus“ erfasst wurde. Ohne den Satz stünde die Teilsumme ohne
+  Kennzeichen in diesem Bericht und in der Kopie, die als PDF hinausgeht.
+- **Die Weiche ist eine Funktion, nicht die Fassung.** `einkaeufeAbFassung5`
+  in `src/lib/monatsbericht.ts` entscheidet für Detailseite, Druck, Mail, CSV
+  und Teilen-Text, ob ein Bericht die Einkäufe in der neuen Form zeigt, und an
+  ihrem Ergebnis hängt die Tresorzeile. Sie fragt nach lesbaren Summen, nicht
+  nach der Nummer: In Fassung 5 heißt `null` „nicht eingetragen“ oder „Summe
+  mit Lücke“, in den älteren kannte der Bericht den Wert nicht; an `null` lässt
+  sich das nicht unterscheiden. Fassung 1 bis 4 zeigen deshalb nirgends etwas
+  Neues, und eine Fassung 5 mit unlesbaren Summen fällt auf die alte Tabelle
+  zurück. `berichtDatenAusRoh` wirft für die neuen Felder nie; es setzt sie mit
+  einer Warnung in der Konsole auf `null`.
+- **Eine Quelle für die Wörter, zwei Formen.** `BEZAHLQUELLE_NAME` zog nach
+  `src/lib/monatsbericht.ts`, `src/lib/bezahlquelle.ts` reicht es weiter. So
+  bleibt die Liste der geteilten Module bei sieben, und weder
+  `scripts/funktion-importe.mjs` noch CLAUDE.md ändern sich. Die Bedingungen
+  der Sätze stehen an einem Ort: `EinkaufSaetze` nimmt sie für Woche und Monat
+  aus `einkaufMitBezahltAus` und `einkaufAbweichungCent` in `monatsbericht.ts`,
+  denselben, die `einkaufSaetze` benutzt. Der Wortlaut hat zwei Formen: JSX in
+  `wochenuebersichtTeile.tsx` (Seite und Druck, auch für den Monat) und
+  Zeichenketten in `monatsbericht.ts` (`einkaufSaetze`, `einkaufTresorZeile`
+  und die Texthelfer für PDF, CSV und Teilen); Tests halten den Wortlaut der
+  Bausteine gleich mit `einkaufSaetze`, und die Wendungen sind per `grep -F`
+  bytegenau gegen die Woche geprüft. Die vier Zellbausteine der Woche
+  verlangen nur noch die Felder, die sie lesen, und `EinkaufSaetze` nimmt eine
+  unbekannte Entnahme (`null`): Dann entfallen „gebucht“ und die Abweichung,
+  statt mit 0 zu rechnen.
+- **Gemessen** am 08.12.2026 in Chromium, WebKit und Firefox mit gebautem CSS,
+  sechs Einkäufe mit „Getränkegroßhandel Müller“, „12,34 €, unvollständig“,
+  einem negativen „Bezahlt“ und 2.857,21 € in der Summe: Bildschirm bei 768 px
+  (736 px Inhalt) mindestens 669,5 px, mit „Getränkefachgroßhandel Hoffmann“
+  und einem fünfstelligen Warenwert 678,4 px; bei 1024 px 669,5 px auf 992 px;
+  Karten bei 390 px ohne Überlauf. Druck bei 680 px (632 px nutzbar)
+  mindestens 591,8 px, im Belastungsfall 599,6 px. Ohne kleinere Schrift und
+  ohne Trennung braucht die Tabelle 753,5 px: am Bildschirm 17 px, im Druck
+  121 px zu breit. Nicht gemessen: die laufende App mit Shell und ein echter
+  Druckdialog.
+- **Mail-PDF:** Tabelle mit sieben Spalten, darunter die vier Summen als
+  Paare mit den Beschriftungen „Summe Warenwert“, „Summe Pfand“, „Summe
+  Leergut“ und „Summe Bezahlt“. Paare, weil das PDF keine Fußzeile kennt und
+  eine letzte Tabellenzeile sich wie ein Einkauf läse (Paare und Beschriftung
+  eigene Entscheidung, vom Inhaber korrigierbar). Die Tresorzeile steht als
+  Satz im Abschnitt „Summen“, darunter, wo sie eine Teilsumme ist, der Satz
+  dazu (oben). Die Versandfunktion prüft Fassung 5 vor dem Setzen streng (fehlender Schlüssel,
+  fremder „Bezahlt aus“, unlesbare Summen) und macht daraus einen Fehlversuch,
+  denn „nicht eingetragen“ wäre im PDF eine Behauptung. Neu für alle
+  Fassungen: `schema_version` muss eine ganze Zahl sein.
+- **CSV:** eine Tabelle mit sieben Spalten wie bisher, je Einkauf vier Zeilen
+  („Warenwert“, „Pfand“, „Leergut“, „Bezahlt“ unter „Zusatz“), Merkmale statt
+  leerer Zahlen, Gesamtzeilen samt „Für Einkäufe aus der Kasse bezahlt“ (neu
+  geprägt, vom Inhaber korrigierbar), „Entnommen · Einkauf“ und der
+  Tresorzeile unter „Insgesamt in den Tresor“. Fehlt bei einem Teil der
+  Einkäufe „Bezahlt aus“, tragen Kassen- und Tresorzeile das Merkmal „1
+  Einkauf ohne „Bezahlt aus““ bzw. „n Einkäufe ohne „Bezahlt aus““, neben
+  „unbekannt“ mit „, “ verbunden (etwa „unbekannt, 1 Einkauf ohne „Bezahlt
+  aus““), deshalb ohne Komma und Schlusspunkt. Ohne Einkauf vier
+  Gesamtzeilen mit 0,00, wie die Pauschalen ab Fassung 4.
+- **Teilen:** „Einkäufe: Warenwert <Betrag>, bezahlt <Betrag>“ wie die Woche,
+  aus den Summen, und die Tresorzeile unter „Insgesamt in den Tresor“,
+  darunter, wo sie eine Teilsumme ist, „Bei 1 Einkauf fehlt, woher das Geld
+  kam.“ bzw. „Bei n Einkäufen fehlt, woher das Geld kam.“; sonst bleibt der
+  Text kurz.
+- **Hilfe und „Was ist neu“:** zwei Sätze im Glossar „Warenwert und Bezahlt“,
+  ein Satz unter „Was ist neu“; die Karte „Monatsabrechnung“ bleibt.
+- **Rollout:** `mail-versand` aus dem Checkout des Branches vor dem prod-Push
+  und vor dem Merge in dev und prod neu deployen, dann `db push`, sofort
+  danach der Merge
+  (Runbook, „Monatsabrechnung mit Pfand (Spez 3.80): Reihenfolge für diesen
+  Merge“). Ein alter Stand der Funktion lässt das Neue still weg, und
+  „Erneut versuchen“ holt die Mail nicht zurück. Testmails vorher ankündigen.
+- **Offen:** die Inhaberfrage aus 3.79 zum negativen „Bezahlt“ aus der Kasse,
+  die auch den Monat trifft. Entschieden ist dagegen, dass Seite, Druck, PDF
+  und Teilen die Tresorzeile als Teilsumme kennzeichnen, wie die CSV (oben,
+  „Die Tresorzeile als Teilsumme“).

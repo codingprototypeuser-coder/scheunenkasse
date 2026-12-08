@@ -10,16 +10,22 @@ import { Druckseite } from '../../druck/Druckseite'
 import { artikelName, merkmaleText } from '../../lib/artikelname'
 import { Getraenkename } from '../../components/Getraenkename'
 import { PAUSCHALEN_TITEL } from '../../lib/bargeldtext'
-import { formatiereDatum, formatiereZeitpunkt, monatName } from '../../lib/datetime'
+import { formatiereDatum, formatiereTagMitWochentag, formatiereZeitpunkt, monatName } from '../../lib/datetime'
 import {
   MONAT_KOPF_UMSATZ, MONAT_KOPF_RANGLISTE, MONAT_KOPF_LIEFERUNGEN, MONAT_KOPF_ABRECHNUNGEN,
   MONAT_KOPF_ZWISCHENUEBERGABEN, MONAT_KOPF_BESTAND, MONAT_LEER_VERKAUF, MONAT_LEER_LIEFERUNGEN,
   MONAT_LEER_ABRECHNUNGEN, MONAT_LEER_ZWISCHENUEBERGABEN, MONAT_LEER_BESTAND, MONAT_KOPF_PAUSCHALEN,
-  MONAT_LEER_PAUSCHALEN,
+  MONAT_LEER_PAUSCHALEN, MONAT_KOPF_EINKAEUFE_V5, EINKAUF_TRESOR_TITEL, EINKAUF_UNBEKANNT, einkaeufeAbFassung5,
+  einkaufTresorLueckeSatz, einkaufTresorZeigen,
 } from '../../lib/monatsbericht'
+import type { MonatsberichtEinkaufSummen, MonatsberichtEinkaufZeileV5 } from '../../lib/monatsbericht'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
 import type { Monatsabschluss } from '../../auswertung/typen'
+import {
+  EinkaufBezahlt, EinkaufBezahltAus, EinkaufLeergut, EinkaufPfand, EinkaufSaetze, EinkaufSaetzeOhneEinkauf,
+  EinkaufSummeBezahlt, EinkaufSummeLeergut, EinkaufSummePfand, EinkaufSummeWarenwert,
+} from '../verwaltung/wochenuebersichtTeile'
 
 /**
  * Die Druckansicht des Monatsabschlusses (F-64, F-67), Route
@@ -34,14 +40,87 @@ import type { Monatsabschluss } from '../../auswertung/typen'
  *
  * Plain <table> ohne .kartenliste (A4 < 48rem), <thead> je Seite wiederholt
  * print.css.
+ *
+ * EINKAEUFE AB FASSUNG 5 (Spez 3.80) wie am Bildschirm
+ * (MonatsabschlussDetail.tsx) und im Druck der Wochenuebersicht: sieben
+ * Spalten, Summenzeile und die Saetze darunter, Zellinhalte und Saetze aus
+ * wochenuebersichtTeile.tsx. Die Weiche ist einkaeufeAbFassung5
+ * (src/lib/monatsbericht.ts), nie die Fassung; Fassung 1 bis 4 drucken die
+ * alte Tabelle unveraendert, ebenso eine Fassung 5, deren Summen unlesbar
+ * sind oder in der eine Zeile keine Betraege traegt, dann auch ohne
+ * Tresorzeile.
  */
 
 const TH = 'py-2'
 const TD = 'py-1'
 
+/*
+ * SIEBEN SPALTEN AUF A4 HOCH nur mit text-sm an der Tabelle und Trennung im
+ * Geschaeft, wie DruckWochenuebersicht.tsx. Die Datumsspalte ist dieselbe
+ * wie dort, mit Wochentag. Fuer den Monat gemessen am 08.12.2026 (Chromium,
+ * WebKit und Firefox mit gebautem CSS, Druckmedium bei 680 px, nutzbar
+ * 632 px), sechs Einkaeufe mit „Getränkegroßhandel Müller“, „12,34 €,
+ * unvollständig“ und 2.857,21 in der Summe: mindestens 591,8 px; mit
+ * „Getränkefachgroßhandel Hoffmann“ und einem fuenfstelligen Warenwert
+ * 599,6 px. Ohne text-sm und Trennung 753,5 px, 121 px zu breit.
+ */
+function EinkaeufeAbFassung5({
+  summen,
+  zeilen,
+  entnommenCent,
+}: {
+  summen: MonatsberichtEinkaufSummen
+  zeilen: MonatsberichtEinkaufZeileV5[]
+  entnommenCent: number | null
+}) {
+  if (zeilen.length === 0) {
+    return (
+      <>
+        <p>{MONAT_LEER_LIEFERUNGEN}</p>
+        {entnommenCent !== null && <EinkaufSaetzeOhneEinkauf entnommenEinkaufCent={entnommenCent} />}
+      </>
+    )
+  }
+  return (
+    <>
+      <table aria-label="Einkäufe" className="w-full border-collapse text-left text-sm">
+        <thead><tr className="border-b border-rand">
+          {MONAT_KOPF_EINKAEUFE_V5.map((k) => <th key={k} scope="col" className={TH}>{k}</th>)}
+        </tr></thead>
+        <tbody>
+          {zeilen.map((w) => (
+            <tr key={w.wareneingangId} className="border-b border-rand">
+              <td className={TD}>{formatiereTagMitWochentag(w.lieferdatum)}</td>
+              <td className={`${TD} hyphens-auto`}>{w.lieferantBezeichnung}</td>
+              <td className={TD}><Betrag cent={w.summeCent} /></td>
+              <td className={TD}><EinkaufPfand einkauf={w.betraege} /></td>
+              <td className={TD}><EinkaufLeergut einkauf={w.betraege} /></td>
+              <td className={TD}><EinkaufBezahlt einkauf={w.betraege} /></td>
+              <td className={TD}><EinkaufBezahltAus einkauf={w.betraege} /></td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="border-t-2 border-rand font-semibold">
+            <td colSpan={2} className={TD}>Summe</td>
+            <td className={TD}><EinkaufSummeWarenwert summen={summen} /></td>
+            <td className={TD}><EinkaufSummePfand summen={summen} /></td>
+            <td className={TD}><EinkaufSummeLeergut summen={summen} /></td>
+            <td className={TD}><EinkaufSummeBezahlt summen={summen} /></td>
+            <td className={TD} />
+          </tr>
+        </tfoot>
+      </table>
+      <EinkaufSaetze summen={summen} entnommenEinkaufCent={entnommenCent} druck />
+    </>
+  )
+}
+
 function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
   const b = abschluss.berichtDaten
   const hinweise = berichtHinweise(b)
+  const einkaeufe = einkaeufeAbFassung5(b)
+  const tresorLuecke = einkaufTresorLueckeSatz(einkaeufe?.summen ?? null)
   return (
     <>
       <Druckkopf
@@ -113,7 +192,9 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
 
       <section>
         <h2 className="text-lg font-medium">Einkäufe</h2>
-        {b.wareneingaenge.length === 0 ? (
+        {einkaeufe !== null ? (
+          <EinkaeufeAbFassung5 summen={einkaeufe.summen} zeilen={einkaeufe.zeilen} entnommenCent={b.entnahmenEinkaufCent} />
+        ) : b.wareneingaenge.length === 0 ? (
           <p>{MONAT_LEER_LIEFERUNGEN}</p>
         ) : (
           <table aria-label="Einkäufe" className="w-full border-collapse text-left">
@@ -165,6 +246,12 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
         <p>Bei der Abrechnung in den Tresor: <Betrag cent={b.uebergabeAbschlussCent} /></p>
         <p>Zwischendurch in den Tresor: <Betrag cent={b.uebergabeZwischenCent} /></p>
         <p><strong>Insgesamt in den Tresor: <Betrag cent={b.uebergabeSummeCent} /></strong></p>
+        {/* Spez 3.80: eigene Zeile, kein „davon“; Weiche, Regel und Wortlaut
+            wie am Bildschirm, darunter ebenso der Hinweis auf eine Teilsumme. */}
+        {einkaeufe !== null && einkaufTresorZeigen(einkaeufe.summen) && (
+          <p>{EINKAUF_TRESOR_TITEL}: <Betrag cent={einkaeufe.summen.bezahltTresorCent} unbekannt={EINKAUF_UNBEKANNT} /></p>
+        )}
+        {tresorLuecke !== null && <p>{tresorLuecke}</p>}
         {b.zwischenuebergaben.length === 0 ? (
           <p>{MONAT_LEER_ZWISCHENUEBERGABEN}</p>
         ) : (

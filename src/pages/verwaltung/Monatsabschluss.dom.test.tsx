@@ -53,6 +53,8 @@ function berichtDaten(teil: Partial<MonatsberichtDaten> = {}): MonatsberichtDate
     umsatzArtikel: [],
     ranglisteArtikel: [],
     wareneingaenge: [],
+    einkaeufeSummen: null,
+    entnahmenEinkaufCent: null,
     kassenabschluesse: [],
     uebergabeSummeCent: 700,
     uebergabeAbschlussCent: 700,

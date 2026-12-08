@@ -209,6 +209,136 @@ export const BERICHT_V4 = {
   ],
 } satisfies BerichtDatenRoh
 
+/**
+ * Die Einkaeufe der Fassung 5 (Spez 3.80), einer je Lueckenfall. Form und
+ * Rechnung wie private.einkauf_zeilen: bezahlt_cent = Ware + Pfand - Leergut,
+ * nur wenn Pfand vollstaendig und Leergut eingetragen ist. Nach Einkaufstag
+ * geordnet.
+ */
+const EINKAUF_VOLLSTAENDIG = {
+  wareneingang_id: '0b6c1c9e-2f0e-4c39-9d43-1f1e1c2a0211',
+  lieferant_bezeichnung: 'Getränke Hoffmann',
+  lieferdatum: '2026-11-04',
+  summe_cent: 18990,
+  pfand_cent: 3420,
+  pfand_unvollstaendig: false,
+  leergut_cent: 1500,
+  bezahlt_cent: 20910,
+  bezahlt_aus: 'kasse',
+}
+/** Pfand nur an einem Teil der Positionen, Leergut nicht eingetragen: Bezahlt unbekannt. */
+const EINKAUF_PFAND_TEILWEISE = {
+  wareneingang_id: '0b6c1c9e-2f0e-4c39-9d43-1f1e1c2a0212',
+  lieferant_bezeichnung: 'Brauhaus Kessler',
+  lieferdatum: '2026-11-12',
+  summe_cent: 9600,
+  pfand_cent: 1200,
+  pfand_unvollstaendig: true,
+  leergut_cent: null,
+  bezahlt_cent: null,
+  bezahlt_aus: 'tresor',
+}
+/** Ein Einkauf von vor 3.79: weder Pfand noch Leergut noch „Bezahlt aus“. */
+const EINKAUF_ALT = {
+  wareneingang_id: '0b6c1c9e-2f0e-4c39-9d43-1f1e1c2a0213',
+  lieferant_bezeichnung: 'Großmarkt Weber',
+  lieferdatum: '2026-11-18',
+  summe_cent: 4550,
+  pfand_cent: null,
+  pfand_unvollstaendig: true,
+  leergut_cent: null,
+  bezahlt_cent: null,
+  bezahlt_aus: null,
+}
+/** Mehr Leergut zurueck als Ware und Pfand: Bezahlt ist negativ (1200 + 0 - 3300). */
+const EINKAUF_GUTHABEN = {
+  wareneingang_id: '0b6c1c9e-2f0e-4c39-9d43-1f1e1c2a0214',
+  lieferant_bezeichnung: 'Getränke Hoffmann',
+  lieferdatum: '2026-11-26',
+  summe_cent: 1200,
+  pfand_cent: 0,
+  pfand_unvollstaendig: false,
+  leergut_cent: 3300,
+  bezahlt_cent: -2100,
+  bezahlt_aus: 'kasse',
+}
+
+/**
+ * Fassung 5 (Spez 3.80) mit jedem Lueckenfall. Die Summen rechnet
+ * private.einkauf_summen: Pfand, Leergut und Bezahlt haben je eine Luecke und
+ * sind null; der Kassenanteil ist bekannt (20910 - 2100), der Tresoranteil
+ * nicht (der Tresoreinkauf hat kein Bezahlt). Ein Einkauf ohne „Bezahlt aus“,
+ * also keine Abweichung.
+ */
+export const BERICHT_V5 = {
+  ...BERICHT_V4,
+  schema_version: 5,
+  wareneingaenge: [EINKAUF_VOLLSTAENDIG, EINKAUF_PFAND_TEILWEISE, EINKAUF_ALT, EINKAUF_GUTHABEN],
+  einkaeufe_summen: {
+    anzahl: 4,
+    ware_cent: 34340,
+    pfand_cent: null,
+    pfand_unvollstaendig: 2,
+    leergut_cent: null,
+    leergut_fehlt: 2,
+    bezahlt_cent: null,
+    bezahlt_unbekannt: 2,
+    bezahlt_kasse_cent: 18810,
+    bezahlt_tresor_cent: null,
+    ohne_bezahlt_aus: 1,
+  },
+  entnahmen_einkauf_cent: 20000,
+} satisfies BerichtDatenRoh
+
+/**
+ * Fassung 5, jeder Einkauf mit „Bezahlt aus“ und alles eingetragen: Summen als
+ * Betraege, der Tresoranteil negativ (das Guthaben kam in den Tresor), und
+ * aus der Kasse 209,10 gegen 200,00 gebucht, also eine Abweichung von 9,10.
+ * Abweichung und Lueckenfaelle passen nicht in einen Bericht: Der Satz
+ * verlangt, dass jeder Einkauf „Bezahlt aus“ traegt.
+ */
+export const BERICHT_V5_ABWEICHUNG = {
+  ...BERICHT_V5,
+  wareneingaenge: [EINKAUF_VOLLSTAENDIG, { ...EINKAUF_GUTHABEN, bezahlt_aus: 'tresor' }],
+  einkaeufe_summen: {
+    anzahl: 2,
+    ware_cent: 20190,
+    pfand_cent: 3420,
+    pfand_unvollstaendig: 0,
+    leergut_cent: 4800,
+    leergut_fehlt: 0,
+    bezahlt_cent: 18810,
+    bezahlt_unbekannt: 0,
+    bezahlt_kasse_cent: 20910,
+    bezahlt_tresor_cent: -2100,
+    ohne_bezahlt_aus: 0,
+  },
+  entnahmen_einkauf_cent: 20000,
+} satisfies BerichtDatenRoh
+
+/**
+ * Fassung 5 ohne Einkauf, aber mit gebuchter Entnahme fuer einen Einkauf. Die
+ * Summen sind 0, nicht null (private.einkauf_summen ueber keine Zeile).
+ */
+export const BERICHT_V5_OHNE_EINKAUF = {
+  ...BERICHT_V5,
+  wareneingaenge: [],
+  einkaeufe_summen: {
+    anzahl: 0,
+    ware_cent: 0,
+    pfand_cent: 0,
+    pfand_unvollstaendig: 0,
+    leergut_cent: 0,
+    leergut_fehlt: 0,
+    bezahlt_cent: 0,
+    bezahlt_unbekannt: 0,
+    bezahlt_kasse_cent: 0,
+    bezahlt_tresor_cent: 0,
+    ohne_bezahlt_aus: 0,
+  },
+  entnahmen_einkauf_cent: 3500,
+} satisfies BerichtDatenRoh
+
 function monatsabrechnung(version: number, bericht: BerichtDatenRoh, begruendung: string | null): MonatsabrechnungDatenRoh {
   return {
     monatsabrechnung: {
@@ -228,12 +358,29 @@ export const DATEN_MONAT = monatsabrechnung(1, BERICHT_V3, null)
 export const DATEN_MONAT_NEU = monatsabrechnung(2, BERICHT_V3, 'Eine Lieferung kam nachträglich dazu.')
 /** Erste Erzeugung, Bericht in Fassung 4 (mit Pauschale). */
 export const DATEN_MONAT_V4 = monatsabrechnung(1, BERICHT_V4, null)
-/** Die vier Fassungen von bericht_daten, je als erste Erzeugung. */
+/** Erste Erzeugung, Bericht in Fassung 5 mit jedem Lueckenfall. */
+export const DATEN_MONAT_V5 = monatsabrechnung(1, BERICHT_V5, null)
+/** Fassung 5, alles eingetragen, mit Abweichung. */
+export const DATEN_MONAT_V5_ABWEICHUNG = monatsabrechnung(1, BERICHT_V5_ABWEICHUNG, null)
+/** Fassung 5 ohne Einkauf, mit gebuchter Entnahme fuer einen Einkauf. */
+export const DATEN_MONAT_V5_OHNE_EINKAUF = monatsabrechnung(1, BERICHT_V5_OHNE_EINKAUF, null)
+/** Die fuenf Fassungen von bericht_daten, je als erste Erzeugung. */
 export const DATEN_MONAT_FASSUNGEN: readonly MonatsabrechnungDatenRoh[] = [
   monatsabrechnung(1, BERICHT_V1, null),
   monatsabrechnung(1, BERICHT_V2, null),
   monatsabrechnung(1, BERICHT_V3, null),
   DATEN_MONAT_V4,
+  DATEN_MONAT_V5,
+]
+/**
+ * Alle Faelle der Fassung 5. DATEN_MONAT_FASSUNGEN nimmt nur den ersten mit;
+ * wer ueber alle Blaetter prueft (null, NaN, undefined, Gedankenstrich, PDF),
+ * nimmt diese Liste dazu.
+ */
+export const DATEN_MONAT_V5_FAELLE: readonly MonatsabrechnungDatenRoh[] = [
+  DATEN_MONAT_V5,
+  DATEN_MONAT_V5_ABWEICHUNG,
+  DATEN_MONAT_V5_OHNE_EINKAUF,
 ]
 
 export const MAIL_MONAT = {

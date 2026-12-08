@@ -414,6 +414,78 @@ auf ausdrückliches Wort des Projektinhabers:
 3. **Erst dann der Merge.** Bis zum Netlify-Deploy beschriftet ein Gerät mit
    altem Stand eine Pauschale als „Trinkgeld“; das ist kosmetisch.
 
+**Monatsabrechnung mit Pfand (Spez 3.80): Reihenfolge für diesen Merge.** Der
+Merge ändert `monatsbericht.ts` und `mailinhalt.ts`, und die Migration
+`20261208110000_monatsbericht_pfand.sql` lässt `monatsabschluss_buchen`
+Berichte der Fassung 5 schreiben (Pfand, Leergut, „Bezahlt“ und „Bezahlt aus“
+je Einkauf, `einkaeufe_summen`, `entnahmen_einkauf_cent`). Die Liste der
+geteilten Module bleibt bei sieben: `BEZAHLQUELLE_NAME` steht jetzt in
+`monatsbericht.ts`, `src/lib/bezahlquelle.ts` reicht es nur weiter. **Hier gibt
+es nur den leisen Fall, und der ist gefährlich:** Ein alter Stand von
+`mail-versand` liest einen Bericht der Fassung 5 ohne Fehler wie Fassung 4 und
+setzt die alte Tabelle mit drei Spalten, ohne Pfand, Leergut, „Bezahlt“, die
+Sätze darunter und die Zeile „Für Einkäufe aus dem Tresor bezahlt“. Diese Mail
+zählt nicht als Fehlversuch, und „Erneut versuchen“ holt sie nicht zurück; der
+Bericht in der App ist richtig, nur das PDF nicht. Der neue Stand liest
+Fassung 1 bis 4 unverändert, er passt also schon vor der Migration. Deshalb,
+in prod nur auf ausdrückliches Wort des Projektinhabers:
+
+1. **`mail-versand` nach dev deployen**, **aus dem Checkout des Branches
+   `feat/monatsabrechnung-pfand`** (Worktree oder Hauptordner, nie `main`):
+   Der Deploy bündelt `src/lib/` so, wie es im Arbeitsbaum liegt, auch nicht
+   Committetes, und ein Checkout auf `main` schickte still den alten Stand.
+   Vorher `git pull --ff-only` auf `main`, den Branch darauf rebasen, sauberer
+   Baum, `deno check` und `deno test` mit
+   `--frozen --config supabase/functions/mail-versand/deno.json` grün. Dann wie
+   in Schritt 2 oben, aus der Wurzel dieses Checkouts und mit dev als Ziel:
+
+   ```sh
+   export SUPABASE_ACCESS_TOKEN=$(cat ae_localdocs/superbase-token)
+   npx supabase@latest functions deploy mail-versand --use-api --remote=swgzdjwxedstqaednphx --yes
+   ```
+
+   Ein Worktree hat kein eigenes `ae_localdocs`: Dort muss `ae_localdocs` ein
+   Verweis auf den Ordner im Hauptordner sein, sonst findet `cat` den Token
+   nicht. `.gitignore` nennt nur den Ordner (`ae_localdocs/`), und ein Verweis
+   ist für Git eine Datei; damit er in keinen Commit gerät und der Baum sauber
+   bleibt, gehört `ae_localdocs` (ohne Schrägstrich) in die Datei
+   `.git/info/exclude` des Hauptordners; sie gilt für alle Worktrees.
+
+   **Stand prüfen:** Die Gegenprobe aus Schritt 2 (`401 0` bei `POST`) zeigt
+   nur, dass die Funktion antwortet, nicht welcher Stand läuft. Den Inhalt
+   zeigt
+   `GET https://api.supabase.com/v1/projects/<ref>/functions/mail-versand/body`
+   mit `Accept: multipart/form-data`, wie unter „Kassenzettel mit KI lesen“
+   für `kassenzettel-lesen` beschrieben; `monatsbericht.ts` und
+   `mailinhalt.ts` darin müssen dem Checkout gleichen. **Für `mail-versand`
+   ist dieser Weg nicht gemessen**, auch nicht, unter welchem Pfad die Module
+   im Bündel stehen. In dev ist die Migration schon eingespielt (08.12.2026):
+   **Bis zu diesem Deploy in dev keinen Monat erzeugen.**
+2. **Dasselbe nach prod** (`--remote=cvyvclvxoiozyskdlgxg`), nur mit dem Wort
+   des Projektinhabers, aus demselben Stand und mit derselben Prüfung.
+3. **`db push` nach prod** nach „Eine Etappe nach prod bringen“, mit der
+   Version `20261208110000`; vorher der Workflow „Datenbanktests“. Die
+   Signatur von `monatsabschluss_buchen` bleibt, die Funktion wird per
+   `create or replace` ersetzt.
+4. **Sofort danach der Merge.** Bis zum Netlify-Deploy zeigt ein Tab mit altem
+   Stand einen neu erzeugten Monat wie Fassung 4, mit drei Spalten und ohne
+   die neuen Zeilen; falsch ist dabei nichts, und nach dem Neuladen steht die
+   neue Ansicht da.
+
+**Warum diese Reihenfolge:** Erst die Funktion, dann die Datenbank. Jede
+Monatsabrechnung, die nach dem Push mit altem `mail-versand` entsteht, geht mit
+einem PDF hinaus, das die neuen Zahlen still weglässt, und niemand holt es
+zurück; umgekehrt liest die neue Funktion die alten Fassungen unverändert.
+Ändert sich `monatsbericht.ts` oder `mailinhalt.ts` nach dem Deploy noch, etwa
+im Review, wird in dev und prod erneut deployt. Hat ein anderer Merge auf
+`main` ein geteiltes Modul geändert, wird erst rebaset und dann deployt.
+`kassenzettel-lesen` bleibt, wie sie ist.
+
+**Testmails vorher ankündigen.** Ein Testmonat in dev schickt Mails an die
+Adressen der Positivliste, also in echte Postfächer. Dazu kommen
+SK104 (nur vergangene Monate), SK130 (wartende Abrechnungen) und bei einem
+schon erzeugten Stand die Pflicht zur Begründung.
+
 #### Rücksetzung per Mail (Spez 3.66)
 
 Wer sein Passwort vergessen hat, holt sich den Code selbst per Mail. Dafür

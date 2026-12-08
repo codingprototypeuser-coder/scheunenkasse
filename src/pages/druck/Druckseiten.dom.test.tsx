@@ -5,6 +5,12 @@ import type { Kassenclient } from '../../lib/supabase'
 import type { Monatsabschluss, Wochenuebersicht } from '../../auswertung/typen'
 import { AppError } from '../../lib/errors'
 import { formatCent } from '../../lib/money'
+import {
+  MONAT_KOPF_EINKAEUFE_V5, MONAT_KOPF_LIEFERUNGEN, MONAT_LEER_LIEFERUNGEN, einkaufBezahltAusText, einkaufBezahltText,
+  einkaufLeergutText, einkaufPfandText, einkaufSaetze, einkaufSummeBezahltText, einkaufSummeLeergutText,
+  einkaufSummePfandText, einkaufTresorLueckeSatz, einkaufTresorZeile,
+} from '../../lib/monatsbericht'
+import type { MonatsberichtDaten, MonatsberichtEinkaufSummen, MonatsberichtWareneingangZeile } from '../../lib/monatsbericht'
 import type { InventurBericht } from '../../inventur/typen'
 import { DruckInventur } from './DruckInventur'
 import { DruckMonatsabschluss } from './DruckMonatsabschluss'
@@ -167,7 +173,7 @@ describe('DruckMonatsabschluss', () => {
       ],
       ranglisteArtikel: [{ artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l', menge: 12,
                            umsatzCent: 3600, rohertragCent: null, rohertragUnvollstaendig: true }],
-      wareneingaenge: [], kassenabschluesse: [], uebergabeSummeCent: 0,
+      wareneingaenge: [], einkaeufeSummen: null, entnahmenEinkaufCent: null, kassenabschluesse: [], uebergabeSummeCent: 0,
       uebergabeAbschlussCent: 0, uebergabeZwischenCent: 0, zwischenuebergaben: [],
       pauschaleSummeCent: null, pauschalen: [],
       bestandsveraenderung: [{ artikelId: 'a1', artikelBezeichnung: 'Pils', mengeVeraendert: -5 }],
@@ -339,6 +345,197 @@ describe('DruckMonatsabschluss', () => {
       await screen.findByRole('heading', { name: 'In den Tresor' })
       expect(screen.queryByRole('heading', { name: 'Pauschalen für Feiern' })).toBeNull()
       expect(screen.queryByText(/Pauschale/)).toBeNull()
+    })
+  })
+
+  // Spez 3.80: dieselbe Tabelle und dieselben Saetze wie am Bildschirm und im
+  // Druck der Woche, ohne kartenliste und data-label. Erwartet wird mit den
+  // Helfern aus src/lib/monatsbericht.ts, die das PDF der Mail setzen.
+  describe('Einkäufe ab Fassung 5 (Spez 3.80)', () => {
+    type Zeile = MonatsberichtWareneingangZeile
+    const zeile = (
+      id: string, lieferdatum: string, geschaeft: string, summeCent: number, betraege: Zeile['betraege'],
+    ): Zeile => ({ wareneingangId: id, lieferantBezeichnung: geschaeft, lieferdatum, summeCent, betraege })
+    const KASSE = zeile('e1', '2026-08-14', 'Brauerei Huber', 10000,
+      { pfandCent: 360, pfandUnvollstaendig: false, leergutCent: 150, bezahltCent: 10210, bezahltAus: 'kasse' })
+    const TRESOR = zeile('e2', '2026-08-21', 'Getränke Meier', 5000,
+      { pfandCent: 0, pfandUnvollstaendig: false, leergutCent: 0, bezahltCent: 5000, bezahltAus: 'tresor' })
+    const SUMMEN_KASSE_TRESOR: MonatsberichtEinkaufSummen = {
+      anzahl: 2, wareCent: 15000, pfandCent: 360, pfandUnvollstaendig: 0, leergutCent: 150, leergutFehlt: 0,
+      bezahltCent: 15210, bezahltUnbekannt: 0, bezahltKasseCent: 10210, bezahltTresorCent: 5000, ohneBezahltAus: 0,
+    }
+    const ALT = zeile('e3', '2026-08-03', 'Getränke Huber', 61240,
+      { pfandCent: null, pfandUnvollstaendig: true, leergutCent: null, bezahltCent: null, bezahltAus: null })
+    const LUECKE = zeile('e4', '2026-08-10', 'Getränkemarkt Hoffmann', 12000,
+      { pfandCent: 1234, pfandUnvollstaendig: true, leergutCent: 0, bezahltCent: null, bezahltAus: 'tresor' })
+    const SUMMEN_LUECKEN: MonatsberichtEinkaufSummen = {
+      anzahl: 2, wareCent: 73240, pfandCent: null, pfandUnvollstaendig: 2, leergutCent: null, leergutFehlt: 1,
+      bezahltCent: null, bezahltUnbekannt: 2, bezahltKasseCent: 0, bezahltTresorCent: null, ohneBezahltAus: 1,
+    }
+    const SUMMEN_LEER: MonatsberichtEinkaufSummen = {
+      anzahl: 0, wareCent: 0, pfandCent: 0, pfandUnvollstaendig: 0, leergutCent: 0, leergutFehlt: 0,
+      bezahltCent: 0, bezahltUnbekannt: 0, bezahltKasseCent: 0, bezahltTresorCent: 0, ohneBezahltAus: 0,
+    }
+    const TRESOR_ZEILE = /^Für Einkäufe aus dem Tresor bezahlt/
+
+    function zeigen(teil: Partial<MonatsberichtDaten>) {
+      vi.mocked(ladeMonatsabschluss).mockResolvedValue({
+        ...ABSCHLUSS,
+        berichtDaten: { ...ABSCHLUSS.berichtDaten, schemaVersion: 5, pauschaleSummeCent: 0, ...teil },
+      })
+      return render(
+        <MemoryRouter initialEntries={['/druck/monatsabschluss/m1']}>
+          <Routes>
+            <Route path="/druck/monatsabschluss/:id" element={<DruckMonatsabschluss client={CLIENT} />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+    }
+    const block = () => screen.getByRole('heading', { name: 'Einkäufe' }).closest('section') as HTMLElement
+    const saetze = () => Array.from(block().querySelectorAll(':scope > div > p')).map((p) => p.textContent)
+    const texte = (tr: Element) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent)
+
+    it('druckt sieben Spalten in kleiner Schrift mit Trennung im Geschäft, Summe und Sätze wie das PDF', async () => {
+      zeigen({ wareneingaenge: [KASSE, TRESOR], einkaeufeSummen: SUMMEN_KASSE_TRESOR, entnahmenEinkaufCent: 1500 })
+
+      const tabelle = await screen.findByRole('table', { name: 'Einkäufe' })
+      expect(within(tabelle).getAllByRole('columnheader').map((k) => k.textContent)).toEqual([...MONAT_KOPF_EINKAEUFE_V5])
+      // Sieben Spalten passen auf A4 hoch erst so (DruckWochenuebersicht.tsx).
+      expect(tabelle.classList.contains('text-sm')).toBe(true)
+      const reihen = Array.from(tabelle.querySelectorAll('tbody tr'))
+      for (const tr of reihen) expect(tr.querySelectorAll('td')[1]?.classList.contains('hyphens-auto')).toBe(true)
+      expect(reihen.map(texte)).toEqual([
+        ['Fr 14.08.2026', 'Brauerei Huber', formatCent(10000), formatCent(360), formatCent(150), formatCent(10210), 'Kasse'],
+        ['Fr 21.08.2026', 'Getränke Meier', formatCent(5000), formatCent(0), formatCent(0), formatCent(5000), 'Tresor'],
+      ])
+      expect(texte(tabelle.querySelector('tfoot tr') as HTMLElement)).toEqual([
+        'Summe', formatCent(15000), formatCent(360), formatCent(150), formatCent(15210), '',
+      ])
+      // KONSISTENZ mit dem PDF der Mail.
+      expect(saetze()).toEqual(einkaufSaetze(SUMMEN_KASSE_TRESOR, 1500, true))
+      expect(saetze()).toHaveLength(4)
+      // Auf dem Blatt in voller Schriftfarbe.
+      expect(block().querySelector(':scope > div > p')?.className ?? '').not.toContain('text-text-schwach')
+      expect(document.querySelectorAll('[data-label]')).toHaveLength(0)
+      expect(document.querySelectorAll('.kartenliste')).toHaveLength(0)
+    })
+
+    it('druckt Lücken mit den Wörtern des PDF und den Tresoranteil „unbekannt“', async () => {
+      zeigen({ wareneingaenge: [ALT, LUECKE], einkaeufeSummen: SUMMEN_LUECKEN, entnahmenEinkaufCent: 0 })
+
+      const tabelle = await screen.findByRole('table', { name: 'Einkäufe' })
+      expect(Array.from(tabelle.querySelectorAll('tbody tr')).map(texte)).toEqual([ALT, LUECKE].map((w) => [
+        expect.any(String), w.lieferantBezeichnung, formatCent(w.summeCent), einkaufPfandText(w.betraege!),
+        einkaufLeergutText(w.betraege!), einkaufBezahltText(w.betraege!), einkaufBezahltAusText(w.betraege!),
+      ]))
+      expect(texte(tabelle.querySelector('tfoot tr') as HTMLElement)).toEqual([
+        'Summe', formatCent(73240), einkaufSummePfandText(SUMMEN_LUECKEN), einkaufSummeLeergutText(SUMMEN_LUECKEN),
+        einkaufSummeBezahltText(SUMMEN_LUECKEN), '',
+      ])
+      expect(saetze()).toEqual(einkaufSaetze(SUMMEN_LUECKEN, 0, true))
+      const zeileTresor = screen.getByText(TRESOR_ZEILE)
+      expect(zeileTresor.textContent).toBe(einkaufTresorZeile(SUMMEN_LUECKEN))
+      expect(zeileTresor.textContent).toBe('Für Einkäufe aus dem Tresor bezahlt: unbekannt')
+    })
+
+    it('druckt „Für Einkäufe aus dem Tresor bezahlt“ als eigene Zeile unter „Insgesamt in den Tresor“', async () => {
+      zeigen({ wareneingaenge: [KASSE, TRESOR], einkaeufeSummen: SUMMEN_KASSE_TRESOR, entnahmenEinkaufCent: 1500 })
+
+      const zeileTresor = await screen.findByText(TRESOR_ZEILE)
+      expect(zeileTresor.textContent).toBe(einkaufTresorZeile(SUMMEN_KASSE_TRESOR))
+      expect(zeileTresor.textContent).toBe(`Für Einkäufe aus dem Tresor bezahlt: ${formatCent(5000)}`)
+      expect(zeileTresor.querySelector('strong')).toBeNull()
+      const tresor = screen.getByRole('heading', { name: 'In den Tresor' }).closest('section')
+      expect(zeileTresor.closest('section')).toBe(tresor)
+      expect(zeileTresor.previousElementSibling).toBe(screen.getByText(/Insgesamt in den Tresor/).closest('p'))
+    })
+
+    it('druckt ohne Einkauf den Leersatz und darunter die gebuchte Entnahme mit Zweck „Einkauf“', async () => {
+      zeigen({ wareneingaenge: [], einkaeufeSummen: SUMMEN_LEER, entnahmenEinkaufCent: 4250 })
+
+      expect(await screen.findByText(MONAT_LEER_LIEFERUNGEN)).toBeDefined()
+      expect(screen.queryByRole('table', { name: 'Einkäufe' })).toBeNull()
+      expect(saetze()).toEqual(einkaufSaetze(SUMMEN_LEER, 4250, false))
+      expect(saetze()).toHaveLength(2)
+      expect(screen.queryByText(TRESOR_ZEILE)).toBeNull()
+    })
+
+    it('druckt bei unlesbaren Entnahmen (null) weder „gebucht“ noch eine Abweichung, wie das PDF', async () => {
+      zeigen({ wareneingaenge: [KASSE, TRESOR], einkaeufeSummen: SUMMEN_KASSE_TRESOR, entnahmenEinkaufCent: null })
+
+      await screen.findByRole('table', { name: 'Einkäufe' })
+      expect(saetze()).toEqual(einkaufSaetze(SUMMEN_KASSE_TRESOR, null, true))
+      expect(saetze().some((satz) => satz?.includes('Entnommen'))).toBe(false)
+    })
+
+    it.each([
+      ['Fassung 4', 4, null],
+      ['Fassung 5 ohne lesbare Summen', 5, null],
+    ] as const)('druckt %s mit der alten Tabelle, ohne neue Sätze und ohne Tresorzeile', async (_name, fassung, summen) => {
+      zeigen({
+        schemaVersion: fassung,
+        wareneingaenge: fassung === 4 ? [{ ...KASSE, betraege: null }] : [KASSE],
+        einkaeufeSummen: summen,
+        entnahmenEinkaufCent: fassung === 4 ? null : 1500,
+      })
+
+      const tabelle = await screen.findByRole('table', { name: 'Einkäufe' })
+      expect(within(tabelle).getAllByRole('columnheader').map((k) => k.textContent)).toEqual([...MONAT_KOPF_LIEFERUNGEN])
+      expect(tabelle.classList.contains('text-sm')).toBe(false)
+      expect(tabelle.querySelector('tfoot')).toBeNull()
+      expect(texte(tabelle.querySelector('tbody tr') as HTMLElement)).toEqual(['Brauerei Huber', '14.08.2026', formatCent(10000)])
+      expect(saetze()).toEqual([])
+      expect(block().textContent).not.toMatch(/nicht eingetragen|unvollständig|Bezahlt|Entnommen/)
+      expect(screen.queryByText(TRESOR_ZEILE)).toBeNull()
+    })
+
+    it('druckt direkt unter die Tresorzeile den Hinweis, solange bei einem Teil „Bezahlt aus“ fehlt', async () => {
+      zeigen({ wareneingaenge: [ALT, LUECKE], einkaeufeSummen: SUMMEN_LUECKEN, entnahmenEinkaufCent: 0 })
+
+      const zeileTresor = await screen.findByText(TRESOR_ZEILE)
+      const hinweis = zeileTresor.nextElementSibling as HTMLElement
+      // Wortgleich mit Bildschirm, Mail und Teiltext; nicht fett.
+      expect(hinweis.textContent).toBe(einkaufTresorLueckeSatz(SUMMEN_LUECKEN))
+      expect(hinweis.textContent).toBe('Bei 1 Einkauf fehlt, woher das Geld kam.')
+      expect(hinweis.tagName).toBe('P')
+      expect(hinweis.querySelector('strong')).toBeNull()
+      expect(hinweis.closest('section')).toBe(zeileTresor.closest('section'))
+      expect(saetze()).toContain('Bei 1 Einkauf fehlt, woher das Geld kam.')
+    })
+
+    it('druckt keinen Hinweis unter die Tresorzeile, wenn jeder Einkauf „Bezahlt aus“ trägt', async () => {
+      zeigen({ wareneingaenge: [KASSE, TRESOR], einkaeufeSummen: SUMMEN_KASSE_TRESOR, entnahmenEinkaufCent: 1500 })
+
+      await screen.findByText(TRESOR_ZEILE)
+      expect(einkaufTresorLueckeSatz(SUMMEN_KASSE_TRESOR)).toBeNull()
+      expect(screen.queryByText(/woher das Geld kam/)).toBeNull()
+    })
+
+    it('druckt ohne Tresorzeile auch keinen Hinweis darunter; unter der Tabelle steht der Satz weiter', async () => {
+      const nurAlt: MonatsberichtEinkaufSummen = {
+        anzahl: 1, wareCent: 61240, pfandCent: null, pfandUnvollstaendig: 1, leergutCent: null, leergutFehlt: 1,
+        bezahltCent: null, bezahltUnbekannt: 1, bezahltKasseCent: 0, bezahltTresorCent: 0, ohneBezahltAus: 1,
+      }
+      zeigen({ wareneingaenge: [ALT], einkaeufeSummen: nurAlt, entnahmenEinkaufCent: 0 })
+
+      await screen.findByRole('table', { name: 'Einkäufe' })
+      expect(screen.queryByText(TRESOR_ZEILE)).toBeNull()
+      const tresor = screen.getByRole('heading', { name: 'In den Tresor' }).closest('section') as HTMLElement
+      expect(within(tresor).queryByText(/woher das Geld kam/)).toBeNull()
+      expect(saetze()).toContain('Bei 1 Einkauf fehlt, woher das Geld kam.')
+    })
+
+    it('druckt eine Fassung 5, in der eine Zeile keine Beträge trägt, wie Fassung 4: ohne Tresorzeile und ohne Hinweis', async () => {
+      // Die Summen allein zeigten beide; die Weiche (einkaeufeAbFassung5) sagt nein.
+      expect(einkaufTresorZeile(SUMMEN_LUECKEN)).not.toBeNull()
+      expect(einkaufTresorLueckeSatz(SUMMEN_LUECKEN)).not.toBeNull()
+      zeigen({ wareneingaenge: [ALT, { ...LUECKE, betraege: null }], einkaeufeSummen: SUMMEN_LUECKEN, entnahmenEinkaufCent: 0 })
+
+      const tabelle = await screen.findByRole('table', { name: 'Einkäufe' })
+      expect(within(tabelle).getAllByRole('columnheader').map((k) => k.textContent)).toEqual([...MONAT_KOPF_LIEFERUNGEN])
+      expect(saetze()).toEqual([])
+      expect(screen.queryByText(TRESOR_ZEILE)).toBeNull()
+      expect(screen.queryByText(/woher das Geld kam/)).toBeNull()
     })
   })
 })

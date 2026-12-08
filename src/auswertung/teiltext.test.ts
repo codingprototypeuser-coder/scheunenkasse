@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Entnahmezweck } from '../abschluss/typen'
 import { formatCent } from '../lib/money'
+import { einkaufTresorLueckeSatz } from '../lib/monatsbericht'
 import { monatTeiltext, wochenTeiltext } from './teiltext'
 import type {
   MonatsberichtDaten,
@@ -243,9 +244,10 @@ function bericht(zusatz: Partial<MonatsberichtDaten> = {}): MonatsberichtDaten {
     umsatzArtikel: [],
     ranglisteArtikel: [],
     wareneingaenge: [
-      { wareneingangId: 'w1', lieferantBezeichnung: 'A', lieferdatum: '2026-10-05', summeCent: 100000 },
-      { wareneingangId: 'w2', lieferantBezeichnung: 'B', lieferdatum: '2026-10-12', summeCent: 21000 },
+      { wareneingangId: 'w1', lieferantBezeichnung: 'A', lieferdatum: '2026-10-05', summeCent: 100000, betraege: null },
+      { wareneingangId: 'w2', lieferantBezeichnung: 'B', lieferdatum: '2026-10-12', summeCent: 21000, betraege: null },
     ],
+    einkaeufeSummen: null, entnahmenEinkaufCent: null,
     kassenabschluesse: [
       ...Array.from({ length: 11 }, () => zeile(0)),
       zeile(-410),
@@ -318,6 +320,144 @@ describe('monatTeiltext', () => {
 
   it('lässt die Einkaufszeile bei Summe 0 weg', () => {
     expect(monatTeiltext(monat(bericht({ wareneingaenge: [] })))).not.toContain('Einkäufe laut')
+  })
+
+  // Spez 3.80: Bis Fassung 4 bleibt der Text, wie er war, samt „Einkäufe laut
+  // Kassenzettel“ aus der Liste gerechnet.
+  it.each([1, 3, 4])('schreibt bei Fassung %i die Einkaufszeile wie bisher', (schemaVersion) => {
+    const zeilen = monatTeiltext(monat(bericht({ schemaVersion }))).split('\n')
+    expect(zeilen.at(-1)).toBe(`Einkäufe laut Kassenzettel ${formatCent(121000)}`)
+    expect(zeilen.at(-2)).toBe(`Insgesamt in den Tresor ${formatCent(290000)}`)
+    expect(zeilen.join('\n')).not.toMatch(/Warenwert|bezahlt/)
+  })
+
+  it('schreibt eine Fassung 5 ohne lesbare Summen Zeichen für Zeichen wie die alte Form', () => {
+    // einkaeufeSummen null in einer Fassung 5 (Schluessel unlesbar): Dann ist
+    // die alte Zeile die ehrliche, auch wenn die Zeilen Betraege tragen.
+    const betraege = { pfandCent: 360, pfandUnvollstaendig: false, leergutCent: 150, bezahltCent: 99999, bezahltAus: 'tresor' as const }
+    const kaputt = bericht({
+      schemaVersion: 5,
+      wareneingaenge: bericht().wareneingaenge.map((w) => ({ ...w, betraege })),
+      einkaeufeSummen: null,
+      entnahmenEinkaufCent: 3000,
+    })
+    expect(monatTeiltext(monat(kaputt))).toBe(monatTeiltext(monat(bericht())))
+  })
+
+  it('kommt mit einem Bericht alter Form ohne den Schlüssel der Einkaufssummen zurecht', () => {
+    const alt = bericht({
+      einkaeufeSummen: undefined as unknown as MonatsberichtDaten['einkaeufeSummen'],
+      entnahmenEinkaufCent: undefined as unknown as MonatsberichtDaten['entnahmenEinkaufCent'],
+    })
+    const text = monatTeiltext(monat(alt))
+    expect(text).not.toMatch(/null|NaN|undefined/)
+    expect(text.split('\n').at(-1)).toBe(`Einkäufe laut Kassenzettel ${formatCent(121000)}`)
+  })
+
+  describe('Einkäufe ab Fassung 5 (Spez 3.80)', () => {
+    type Summen = NonNullable<MonatsberichtDaten['einkaeufeSummen']>
+    // Zwei Einkaeufe, einer aus der Kasse, einer aus dem Tresor, alles
+    // eingetragen. ABSICHTLICH weicht der Warenwert von der Summe der Liste
+    // (1.210,00 €) ab: Der Text liest die Summen der Datenbank, nie die Liste.
+    const SUMMEN: Summen = {
+      anzahl: 2, wareCent: 125000, pfandCent: 3600, pfandUnvollstaendig: 0, leergutCent: 1500, leergutFehlt: 0,
+      bezahltCent: 127100, bezahltUnbekannt: 0, bezahltKasseCent: 100000, bezahltTresorCent: 27100, ohneBezahltAus: 0,
+    }
+    // Ab Fassung 5 traegt jede Zeile Betraege; sonst waehlt die Weiche
+    // (einkaeufeAbFassung5) die alte Form. Die Werte zaehlen im Text nicht.
+    const BETRAEGE = { pfandCent: 0, pfandUnvollstaendig: false, leergutCent: 0, bezahltCent: 0, bezahltAus: 'kasse' as const }
+    const ZEILEN_V5 = bericht().wareneingaenge.map((w) => ({ ...w, betraege: BETRAEGE }))
+    const fuenf = (summen: Partial<Summen> = {}, zusatz: Partial<MonatsberichtDaten> = {}) =>
+      monatTeiltext(monat(bericht({
+        schemaVersion: 5, wareneingaenge: ZEILEN_V5, einkaeufeSummen: { ...SUMMEN, ...summen }, entnahmenEinkaufCent: 100000,
+        ...zusatz,
+      })))
+
+    it('schreibt das Beispiel Zeichen für Zeichen, mit der Tresorzeile direkt unter „Insgesamt in den Tresor“', () => {
+      expect(fuenf()).toBe(
+        [
+          'Monatsabrechnung Oktober 2026, Stand vom 01.11.2026, 09:00',
+          `Umsatz ${formatCent(384000)}`,
+          `12 Abrechnungen, davon 1 mit Unterschied · Unterschied zusammen: Es fehlen ${formatCent(410)}`,
+          `Insgesamt in den Tresor ${formatCent(290000)}`,
+          `Für Einkäufe aus dem Tresor bezahlt: ${formatCent(27100)}`,
+          `Einkäufe: Warenwert ${formatCent(125000)}, bezahlt ${formatCent(127100)}`,
+        ].join('\n'),
+      )
+    })
+
+    it('schreibt die Einkaufszeile wörtlich wie die Wochenübersicht', () => {
+      for (const summen of [SUMMEN, { ...SUMMEN, bezahltCent: null, bezahltUnbekannt: 1 }]) {
+        const wochenzeile = wochenTeiltext(woche({ einkaeufeSummen: summen }), ZWECKE)
+          .split('\n').find((z) => z.startsWith('Einkäufe'))
+        const monatszeile = fuenf(summen).split('\n').find((z) => z.startsWith('Einkäufe'))
+        expect(monatszeile).toBeDefined()
+        expect(monatszeile).toBe(wochenzeile)
+      }
+    })
+
+    it('sagt „bezahlt unbekannt“ und beim Tresor „unbekannt“, wenn sich das nicht ausrechnen lässt', () => {
+      const zeilen = fuenf({ bezahltCent: null, bezahltUnbekannt: 1, bezahltTresorCent: null }).split('\n')
+      expect(zeilen.at(-2)).toBe('Für Einkäufe aus dem Tresor bezahlt: unbekannt')
+      expect(zeilen.at(-1)).toBe(`Einkäufe: Warenwert ${formatCent(125000)}, bezahlt unbekannt`)
+    })
+
+    it('zeigt ein Guthaben aus dem Tresor als negativen Betrag', () => {
+      expect(fuenf({ bezahltTresorCent: -1000 })).toContain(`\nFür Einkäufe aus dem Tresor bezahlt: ${formatCent(-1000)}\n`)
+    })
+
+    it('lässt die Tresorzeile weg, wenn kein Einkauf „Bezahlt aus“ trägt', () => {
+      // einkauf_summen liefert dann 0 statt null; 0,00 waere eine Behauptung.
+      const zeilen = fuenf({ bezahltKasseCent: 0, bezahltTresorCent: 0, ohneBezahltAus: 2 }).split('\n')
+      expect(zeilen.join('\n')).not.toContain('aus dem Tresor')
+      expect(zeilen.at(-2)).toBe(`Insgesamt in den Tresor ${formatCent(290000)}`)
+      expect(zeilen.at(-1)).toBe(`Einkäufe: Warenwert ${formatCent(125000)}, bezahlt ${formatCent(127100)}`)
+    })
+
+    it('nennt einen Einkauf auch mit dem Warenwert 0 (nur Leergut zurück)', () => {
+      const text = fuenf(
+        { anzahl: 1, wareCent: 0, pfandCent: 0, leergutCent: 1500, bezahltCent: -1500, bezahltKasseCent: -1500, bezahltTresorCent: 0 },
+        { wareneingaenge: [{ wareneingangId: 'w1', lieferantBezeichnung: 'A', lieferdatum: '2026-10-05', summeCent: 0, betraege: BETRAEGE }] },
+      )
+      expect(text.split('\n').at(-1)).toBe(`Einkäufe: Warenwert ${formatCent(0)}, bezahlt ${formatCent(-1500)}`)
+    })
+
+    it('setzt direkt unter die Tresorzeile den Hinweis, solange bei einem Teil „Bezahlt aus“ fehlt, wortgleich mit der Seite', () => {
+      const teils = { anzahl: 3, ohneBezahltAus: 1, bezahltTresorCent: 1200 }
+      const zeilen = fuenf(teils).split('\n')
+      const i = zeilen.indexOf(`Für Einkäufe aus dem Tresor bezahlt: ${formatCent(1200)}`)
+      expect(i).toBeGreaterThan(0)
+      expect(zeilen[i + 1]).toBe(einkaufTresorLueckeSatz({ ...SUMMEN, ...teils }))
+      expect(zeilen[i + 1]).toBe('Bei 1 Einkauf fehlt, woher das Geld kam.')
+      expect(zeilen[i + 2]).toBe(`Einkäufe: Warenwert ${formatCent(125000)}, bezahlt ${formatCent(127100)}`)
+      expect(fuenf({ anzahl: 5, ohneBezahltAus: 2 })).toContain('\nBei 2 Einkäufen fehlt, woher das Geld kam.\n')
+    })
+
+    it('setzt keinen Hinweis, wenn jeder Einkauf „Bezahlt aus“ trägt oder die Tresorzeile fehlt', () => {
+      expect(fuenf()).not.toContain('woher das Geld kam')
+      const ohneTresorzeile = fuenf({ bezahltKasseCent: 0, bezahltTresorCent: 0, ohneBezahltAus: 2 })
+      expect(ohneTresorzeile).not.toContain('aus dem Tresor')
+      expect(ohneTresorzeile).not.toContain('woher das Geld kam')
+    })
+
+    it('schreibt eine Fassung 5, in der eine Zeile keine Beträge trägt, Zeichen für Zeichen wie die alte Form', () => {
+      // Die Summen allein zeigten Tresorzeile und Hinweis; die Weiche sagt nein.
+      const [erste, zweite] = ZEILEN_V5
+      const text = fuenf({ anzahl: 3, ohneBezahltAus: 1 }, { wareneingaenge: [erste!, { ...zweite!, betraege: null }] })
+      expect(text).toBe(monatTeiltext(monat(bericht())))
+      expect(text).not.toMatch(/aus dem Tresor|woher das Geld kam/)
+    })
+
+    it('schreibt ohne Einkauf weder Einkaufs- noch Tresorzeile und nie die alte Zeile', () => {
+      // Die Liste traegt hier noch die beiden Einkaeufe des Beispiels. Sie zaehlt
+      // ab Fassung 5 nicht: Massgeblich sind allein die Summen.
+      const leer: Partial<Summen> = {
+        anzahl: 0, wareCent: 0, pfandCent: 0, leergutCent: 0, bezahltCent: 0, bezahltKasseCent: 0, bezahltTresorCent: 0,
+      }
+      const zeilen = fuenf(leer).split('\n')
+      expect(zeilen.at(-1)).toBe(`Insgesamt in den Tresor ${formatCent(290000)}`)
+      expect(zeilen.join('\n')).not.toMatch(/Einkäufe|Einkauf/)
+    })
   })
 
   it('schreibt „1 Abrechnung“ im Singular', () => {

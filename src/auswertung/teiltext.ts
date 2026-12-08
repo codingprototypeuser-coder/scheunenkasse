@@ -2,6 +2,9 @@ import type { Entnahmezweck } from '../abschluss/typen'
 import { formatiereDatum, formatiereZeitpunkt, monatName } from '../lib/datetime'
 import { formatCent, unterschiedText } from '../lib/money'
 import { PAUSCHALEN_TITEL } from '../lib/bargeldtext'
+import {
+  einkaeufeAbFassung5, einkaufSummeBezahltText, einkaufTresorLueckeSatz, einkaufTresorZeile,
+} from '../lib/monatsbericht'
 import { anlassHinweis } from './hinweise'
 import type { Monatsabschluss, Wochenuebersicht } from './typen'
 
@@ -76,7 +79,6 @@ export function monatTeiltext(m: Monatsabschluss): string {
   // Ein Bericht alter Form kann Felder auslassen; fehlende Listen zaehlen leer.
   const abschluesse = b.kassenabschluesse ?? []
   const unterschied = abschluesse.reduce((summe, z) => summe + z.differenzCent, 0)
-  const einkauf = (b.wareneingaenge ?? []).reduce((summe, z) => summe + z.summeCent, 0)
 
   const zeilen = [
     // Die Fassung heisst am Bildschirm „Stand vom <Datum>, <Uhrzeit>“ (Begriffs-
@@ -94,6 +96,33 @@ export function monatTeiltext(m: Monatsabschluss): string {
   const anlass = anlassHinweis(abschluesse)
   if (anlass !== null) zeilen.push(anlass)
   zeilen.push(`Insgesamt in den Tresor ${formatCent(b.uebergabeSummeCent)}`)
-  if (einkauf !== 0) zeilen.push(`Einkäufe laut Kassenzettel ${formatCent(einkauf)}`)
+
+  // Spez 3.80: Die Weiche ist einkaeufeAbFassung5, an jeder Stelle dieselbe,
+  // nicht die Fassung. Bis Fassung 4, bei einer Fassung 5 ohne lesbare Summen
+  // oder mit einer Zeile ohne Betraege und bei einem Bericht alter Form, dem
+  // der Schluessel ganz fehlt, bleibt die alte Zeile aus der Liste gerechnet.
+  const v5 = einkaeufeAbFassung5(b)
+  if (v5 === null) {
+    const einkauf = (b.wareneingaenge ?? []).reduce((summe, z) => summe + z.summeCent, 0)
+    if (einkauf !== 0) zeilen.push(`Einkäufe laut Kassenzettel ${formatCent(einkauf)}`)
+    return zeilen.join('\n')
+  }
+  const summen = v5.summen
+  // Direkt unter „Insgesamt in den Tresor“ wie auf der Seite: Geld, das fuer
+  // Einkaeufe aus dem Tresor HERAUS ging. Ohne diese Zeile laese sich die Zeile
+  // darueber wie der Zuwachs im Tresor. Sie entfaellt nach derselben Regel wie
+  // „Davon aus der Kasse …“ (einkaufTresorZeile gibt dann null). Fehlt bei
+  // einem Teil der Einkaeufe „Bezahlt aus“, ist sie eine Teilsumme; das sagt
+  // die eigene Zeile direkt darunter (einkaufTresorLueckeSatz).
+  const tresor = einkaufTresorZeile(summen)
+  if (tresor !== null) zeilen.push(tresor)
+  const tresorLuecke = einkaufTresorLueckeSatz(summen)
+  if (tresorLuecke !== null) zeilen.push(tresorLuecke)
+  // Dieselbe Zeile wie in der Wochenuebersicht, aus den Summen der Datenbank
+  // und nie aus der Liste gerechnet. Sie haengt an der Zahl der Einkaeufe: Auch
+  // ein Einkauf mit dem Warenwert 0 (nur Leergut zurueck) zaehlt.
+  if (summen.anzahl > 0) {
+    zeilen.push(`Einkäufe: Warenwert ${formatCent(summen.wareCent)}, bezahlt ${einkaufSummeBezahltText(summen)}`)
+  }
   return zeilen.join('\n')
 }

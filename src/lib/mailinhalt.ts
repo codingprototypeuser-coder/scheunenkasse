@@ -25,7 +25,11 @@
  * (3.66). Fehlt fuer die Bestaetigungsmail die Adresse der App, traegt der
  * Fehler stattdessen APP_URL_FEHLT. Fehlende Zusatzfelder
  * (anlass_art, anlass_notiz, mitgezaehlt_von, feier_am) gelten als nicht vorhanden,
- * dieselbe Haltung wie berichtDatenAusRoh. Ein unbekannter Entnahmezweck
+ * dieselbe Haltung wie berichtDatenAusRoh. NICHT so die Einkaufszahlen ab
+ * Fassung 5 des Monatsberichts (Spez 3.80): Dort hiesse „fehlt“ am Blatt
+ * „nicht eingetragen“, eine Behauptung; ein fehlender Schluessel oder ein
+ * fremder „Bezahlt aus“ wird deshalb MailinhaltFehler (einkaeufeFassung5Pruefen),
+ * auch wo berichtDatenAusRoh nur warnt. Ein unbekannter Entnahmezweck
  * wird durchgereicht wie in der App (zweckText); ein unbekannter Bargeldtyp
  * nicht, weil bargeldbeschriftung ihn als „Trinkgeld“ beschriften wuerde.
  *
@@ -45,13 +49,19 @@ import {
   BARGELD_LEER, BARGELD_TITEL, FEIER_MARKE, PAUSCHALEN_TITEL, UEBERGABE_NEGATIV_SATZ, bargeldbeschriftung,
 } from './bargeldtext.ts'
 import type { Bargeldtyp, Entnahmezweck } from './bargeldtext.ts'
-import { formatiereDatum, formatiereUhrzeit, formatiereZeitpunkt, heuteBerlin, monatName } from './datetime.ts'
+import {
+  formatiereDatum, formatiereTagMitWochentag, formatiereUhrzeit, formatiereZeitpunkt, heuteBerlin, monatName,
+} from './datetime.ts'
 import { formatCent, unterschiedText } from './money.ts'
 import {
-  MONAT_KOPF_ABRECHNUNGEN, MONAT_KOPF_LIEFERUNGEN, MONAT_KOPF_PAUSCHALEN, MONAT_LEER_ABRECHNUNGEN,
-  MONAT_LEER_LIEFERUNGEN, MONAT_LEER_PAUSCHALEN, berichtDatenAusRoh, berichtHinweise,
+  BEZAHLQUELLE_NAME, MONAT_KOPF_ABRECHNUNGEN, MONAT_KOPF_EINKAEUFE_V5, MONAT_KOPF_LIEFERUNGEN, MONAT_KOPF_PAUSCHALEN,
+  MONAT_LEER_ABRECHNUNGEN, MONAT_LEER_LIEFERUNGEN, MONAT_LEER_PAUSCHALEN, MONAT_SUMMEN_EINKAEUFE_V5, berichtDatenAusRoh,
+  berichtHinweise, einkaeufeAbFassung5, einkaufBezahltAusText, einkaufBezahltText, einkaufLeergutText, einkaufPfandText, einkaufSaetze,
+  einkaufSummeBezahltText, einkaufSummeLeergutText, einkaufSummePfandText, einkaufTresorLueckeSatz, einkaufTresorZeile,
 } from './monatsbericht.ts'
-import type { BerichtDatenRoh, MonatsberichtDaten } from './monatsbericht.ts'
+import type {
+  BerichtDatenRoh, MonatsberichtDaten, MonatsberichtEinkaufSummen, MonatsberichtEinkaufZeileV5,
+} from './monatsbericht.ts'
 
 // ---------------------------------------------------------------------------
 // Die Formen
@@ -254,6 +264,19 @@ function cent(o: Objekt, feld: string, stelle: string): number {
   return wert
 }
 
+/**
+ * Ein Betrag, der null sein darf ("nicht eingetragen", "Summe mit Luecke"),
+ * dessen Schluessel aber dastehen muss. Anders als textOderNichts gilt ein
+ * FEHLENDER Schluessel hier als unlesbar: jsonb_build_object schreibt jeden
+ * Schluessel, auch mit null. Fehlt er doch, passt die Funktion nicht zur
+ * Datenbank, und ein Fehlversuch ist ehrlicher als ein „nicht eingetragen“,
+ * das der Bericht nie behauptet hat.
+ */
+function centOderNichts(o: Objekt, feld: string, stelle: string): number | null {
+  if (o[feld] === null) return null
+  return cent(o, feld, stelle)
+}
+
 function wahrheit(o: Objekt, feld: string, stelle: string): boolean {
   const wert = o[feld]
   if (typeof wert !== 'boolean') throw new MailinhaltFehler(`${stelle}.${feld}`)
@@ -352,6 +375,46 @@ interface Monatsabrechnung {
   bericht: MonatsberichtDaten
 }
 
+/** Die Zaehler in bericht_daten.einkaeufe_summen: ganze Zahlen, nie null. */
+const EINKAUF_ZAEHLER = ['anzahl', 'ware_cent', 'pfand_unvollstaendig', 'leergut_fehlt', 'bezahlt_unbekannt', 'ohne_bezahlt_aus'] as const
+/** Die Summen daneben: ganze Zahl oder null (eine Summe mit Luecke). */
+const EINKAUF_SUMMEN = ['pfand_cent', 'leergut_cent', 'bezahlt_cent', 'bezahlt_kasse_cent', 'bezahlt_tresor_cent'] as const
+
+/**
+ * Die Einkaeufe ab Fassung 5 (Spez 3.80), am Rohobjekt geprueft. NOETIG, WEIL
+ * DAS MODELL NIE WIRFT: berichtDatenAusRoh liest einen fehlenden Betrag als
+ * null, einen fremden „Bezahlt aus“ als fehlend und unlesbare Summen als
+ * einkaeufeSummen null, damit die Seite nicht abstuerzt. Fuer die Mail hiesse
+ * das ein Blatt, das still auf drei Spalten zurueckfaellt oder „nicht
+ * eingetragen“ behauptet. Hier wird daraus ein Fehlversuch (INHALT_UNLESBAR),
+ * und nach einem Redeploy holt „Erneut versuchen“ die Mail zurueck.
+ *
+ * Geprueft wird dieselbe Form, die das Modell liest: je Zeile drei Betraege
+ * (Zahl oder null, Schluessel vorhanden), pfand_unvollstaendig als
+ * Wahrheitswert, bezahlt_aus null oder ein Schluessel von BEZAHLQUELLE_NAME
+ * (keine zweite Liste); dazu die elf Werte von private.einkauf_summen (dort
+ * ist pfand_unvollstaendig eine ZAHL) und entnahmen_einkauf_cent, 0 gilt.
+ */
+function einkaeufeFassung5Pruefen(roh: Objekt, stelle: string): void {
+  liste(roh.wareneingaenge, `${stelle}.wareneingaenge`).forEach((eintrag, i) => {
+    const st = `${stelle}.wareneingaenge[${String(i)}]`
+    const w = objekt(eintrag, st)
+    centOderNichts(w, 'pfand_cent', st)
+    wahrheit(w, 'pfand_unvollstaendig', st)
+    centOderNichts(w, 'leergut_cent', st)
+    centOderNichts(w, 'bezahlt_cent', st)
+    const quelle = w.bezahlt_aus
+    if (quelle !== null && !(typeof quelle === 'string' && Object.hasOwn(BEZAHLQUELLE_NAME, quelle))) {
+      throw new MailinhaltFehler(`${st}.bezahlt_aus`)
+    }
+  })
+  const summenStelle = `${stelle}.einkaeufe_summen`
+  const summen = objekt(roh.einkaeufe_summen, summenStelle)
+  for (const feld of EINKAUF_ZAEHLER) cent(summen, feld, summenStelle)
+  for (const feld of EINKAUF_SUMMEN) centOderNichts(summen, feld, summenStelle)
+  cent(roh, 'entnahmen_einkauf_cent', stelle)
+}
+
 function monatsabrechnungAusRoh(wert: unknown): Monatsabrechnung {
   const daten = objekt(wert, 'daten')
   const s = 'monatsabrechnung'
@@ -362,6 +425,13 @@ function monatsabrechnungAusRoh(wert: unknown): Monatsabrechnung {
   const version = cent(m, 'version', s)
   if (version < 1) throw new MailinhaltFehler(`${s}.version`)
   const roh = objekt(m.bericht_daten, `${s}.bericht_daten`)
+  // An der Fassung haengen die Weichen des Modells und die Pruefung darunter.
+  // Eine ganze Zahl, damit beide dieselbe Antwort geben: "5" waere fuer
+  // berichtDatenAusRoh (`>= 5`) Fassung 5, fuer einen Typvergleich nicht.
+  const fassung = cent(roh, 'schema_version', `${s}.bericht_daten`)
+  // VOR der Abbildung: Sie meldete eine Luecke sonst erst in der Konsole und
+  // liesse sie dann als „nicht eingetragen“ stehen.
+  if (fassung >= 5) einkaeufeFassung5Pruefen(roh, `${s}.bericht_daten`)
   // berichtDatenAusRoh prueft nicht, es bildet ab. Fehlt eine Liste, wirft
   // es einen TypeError; hier wird daraus der Fehler dieses Moduls, damit die
   // Funktion nur eine Art von Unlesbarkeit kennt.
@@ -371,13 +441,22 @@ function monatsabrechnungAusRoh(wert: unknown): Monatsabrechnung {
   } catch {
     throw new MailinhaltFehler(`${s}.bericht_daten`)
   }
-  // Was das Blatt als Text unveraendert setzt, muss Text sein. Betraege und
-  // Zeitpunkte brauchen das nicht: formatCent und formatiereZeitpunkt sagen
-  // bei einem fehlenden Wert „unbekannt“.
+  // Was das Blatt als Text unveraendert setzt, muss Text sein. Die Betraege
+  // bis Fassung 4 und die Zeitpunkte brauchen das nicht: formatCent und
+  // formatiereZeitpunkt sagen bei einem fehlenden Wert „unbekannt“. Die
+  // Einkaufsbetraege ab Fassung 5 hat einkaeufeFassung5Pruefen gelesen, denn
+  // dort hiesse ein fehlender Wert „nicht eingetragen“ oder „unvollständig“.
   if (!Array.isArray(bericht.hinweise) || !bericht.hinweise.every((h) => typeof h === 'string')) {
     throw new MailinhaltFehler(`${s}.bericht_daten.hinweise`)
   }
   if (!bericht.wareneingaenge.every((w) => typeof w.lieferantBezeichnung === 'string')) {
+    throw new MailinhaltFehler(`${s}.bericht_daten.wareneingaenge`)
+  }
+  // Ab Fassung 5 muss die Weiche das Blatt mit sieben Spalten waehlen. Nach
+  // einkaeufeFassung5Pruefen kann sie hier nicht null sein (Summen und Betraege
+  // jeder Zeile sind gelesen); waere sie es doch, wird daraus ein Fehlversuch
+  // statt eines Blatts, das still auf drei Spalten zurueckfaellt.
+  if (fassung >= 5 && einkaeufeAbFassung5(bericht) === null) {
     throw new MailinhaltFehler(`${s}.bericht_daten.wareneingaenge`)
   }
   if (!bericht.pauschalen.every((p) => typeof p.person === 'string' && (p.kommentar === null || typeof p.kommentar === 'string'))) {
@@ -489,6 +568,67 @@ function zeitraum(von: string, bis: string): string {
   return `${formatiereZeitpunkt(von)} bis ${formatiereZeitpunkt(bis)}`
 }
 
+/**
+ * Eine Zeile der Einkaufstabelle ab Fassung 5, in der Spaltenfolge von
+ * MONAT_KOPF_EINKAEUFE_V5 (Einkaufstag zuerst und mit Wochentag, wie in der
+ * Woche und auf der Druckseite; bis Fassung 4 stand das Geschaeft vorn, das
+ * Datum ohne Wochentag). Jede Betragszelle kommt aus einem Texthelfer des
+ * Modells, der null VOR formatCent uebersetzt. Die Betraege traegt die Zeile
+ * laut Typ: Sie kommt aus der Weiche einkaeufeAbFassung5.
+ */
+function einkaufZeileFassung5(w: MonatsberichtEinkaufZeileV5): string[] {
+  const e = w.betraege
+  return [
+    formatiereTagMitWochentag(w.lieferdatum),
+    w.lieferantBezeichnung,
+    formatCent(w.summeCent),
+    einkaufPfandText(e),
+    einkaufLeergutText(e),
+    einkaufBezahltText(e),
+    einkaufBezahltAusText(e),
+  ]
+}
+
+/**
+ * Der Abschnitt „Einkäufe“ ab Fassung 5 (Spez 3.80): Tabelle mit sieben
+ * Spalten, die Summen, dann die Saetze der Wochenuebersicht. Ohne Einkauf der
+ * Leersatz wie bisher und dahinter nur die Saetze ohne Einkauf (gebucht und
+ * Abweichung, sobald etwas als „Entnommen · Einkauf“ gebucht ist).
+ * `summen` und `zeilen` sind das Ergebnis der Weiche einkaeufeAbFassung5.
+ *
+ * DIE SUMMEN ALS PAARE: Das Blatt kennt keine Fusszeile einer Tabelle, und
+ * eine letzte Tabellenzeile laese sich wie ein Einkauf. Deshalb dieselbe
+ * Summenzeile wie am Bildschirm (Warenwert, Pfand, Leergut, Bezahlt; „Bezahlt
+ * aus“ hat keine Summe), jede Zelle als Paar „Summe <Spaltenwort>“. Die
+ * Namen kommen aus MONAT_SUMMEN_EINKAEUFE_V5 in src/lib/monatsbericht.ts, wo
+ * ein Test sie an MONAT_KOPF_EINKAEUFE_V5 haelt; „Summe“ davor, weil ein
+ * blosses Spaltenwort unter der Tabelle sich wie eine weitere Zeile laese.
+ */
+function einkaeufeFassung5(
+  b: MonatsberichtDaten,
+  { summen, zeilen }: { summen: MonatsberichtEinkaufSummen; zeilen: MonatsberichtEinkaufZeileV5[] },
+): Teil[] {
+  const mitEinkaeufen = zeilen.length > 0
+  const saetze = einkaufSaetze(summen, b.entnahmenEinkaufCent, mitEinkaeufen).map(satz)
+  if (!mitEinkaeufen) return [satz(MONAT_LEER_LIEFERUNGEN), ...saetze]
+  // In der Folge von MONAT_SUMMEN_EINKAEUFE_V5: Warenwert, Pfand, Leergut, Bezahlt.
+  const summenwerte = [
+    formatCent(summen.wareCent),
+    einkaufSummePfandText(summen),
+    einkaufSummeLeergutText(summen),
+    einkaufSummeBezahltText(summen),
+  ]
+  const summenpaare = MONAT_SUMMEN_EINKAEUFE_V5.flatMap((name, i): Teil[] => {
+    const wert = summenwerte[i]
+    return wert === undefined ? [] : [paar(name, wert)]
+  })
+  return [
+    { art: 'tabelle', kopf: [...MONAT_KOPF_EINKAEUFE_V5], zeilen: zeilen.map(einkaufZeileFassung5) },
+    ...summenpaare,
+    ...saetze,
+  ]
+}
+
 function abrechnungsmail(daten: unknown, appUrl: string | null): Mailinhalt {
   const { abrechnung: a, geldeintraege } = abrechnungAusRoh(daten)
   const anlass = anlassMerkmal(a.anlass_art, a.anlass_notiz)
@@ -581,6 +721,19 @@ function monatsmail(daten: unknown, appUrl: string | null): Mailinhalt {
   // Bericht kannte sie und sagt, dass keine gebucht wurde.
   const mitPauschale = b.pauschaleSummeCent !== null
 
+  // Die Einkaufszahlen erst ab Fassung 5 (Spez 3.80). Die Weiche ist
+  // einkaeufeAbFassung5, an jeder Stelle dieselbe, nicht die Fassung: Bis
+  // Fassung 4 ist sie null, und das Blatt bleibt, wie es war, ohne „nicht
+  // eingetragen“ und ohne 0,00.
+  const v5 = einkaeufeAbFassung5(b)
+  // Geld, das fuer Einkaeufe aus dem Tresor HERAUS ging, kein Teil dessen, was
+  // hineinging: deshalb ein eigener Satz mit eigenem Titel statt eines „davon“
+  // und kein fettes Paar. null bis Fassung 4, ohne Einkauf und wenn kein
+  // Einkauf „Bezahlt aus“ traegt (einkaufTresorZeile). Fehlt es bei einem Teil,
+  // ist die Zeile eine Teilsumme, und der Satz direkt darunter sagt es.
+  const tresorZeile = einkaufTresorZeile(v5?.summen ?? null)
+  const tresorLuecke = einkaufTresorLueckeSatz(v5?.summen ?? null)
+
   const summen: Teil[] = [
     paar('Umsatz gesamt', formatCent(b.umsatzGesamtCent)),
     paar('Verdienst gesamt', `${formatCent(b.rohertragGesamtCent)}${b.rohertragGesamtUnvollstaendig ? ' (unvollständig)' : ''}`),
@@ -588,6 +741,8 @@ function monatsmail(daten: unknown, appUrl: string | null): Mailinhalt {
     paar('Bei der Abrechnung in den Tresor', formatCent(b.uebergabeAbschlussCent)),
     paar('Zwischendurch in den Tresor', formatCent(b.uebergabeZwischenCent)),
     paar('Insgesamt in den Tresor', formatCent(b.uebergabeSummeCent)),
+    ...(tresorZeile === null ? [] : [satz(tresorZeile)]),
+    ...(tresorLuecke === null ? [] : [satz(tresorLuecke)]),
   ]
 
   const abrechnungen: Teil[] = b.kassenabschluesse.length === 0
@@ -619,13 +774,15 @@ function monatsmail(daten: unknown, appUrl: string | null): Mailinhalt {
         ]),
       }]
 
-  const lieferungen: Teil[] = b.wareneingaenge.length === 0
-    ? [satz(MONAT_LEER_LIEFERUNGEN)]
-    : [{
-        art: 'tabelle',
-        kopf: [...MONAT_KOPF_LIEFERUNGEN],
-        zeilen: b.wareneingaenge.map((w) => [w.lieferantBezeichnung, formatiereDatum(w.lieferdatum), formatCent(w.summeCent)]),
-      }]
+  const lieferungen: Teil[] = v5 !== null
+    ? einkaeufeFassung5(b, v5)
+    : b.wareneingaenge.length === 0
+      ? [satz(MONAT_LEER_LIEFERUNGEN)]
+      : [{
+          art: 'tabelle',
+          kopf: [...MONAT_KOPF_LIEFERUNGEN],
+          zeilen: b.wareneingaenge.map((w) => [w.lieferantBezeichnung, formatiereDatum(w.lieferdatum), formatCent(w.summeCent)]),
+        }]
 
   return {
     betreff: neu ? `Monatsabrechnung ${name} wurde neu erzeugt` : `Monatsabrechnung ${name} liegt vor`,

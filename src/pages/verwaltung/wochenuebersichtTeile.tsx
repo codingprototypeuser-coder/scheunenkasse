@@ -3,6 +3,7 @@ import { ENTNAHMEZWECKE } from '../../abschluss/saetze'
 import type { WochenEinkauf, WochenEinkaufSummen, Wochenuebersicht } from '../../auswertung/typen'
 import { PAUSCHALEN_TITEL } from '../../lib/bargeldtext'
 import { BEZAHLQUELLE_NAME } from '../../lib/bezahlquelle'
+import { einkaufAbweichungCent, einkaufMitBezahltAus } from '../../lib/monatsbericht'
 
 /**
  * Was Bildschirm und Druck der Wochenuebersicht wortgleich zeigen: der
@@ -10,6 +11,17 @@ import { BEZAHLQUELLE_NAME } from '../../lib/bezahlquelle'
  * und die Saetze unter den Einkaeufen (Abschlusspruefung M1, Spez 3.79). Die
  * Tabellenzeilen bleiben getrennt: Der Bildschirm traegt `kartenliste` und
  * `data-label`, das Blatt nie (A4 < 48rem, CLAUDE.md).
+ *
+ * Die Einkaufsbausteine (Kopf, Zellen, Summen, Saetze) zeigt seit Spez 3.80
+ * auch die Monatsabrechnung ab Fassung 5, am Bildschirm und im Druck. Deshalb
+ * verlangen die Zellen nur die Felder, die sie lesen (Pick): Eine Monatszeile
+ * reicht ihr `betraege`-Objekt herein, die Woche weiter den ganzen Einkauf.
+ * Die Summen der Woche und des Monats sind derselbe Typ (expectTypeOf in
+ * src/data/auswertung.test.ts). Das PDF der Monatsmail erreicht diese Datei
+ * nicht; es sagt dieselben Saetze aus src/lib/monatsbericht.ts
+ * (einkaufSaetze), und die Tests der Monatsseiten halten beide gleich. Die
+ * Bedingungen der Saetze kommen von dort (einkaufMitBezahltAus,
+ * einkaufAbweichungCent), damit Woche, Monat und PDF dieselbe Regel lesen.
  *
  * Unter src/pages/ und nicht unter src/auswertung/, weil der Geldblock die
  * Zwecke aus src/abschluss/ braucht und eine Domaene keine andere importiert.
@@ -64,7 +76,7 @@ export function EinkaeufeKopf() {
  * von vor 3.31) hat beides (null und unvollstaendig) und heisst „nicht
  * eingetragen“.
  */
-export function EinkaufPfand({ einkauf }: { einkauf: WochenEinkauf }) {
+export function EinkaufPfand({ einkauf }: { einkauf: Pick<WochenEinkauf, 'pfandCent' | 'pfandUnvollstaendig'> }) {
   if (einkauf.pfandCent === null) return <Betrag cent={null} unbekannt={NICHT_EINGETRAGEN} />
   if (einkauf.pfandUnvollstaendig) {
     return (
@@ -76,15 +88,15 @@ export function EinkaufPfand({ einkauf }: { einkauf: WochenEinkauf }) {
   return <Betrag cent={einkauf.pfandCent} />
 }
 
-export function EinkaufLeergut({ einkauf }: { einkauf: WochenEinkauf }) {
+export function EinkaufLeergut({ einkauf }: { einkauf: Pick<WochenEinkauf, 'leergutCent'> }) {
   return <Betrag cent={einkauf.leergutCent} unbekannt={NICHT_EINGETRAGEN} />
 }
 
-export function EinkaufBezahlt({ einkauf }: { einkauf: WochenEinkauf }) {
+export function EinkaufBezahlt({ einkauf }: { einkauf: Pick<WochenEinkauf, 'bezahltCent'> }) {
   return <Betrag cent={einkauf.bezahltCent} unbekannt={UNBEKANNT} />
 }
 
-export function EinkaufBezahltAus({ einkauf }: { einkauf: WochenEinkauf }) {
+export function EinkaufBezahltAus({ einkauf }: { einkauf: Pick<WochenEinkauf, 'bezahltAus'> }) {
   if (einkauf.bezahltAus === null) return <span className="text-text-schwach">{NICHT_EINGETRAGEN}</span>
   return <span>{BEZAHLQUELLE_NAME[einkauf.bezahltAus]}</span>
 }
@@ -152,15 +164,24 @@ function Gebucht({ cent }: { cent: number }) {
  * Entnahme an, und Einkaeufe zaehlen nach dem Einkaufstag, die Entnahmen nach
  * dem Tag ihrer Buchung. Deshalb stehen beide Zahlen nur NEBENEINANDER.
  *
- * „Davon aus der Kasse …“ entfaellt, wenn KEIN Einkauf „Bezahlt aus“ traegt:
- * Dann stuende zweimal 0,00 unter einer Summe, von der nichts zugeordnet ist.
- * Der Satz „Bei n Einkäufen fehlt, woher das Geld kam.“ sagt es dann allein.
+ * „Davon aus der Kasse …“ entfaellt, wenn KEIN Einkauf „Bezahlt aus“ traegt
+ * (einkaufMitBezahltAus): Dann stuende zweimal 0,00 unter einer Summe, von
+ * der nichts zugeordnet ist. Der Satz „Bei n Einkäufen fehlt, woher das Geld
+ * kam.“ sagt es dann allein.
  *
  * Die Abweichung erscheint nur, wenn jeder Einkauf sagt, woher das Geld kam,
- * und der Kassenanteil bekannt ist; sonst waere jede Zahl ein Raten.
+ * und der Kassenanteil bekannt ist (einkaufAbweichungCent); sonst waere jede
+ * Zahl ein Raten.
  *
  * `druck`: auf dem Blatt in voller Schriftfarbe, am Bildschirm ist der
  * erklaerende erste Satz schwach.
+ *
+ * `entnommenEinkaufCent` null (Spez 3.80): Die Woche reicht immer eine Zahl.
+ * Die Monatsabrechnung hat die gebuchten Entnahmen erst ab Fassung 5, und
+ * fehlt der Schluessel dort, ist der Wert null. Dann entfallen „gebucht“ und
+ * die Abweichung, statt mit einer erfundenen 0 zu rechnen; so auch
+ * einkaufSaetze in src/lib/monatsbericht.ts, das dieselben Saetze fuer das
+ * PDF sagt.
  */
 export function EinkaufSaetze({
   summen,
@@ -168,25 +189,20 @@ export function EinkaufSaetze({
   druck = false,
 }: {
   summen: WochenEinkaufSummen
-  entnommenEinkaufCent: number
+  entnommenEinkaufCent: number | null
   druck?: boolean
 }) {
-  const kasse = summen.bezahltKasseCent
-  const abweichungCent =
-    summen.ohneBezahltAus === 0 && kasse !== null && kasse !== entnommenEinkaufCent
-      ? Math.abs(kasse - entnommenEinkaufCent)
-      : null
-  const keinerZugeordnet = summen.ohneBezahltAus === summen.anzahl
+  const abweichungCent = einkaufAbweichungCent(summen, entnommenEinkaufCent)
   return (
     <div className="flex flex-col gap-1">
       <p className={druck ? undefined : 'text-text-schwach'}>„Bezahlt“ ist Warenwert plus Pfand minus Leergut.</p>
-      {!keinerZugeordnet && (
+      {einkaufMitBezahltAus(summen) && (
         <p>
-          Davon aus der Kasse <Betrag cent={kasse} unbekannt={UNBEKANNT} />, aus dem Tresor{' '}
+          Davon aus der Kasse <Betrag cent={summen.bezahltKasseCent} unbekannt={UNBEKANNT} />, aus dem Tresor{' '}
           <Betrag cent={summen.bezahltTresorCent} unbekannt={UNBEKANNT} />.
         </p>
       )}
-      <Gebucht cent={entnommenEinkaufCent} />
+      {entnommenEinkaufCent !== null && <Gebucht cent={entnommenEinkaufCent} />}
       {summen.ohneBezahltAus > 0 && <p>{beiEinkaeufen(summen.ohneBezahltAus)} fehlt, woher das Geld kam.</p>}
       {summen.bezahltUnbekannt > 0 && (
         <p>{beiEinkaeufen(summen.bezahltUnbekannt)} fehlt Pfand oder Leergut; dort lässt sich „Bezahlt“ nicht ausrechnen.</p>

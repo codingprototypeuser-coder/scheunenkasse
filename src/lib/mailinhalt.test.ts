@@ -13,10 +13,16 @@ import {
   ANMELDENAME, ANMELDENAME_ADRESSE, CODE_MAILS, DATEN_ADRESSE_BESTAETIGEN, DATEN_PASSWORT_GEAENDERT, DATEN_RUECKSETZCODE,
   DATEN_STARTCODE, MAIL_ADRESSE_BESTAETIGEN, MAIL_ADRESSE_GEAENDERT, MAIL_PASSWORT_GEAENDERT, MAIL_RUECKSETZCODE,
   MAIL_STARTCODE, SCHLUESSEL,
+  BERICHT_V5, BERICHT_V5_ABWEICHUNG, BERICHT_V5_OHNE_EINKAUF, DATEN_MONAT_V5, DATEN_MONAT_V5_ABWEICHUNG,
+  DATEN_MONAT_V5_FAELLE, DATEN_MONAT_V5_OHNE_EINKAUF,
 } from './mailinhalt.fixtures.ts'
+import { formatCent } from './money.ts'
 import {
-  MONAT_KOPF_ABRECHNUNGEN, MONAT_KOPF_LIEFERUNGEN, MONAT_KOPF_PAUSCHALEN, MONAT_LEER_LIEFERUNGEN, MONAT_LEER_PAUSCHALEN,
+  EINKAUF_BEZAHLT_ERKLAERUNG, EINKAUF_NICHT_EINGETRAGEN, EINKAUF_TRESOR_TITEL, EINKAUF_UNBEKANNT, EINKAUF_UNVOLLSTAENDIG,
+  MONAT_KOPF_ABRECHNUNGEN, MONAT_KOPF_EINKAEUFE_V5, MONAT_KOPF_LIEFERUNGEN, MONAT_KOPF_PAUSCHALEN, MONAT_LEER_LIEFERUNGEN,
+  MONAT_LEER_PAUSCHALEN, MONAT_SUMMEN_EINKAEUFE_V5, berichtDatenAusRoh, einkaufTresorLueckeSatz,
 } from './monatsbericht.ts'
+import type { BerichtDatenRoh, MonatsberichtEinkaufSummenRoh, MonatsberichtWareneingangRoh } from './monatsbericht.ts'
 
 // Das geschuetzte Leerzeichen vor dem Euro (Intl, siehe money.ts), hier ohne
 // Escape geschrieben, damit kein Werkzeug es unterwegs ersetzt.
@@ -423,10 +429,262 @@ describe('Blatt der Monatsabrechnung in Fassung 4 (Spez 3.52)', () => {
   })
 })
 
+/** Ein Monatsbericht als Mail, in der ersten Erzeugung. */
+function monatMit(bericht: unknown): AbgeholteMail {
+  return mitDaten(MAIL_MONAT, { monatsabrechnung: { ...DATEN_MONAT_V5.monatsabrechnung, bericht_daten: bericht } })
+}
+
+/** Eine Kopie ohne den Schluessel: so, als haette die Datenbank ihn nicht geschrieben. */
+function ohneSchluessel(o: object | undefined, schluessel: string): Record<string, unknown> {
+  const kopie: Record<string, unknown> = { ...o }
+  delete kopie[schluessel]
+  return kopie
+}
+
+/** BERICHT_V5, eine Einkaufszeile geaendert. */
+function v5MitZeile(i: number, zeile: Record<string, unknown>): AbgeholteMail {
+  return monatMit({ ...BERICHT_V5, wareneingaenge: BERICHT_V5.wareneingaenge.map((w, j) => (j === i ? zeile : w)) })
+}
+
+function tabelleIn(teile: Teil[]): { kopf: string[]; zeilen: string[][] } {
+  const tabelle = teile.find((t) => t.art === 'tabelle')
+  if (tabelle?.art !== 'tabelle') throw new Error('Keine Tabelle')
+  return tabelle
+}
+
+function saetze(teile: Teil[]): string[] {
+  return teile.flatMap((t) => (t.art === 'satz' ? [t.text] : []))
+}
+
+describe('Blatt der Monatsabrechnung in Fassung 5 (Spez 3.80)', () => {
+  const blatt = blattVon(mailinhalt(mitDaten(MAIL_MONAT, DATEN_MONAT_V5), APP_URL))
+  const abweichung = blattVon(mailinhalt(mitDaten(MAIL_MONAT, DATEN_MONAT_V5_ABWEICHUNG), APP_URL))
+  const ohneEinkauf = blattVon(mailinhalt(mitDaten(MAIL_MONAT, DATEN_MONAT_V5_OHNE_EINKAUF), APP_URL))
+
+  it('behaelt die Abschnitte und den Mailtext ohne Zahl und ohne Namen', () => {
+    expect(blatt.abschnitte.map((a) => a.ueberschrift))
+      .toEqual(['Hinweise', 'Summen', 'Abrechnungen', PAUSCHALEN_TITEL, 'Einkäufe'])
+    const inhalt = mailinhalt(mitDaten(MAIL_MONAT, DATEN_MONAT_V5), APP_URL)
+    expect(absaetze(inhalt)).toEqual([
+      'Die Monatsabrechnung November 2026 liegt vor, Stand vom 01.12.2026, 10:00.',
+      'Die Monatsabrechnung hängt als PDF an.',
+      `Zur App: ${APP_URL}`,
+      FUSSZEILE,
+    ])
+    for (const w of BERICHT_V5.wareneingaenge) expect(inhalt.text).not.toContain(w.lieferant_bezeichnung)
+  })
+
+  it('setzt die Tresorzeile als eigenen Satz direkt unter „Insgesamt in den Tresor“', () => {
+    expect(abschnitt(blatt, 'Summen')).toEqual([
+      { art: 'paar', name: 'Umsatz gesamt', wert: formatCent(45600) },
+      { art: 'paar', name: 'Verdienst gesamt', wert: formatCent(21000) },
+      { art: 'paar', name: PAUSCHALEN_TITEL, wert: formatCent(7000) },
+      { art: 'paar', name: 'Bei der Abrechnung in den Tresor', wert: formatCent(6850) },
+      { art: 'paar', name: 'Zwischendurch in den Tresor', wert: formatCent(5000) },
+      { art: 'paar', name: 'Insgesamt in den Tresor', wert: formatCent(11850) },
+      { art: 'satz', text: `${EINKAUF_TRESOR_TITEL}: ${EINKAUF_UNBEKANNT}` },
+      { art: 'satz', text: 'Bei 1 Einkauf fehlt, woher das Geld kam.' },
+    ])
+    expect(EINKAUF_TRESOR_TITEL).toBe('Für Einkäufe aus dem Tresor bezahlt')
+    // Kein „davon“ und nicht die Wendung der Zeile darueber: Es ist Geld, das
+    // aus dem Tresor heraus ging.
+    expect(EINKAUF_TRESOR_TITEL).not.toContain('Insgesamt in den Tresor')
+    expect(EINKAUF_TRESOR_TITEL.toLowerCase()).not.toContain('davon')
+  })
+
+  it('zeigt einen negativen Tresoranteil als negativen Betrag', () => {
+    expect(abschnitt(abweichung, 'Summen').at(-1)).toEqual({ art: 'satz', text: `${EINKAUF_TRESOR_TITEL}: ${formatCent(-2100)}` })
+    expect(formatCent(-2100)).toMatch(/^-21,00/)
+  })
+
+  it('setzt direkt unter die Tresorzeile den Hinweis, solange bei einem Teil „Bezahlt aus“ fehlt, wortgleich mit der Seite', () => {
+    const teile = abschnitt(blatt, 'Summen')
+    const tresor = teile.findIndex((t) => t.art === 'satz' && t.text.startsWith(EINKAUF_TRESOR_TITEL))
+    const satz = einkaufTresorLueckeSatz(berichtDatenAusRoh(BERICHT_V5).einkaeufeSummen)
+    expect(satz).toBe('Bei 1 Einkauf fehlt, woher das Geld kam.')
+    expect(tresor).toBeGreaterThan(0)
+    expect(teile.slice(tresor + 1)).toEqual([{ art: 'satz', text: satz }])
+    // Unter der Einkaufstabelle bleibt derselbe Satz stehen.
+    expect(saetze(abschnitt(blatt, 'Einkäufe'))).toContain(satz)
+    // Sagt jeder Einkauf, woher das Geld kam, steht nichts unter der Tresorzeile.
+    expect(saetze(abschnitt(abweichung, 'Summen'))).toEqual([`${EINKAUF_TRESOR_TITEL}: ${formatCent(-2100)}`])
+  })
+
+  it('laesst die Tresorzeile ohne Einkauf weg und wenn kein Einkauf „Bezahlt aus“ traegt', () => {
+    expect(paare(abschnitt(ohneEinkauf, 'Summen')).at(-1)?.[0]).toBe('Insgesamt in den Tresor')
+    expect(saetze(abschnitt(ohneEinkauf, 'Summen'))).toEqual([])
+    const ohneZuordnung = blattVon(mailinhalt(monatMit({
+      ...BERICHT_V5,
+      wareneingaenge: [BERICHT_V5.wareneingaenge[2]],
+      einkaeufe_summen: {
+        anzahl: 1, ware_cent: 4550, pfand_cent: null, pfand_unvollstaendig: 1, leergut_cent: null, leergut_fehlt: 1,
+        bezahlt_cent: null, bezahlt_unbekannt: 1, bezahlt_kasse_cent: 0, bezahlt_tresor_cent: 0, ohne_bezahlt_aus: 1,
+      },
+    }), APP_URL))
+    expect(saetze(abschnitt(ohneZuordnung, 'Summen'))).toEqual([])
+    const einkaeufe = saetze(abschnitt(ohneZuordnung, 'Einkäufe'))
+    expect(einkaeufe.some((s) => s.startsWith('Davon aus der Kasse'))).toBe(false)
+    expect(einkaeufe).toContain('Bei 1 Einkauf fehlt, woher das Geld kam.')
+  })
+
+  it('setzt die Einkäufe mit sieben Spalten und den Zellwörtern der Woche', () => {
+    expect(MONAT_KOPF_EINKAEUFE_V5).toEqual(['Einkaufstag', 'Geschäft', 'Warenwert', 'Pfand', 'Leergut', 'Bezahlt', 'Bezahlt aus'])
+    const nichtEingetragen = EINKAUF_NICHT_EINGETRAGEN
+    expect(tabelleIn(abschnitt(blatt, 'Einkäufe'))).toEqual({
+      art: 'tabelle',
+      kopf: [...MONAT_KOPF_EINKAEUFE_V5],
+      zeilen: [
+        ['Mi 04.11.2026', 'Getränke Hoffmann', formatCent(18990), formatCent(3420), formatCent(1500), formatCent(20910), 'Kasse'],
+        ['Do 12.11.2026', 'Brauhaus Kessler', formatCent(9600), `${formatCent(1200)}, unvollständig`, nichtEingetragen, 'unbekannt', 'Tresor'],
+        ['Mi 18.11.2026', 'Großmarkt Weber', formatCent(4550), nichtEingetragen, nichtEingetragen, 'unbekannt', nichtEingetragen],
+        ['Do 26.11.2026', 'Getränke Hoffmann', formatCent(1200), formatCent(0), formatCent(3300), formatCent(-2100), 'Kasse'],
+      ],
+    })
+    expect(nichtEingetragen).toBe('nicht eingetragen')
+  })
+
+  it('setzt unter die Tabelle die Summen und die Sätze, mit Lücken als Wort', () => {
+    const teile = abschnitt(blatt, 'Einkäufe')
+    expect(teile[0]?.art).toBe('tabelle')
+    expect(teile.slice(1)).toEqual([
+      { art: 'paar', name: 'Summe Warenwert', wert: formatCent(34340) },
+      { art: 'paar', name: 'Summe Pfand', wert: 'unvollständig' },
+      { art: 'paar', name: 'Summe Leergut', wert: 'unvollständig' },
+      { art: 'paar', name: 'Summe Bezahlt', wert: 'unbekannt' },
+      { art: 'satz', text: '„Bezahlt“ ist Warenwert plus Pfand minus Leergut.' },
+      { art: 'satz', text: `Davon aus der Kasse ${formatCent(18810)}, aus dem Tresor unbekannt.` },
+      { art: 'satz', text: `Als „Entnommen · Einkauf“ gebucht: ${formatCent(20000)}.` },
+      { art: 'satz', text: 'Bei 1 Einkauf fehlt, woher das Geld kam.' },
+      { art: 'satz', text: 'Bei 2 Einkäufen fehlt Pfand oder Leergut; dort lässt sich „Bezahlt“ nicht ausrechnen.' },
+    ])
+    expect(EINKAUF_BEZAHLT_ERKLAERUNG).toBe('„Bezahlt“ ist Warenwert plus Pfand minus Leergut.')
+    expect([EINKAUF_UNVOLLSTAENDIG, EINKAUF_UNBEKANNT]).toEqual(['unvollständig', 'unbekannt'])
+  })
+
+  it('nennt die Abweichung, wenn jeder Einkauf „Bezahlt aus“ trägt und die Kasse nicht zur Entnahme passt', () => {
+    expect(abschnitt(abweichung, 'Einkäufe').slice(1)).toEqual([
+      { art: 'paar', name: 'Summe Warenwert', wert: formatCent(20190) },
+      { art: 'paar', name: 'Summe Pfand', wert: formatCent(3420) },
+      { art: 'paar', name: 'Summe Leergut', wert: formatCent(4800) },
+      { art: 'paar', name: 'Summe Bezahlt', wert: formatCent(18810) },
+      { art: 'satz', text: '„Bezahlt“ ist Warenwert plus Pfand minus Leergut.' },
+      { art: 'satz', text: `Davon aus der Kasse ${formatCent(20910)}, aus dem Tresor ${formatCent(-2100)}.` },
+      { art: 'satz', text: `Als „Entnommen · Einkauf“ gebucht: ${formatCent(20000)}.` },
+      {
+        art: 'satz',
+        text: `Aus der Kasse bezahlt und „Entnommen · Einkauf“ weichen um ${formatCent(910)} voneinander ab. ` +
+          'Vielleicht fehlt ein Einkauf oder ein Eintrag unter „Geld ein- oder austragen“, oder einer liegt in einem anderen Zeitraum.',
+      },
+    ])
+  })
+
+  it('beschriftet die Summen unter der Tabelle mit „Summe“ und dem Spaltenwort des Kopfes', () => {
+    for (const b of [blatt, abweichung]) {
+      const namen = paare(abschnitt(b, 'Einkäufe')).map(([name]) => name)
+      expect(namen).toEqual(['Summe Warenwert', 'Summe Pfand', 'Summe Leergut', 'Summe Bezahlt'])
+      // Jedes Wort des Blatts aus src/lib/monatsbericht.ts.
+      expect(namen).toEqual([...MONAT_SUMMEN_EINKAEUFE_V5])
+      for (const name of namen) {
+        expect(MONAT_KOPF_EINKAEUFE_V5).toContain(name.slice('Summe '.length))
+        // Ein blosses Spaltenwort laese sich wie eine weitere Tabellenzeile.
+        expect(MONAT_KOPF_EINKAEUFE_V5).not.toContain(name)
+      }
+    }
+  })
+
+  it('sagt ohne Einkauf den Leersatz und dahinter die gebuchte Entnahme samt Abweichung', () => {
+    expect(abschnitt(ohneEinkauf, 'Einkäufe')).toEqual([
+      { art: 'satz', text: MONAT_LEER_LIEFERUNGEN },
+      { art: 'satz', text: `Als „Entnommen · Einkauf“ gebucht: ${formatCent(3500)}.` },
+      {
+        art: 'satz',
+        text: `Aus der Kasse bezahlt und „Entnommen · Einkauf“ weichen um ${formatCent(3500)} voneinander ab. ` +
+          'Vielleicht fehlt ein Einkauf oder ein Eintrag unter „Geld ein- oder austragen“, oder einer liegt in einem anderen Zeitraum.',
+      },
+    ])
+  })
+
+  it('sagt ohne Einkauf und ohne Entnahme nur den Leersatz', () => {
+    const leer = blattVon(mailinhalt(monatMit({ ...BERICHT_V5_OHNE_EINKAUF, entnahmen_einkauf_cent: 0 }), APP_URL))
+    expect(abschnitt(leer, 'Einkäufe')).toEqual([{ art: 'satz', text: MONAT_LEER_LIEFERUNGEN }])
+  })
+
+  it('sagt an Pfand und Leergut nie „unbekannt“, auch nicht in der Summe', () => {
+    let summenGeprueft = 0
+    for (const daten of DATEN_MONAT_V5_FAELLE) {
+      const teile = abschnitt(blattVon(mailinhalt(mitDaten(MAIL_MONAT, daten), APP_URL)), 'Einkäufe')
+      const tabelle = teile.find((t) => t.art === 'tabelle')
+      if (tabelle?.art === 'tabelle') {
+        for (const spalte of ['Pfand', 'Leergut']) {
+          const i = tabelle.kopf.indexOf(spalte)
+          expect(i).toBeGreaterThanOrEqual(0)
+          for (const zeile of tabelle.zeilen) expect(zeile[i]).not.toContain('unbekannt')
+        }
+      }
+      for (const [name, wert] of paare(teile)) {
+        if (name === 'Summe Pfand' || name === 'Summe Leergut') {
+          summenGeprueft++
+          expect(wert).not.toContain('unbekannt')
+        }
+      }
+    }
+    // Zwei Faelle mit Einkauf, je Pfand und Leergut: Der Filter trifft wirklich.
+    expect(summenGeprueft).toBe(4)
+    // Und der Fall, an dem das Wort sonst stuende, ist wirklich dabei.
+    const tabelle = tabelleIn(abschnitt(blatt, 'Einkäufe'))
+    expect(tabelle.zeilen.map((z) => z[3])).toContain('nicht eingetragen')
+    expect(tabelle.zeilen.map((z) => z[4])).toContain('nicht eingetragen')
+  })
+
+  it('setzt jeden Wert als Text und jede Zeile mit so vielen Zellen wie der Kopf', () => {
+    // JSON.stringify liesse ein undefined in paar oder satz still weg; erst
+    // pdf.ts stuerzte daran (umbrechen), und das waere „Der Versand ist
+    // gescheitert.“ statt eines lesbaren Fehlers.
+    for (const daten of [...DATEN_MONAT_FASSUNGEN, ...DATEN_MONAT_V5_FAELLE]) {
+      const b = blattVon(mailinhalt(mitDaten(MAIL_MONAT, daten), APP_URL))
+      for (const t of b.abschnitte.flatMap((a) => a.teile)) {
+        if (t.art === 'paar') {
+          expect(typeof t.name).toBe('string')
+          expect(typeof t.wert).toBe('string')
+        } else if (t.art === 'satz') {
+          expect(typeof t.text).toBe('string')
+        } else {
+          for (const zeile of t.zeilen) {
+            expect(zeile).toHaveLength(t.kopf.length)
+            for (const zelle of zeile) expect(typeof zelle).toBe('string')
+          }
+        }
+      }
+    }
+  })
+
+  it('liest eine spätere Fassung wie Fassung 5', () => {
+    const spaeter = blattVon(mailinhalt(monatMit({ ...BERICHT_V5, schema_version: 6 }), APP_URL))
+    expect(tabelleIn(abschnitt(spaeter, 'Einkäufe')).kopf).toEqual([...MONAT_KOPF_EINKAEUFE_V5])
+  })
+
+  it('zeigt in Fassung 4 nichts davon, auch wenn die Schlüssel dabeistehen', () => {
+    const alt = blattVon(mailinhalt(monatMit({ ...BERICHT_V5, schema_version: 4 }), APP_URL))
+    expect(tabelleIn(abschnitt(alt, 'Einkäufe'))).toEqual({
+      art: 'tabelle',
+      kopf: [...MONAT_KOPF_LIEFERUNGEN],
+      zeilen: BERICHT_V5.wareneingaenge.map((w) => [
+        w.lieferant_bezeichnung, w.lieferdatum.split('-').reverse().join('.'), formatCent(w.summe_cent),
+      ]),
+    })
+    expect(paare(abschnitt(alt, 'Summen')).at(-1)?.[0]).toBe('Insgesamt in den Tresor')
+    const text = JSON.stringify(alt)
+    for (const wort of ['Pfand', 'Leergut', 'Bezahlt', 'nicht eingetragen', 'Entnommen', EINKAUF_TRESOR_TITEL, 'unbekannt']) {
+      expect(text).not.toContain(wort)
+    }
+  })
+})
+
 describe('Review Focus 4: alte Fassungen und fehlende Werte', () => {
-  it('ergibt fuer bericht_daten der Fassungen 1 bis 4 kein null, NaN oder undefined', () => {
-    expect(DATEN_MONAT_FASSUNGEN.map((d) => d.monatsabrechnung.bericht_daten.schema_version)).toEqual([1, 2, 3, 4])
-    for (const daten of DATEN_MONAT_FASSUNGEN) {
+  it('ergibt fuer bericht_daten der Fassungen 1 bis 5 kein null, NaN oder undefined', () => {
+    expect(DATEN_MONAT_FASSUNGEN.map((d) => d.monatsabrechnung.bericht_daten.schema_version)).toEqual([1, 2, 3, 4, 5])
+    expect(DATEN_MONAT_V5_FAELLE.map((d) => d.monatsabrechnung.bericht_daten.schema_version)).toEqual([5, 5, 5])
+    for (const daten of [...DATEN_MONAT_FASSUNGEN, ...DATEN_MONAT_V5_FAELLE]) {
       const inhalt = mailinhalt(mitDaten(MAIL_MONAT, daten), APP_URL)
       expect(inhalt.anhang).not.toBeNull()
       const alles = gelesen(inhalt)
@@ -636,6 +894,33 @@ describe('Unlesbare Daten', () => {
         bericht_daten: { ...BERICHT_V4, pauschalen: [{ ...BERICHT_V4.pauschalen[0], kommentar: 3 }] },
       },
     })],
+    ['ohne schema_version', monatMit(ohneSchluessel(BERICHT_V1, 'schema_version'))],
+    ['schema_version als Text', monatMit({ ...BERICHT_V5, schema_version: '5' })],
+    // Fassung 5 (Spez 3.80): Das Modell liest hier still null oder „fehlt“;
+    // die Mail macht daraus einen Fehlversuch statt eines „nicht eingetragen“.
+    ['Fassung 5: Einkauf ohne pfand_cent', v5MitZeile(0, ohneSchluessel(BERICHT_V5.wareneingaenge[0], 'pfand_cent'))],
+    ['Fassung 5: Einkauf ohne leergut_cent', v5MitZeile(1, ohneSchluessel(BERICHT_V5.wareneingaenge[1], 'leergut_cent'))],
+    ['Fassung 5: Einkauf ohne bezahlt_cent', v5MitZeile(0, ohneSchluessel(BERICHT_V5.wareneingaenge[0], 'bezahlt_cent'))],
+    ['Fassung 5: Einkauf mit bezahlt_cent als Text', v5MitZeile(0, { ...BERICHT_V5.wareneingaenge[0], bezahlt_cent: '12' })],
+    ['Fassung 5: Einkauf mit Pfand als Bruch', v5MitZeile(0, { ...BERICHT_V5.wareneingaenge[0], pfand_cent: 12.5 })],
+    ['Fassung 5: Einkauf ohne pfand_unvollstaendig', v5MitZeile(1, ohneSchluessel(BERICHT_V5.wareneingaenge[1], 'pfand_unvollstaendig'))],
+    ['Fassung 5: Einkauf mit pfand_unvollstaendig als Zahl', v5MitZeile(1, { ...BERICHT_V5.wareneingaenge[1], pfand_unvollstaendig: 1 })],
+    ['Fassung 5: Einkauf mit unbekanntem „Bezahlt aus“', v5MitZeile(1, { ...BERICHT_V5.wareneingaenge[1], bezahlt_aus: 'bank' })],
+    ['Fassung 5: Einkauf mit „Bezahlt aus“ aus dem Prototyp', v5MitZeile(1, { ...BERICHT_V5.wareneingaenge[1], bezahlt_aus: 'toString' })],
+    ['Fassung 5: Einkauf mit „Bezahlt aus“ als Zahl', v5MitZeile(1, { ...BERICHT_V5.wareneingaenge[1], bezahlt_aus: 1 })],
+    ['Fassung 5: Einkauf ohne bezahlt_aus', v5MitZeile(2, ohneSchluessel(BERICHT_V5.wareneingaenge[2], 'bezahlt_aus'))],
+    ['Fassung 5: Einkauf null', monatMit({ ...BERICHT_V5, wareneingaenge: [null] })],
+    ['Fassung 5: Einkäufe keine Liste', monatMit({ ...BERICHT_V5, wareneingaenge: {} })],
+    ['Fassung 5: ohne einkaeufe_summen', monatMit(ohneSchluessel(BERICHT_V5, 'einkaeufe_summen'))],
+    ['Fassung 5: einkaeufe_summen null', monatMit({ ...BERICHT_V5, einkaeufe_summen: null })],
+    ['Fassung 5: Summen ohne Zähler', monatMit({ ...BERICHT_V5, einkaeufe_summen: ohneSchluessel(BERICHT_V5.einkaeufe_summen, 'ohne_bezahlt_aus') })],
+    ['Fassung 5: Zähler als Text', monatMit({ ...BERICHT_V5, einkaeufe_summen: { ...BERICHT_V5.einkaeufe_summen, bezahlt_unbekannt: '2' } })],
+    ['Fassung 5: Zähler null', monatMit({ ...BERICHT_V5, einkaeufe_summen: { ...BERICHT_V5.einkaeufe_summen, pfand_unvollstaendig: null } })],
+    ['Fassung 5: Warenwert der Summen null', monatMit({ ...BERICHT_V5, einkaeufe_summen: { ...BERICHT_V5.einkaeufe_summen, ware_cent: null } })],
+    ['Fassung 5: Summe ohne Schlüssel', monatMit({ ...BERICHT_V5, einkaeufe_summen: ohneSchluessel(BERICHT_V5.einkaeufe_summen, 'bezahlt_tresor_cent') })],
+    ['Fassung 5: Summe als Text', monatMit({ ...BERICHT_V5, einkaeufe_summen: { ...BERICHT_V5.einkaeufe_summen, bezahlt_kasse_cent: '188,10' } })],
+    ['Fassung 5: ohne entnahmen_einkauf_cent', monatMit(ohneSchluessel(BERICHT_V5, 'entnahmen_einkauf_cent'))],
+    ['Fassung 5: entnahmen_einkauf_cent null', monatMit({ ...BERICHT_V5, entnahmen_einkauf_cent: null })],
     ['monat unlesbar', mitDaten(MAIL_MONAT, { monatsabrechnung: { ...DATEN_MONAT.monatsabrechnung, monat: '2026-13' } })],
     ['version 0', mitDaten(MAIL_MONAT, { monatsabrechnung: { ...DATEN_MONAT.monatsabrechnung, version: 0 } })],
     ['ohne monatsabrechnung', mitDaten(MAIL_MONAT, {})],
@@ -678,6 +963,29 @@ describe('Unlesbare Daten', () => {
       expect(fehler).toBeInstanceOf(MailinhaltFehler)
       expect((fehler as MailinhaltFehler).message).toBe(INHALT_UNLESBAR)
       expect((fehler as MailinhaltFehler).stelle).toBe('abrechnung.soll_cent')
+    }
+  })
+
+  it('nennt in Fassung 5 die Zeile und das Feld, nie den Wert', () => {
+    const faelle: [AbgeholteMail, string][] = [
+      [v5MitZeile(1, { ...BERICHT_V5.wareneingaenge[1], bezahlt_aus: 'bank' }), 'monatsabrechnung.bericht_daten.wareneingaenge[1].bezahlt_aus'],
+      [
+        monatMit({ ...BERICHT_V5, einkaeufe_summen: ohneSchluessel(BERICHT_V5.einkaeufe_summen, 'ohne_bezahlt_aus') }),
+        'monatsabrechnung.bericht_daten.einkaeufe_summen.ohne_bezahlt_aus',
+      ],
+      [monatMit(ohneSchluessel(BERICHT_V5, 'entnahmen_einkauf_cent')), 'monatsabrechnung.bericht_daten.entnahmen_einkauf_cent'],
+    ]
+    for (const [mail, stelle] of faelle) {
+      let gefangen: unknown = null
+      try {
+        mailinhalt(mail, APP_URL)
+      } catch (fehler) {
+        gefangen = fehler
+      }
+      expect(gefangen).toBeInstanceOf(MailinhaltFehler)
+      expect((gefangen as MailinhaltFehler).message).toBe(INHALT_UNLESBAR)
+      expect((gefangen as MailinhaltFehler).stelle).toBe(stelle)
+      expect((gefangen as MailinhaltFehler).stelle).not.toContain('bank')
     }
   })
 })
@@ -732,7 +1040,7 @@ describe('Feste Saetze', () => {
     const inhalte = [
       MAIL_TEST, MAIL_ABRECHNUNG, MAIL_MONAT,
       mitDaten(MAIL_MONAT, DATEN_MONAT_NEU),
-      ...DATEN_MONAT_FASSUNGEN.map((d) => mitDaten(MAIL_MONAT, d)),
+      ...[...DATEN_MONAT_FASSUNGEN, ...DATEN_MONAT_V5_FAELLE].map((d) => mitDaten(MAIL_MONAT, d)),
       abrechnungMit({ uebergabe_cent: -300, korrigiert: true, anlass_art: 'schulung', anlass_notiz: 'x' }),
       abrechnungMit({}, []),
       ...CODE_MAILS,
@@ -746,4 +1054,52 @@ describe('Feste Saetze', () => {
 // der Fall oben nichts.
 it('Fixture: Fassung 1 kennt keinen Verdienst', () => {
   expect(BERICHT_V1.rohertrag_gesamt_cent).toBeNull()
+})
+
+/**
+ * Die Summen, wie private.einkauf_summen sie aus den Zeilen bildet
+ * (20261208100200_einkauf_betraege.sql): eine Summe mit einem unbekannten
+ * Wert ist null, Pfand schon bei einer Luecke; ohne Zeile 0.
+ */
+function summenWieDieDatenbank(zeilen: readonly MonatsberichtWareneingangRoh[]): MonatsberichtEinkaufSummenRoh {
+  const summe = (werte: (number | null | undefined)[]): number | null =>
+    werte.some((w) => w === null || w === undefined) ? null : werte.reduce<number>((a, w) => a + (w ?? 0), 0)
+  const zaehle = (bedingung: (z: MonatsberichtWareneingangRoh) => boolean) => zeilen.filter(bedingung).length
+  return {
+    anzahl: zeilen.length,
+    ware_cent: zeilen.reduce((a, z) => a + z.summe_cent, 0),
+    pfand_cent: zeilen.some((z) => z.pfand_unvollstaendig === true) ? null : zeilen.reduce((a, z) => a + (z.pfand_cent ?? 0), 0),
+    pfand_unvollstaendig: zaehle((z) => z.pfand_unvollstaendig === true),
+    leergut_cent: summe(zeilen.map((z) => z.leergut_cent)),
+    leergut_fehlt: zaehle((z) => z.leergut_cent === null),
+    bezahlt_cent: summe(zeilen.map((z) => z.bezahlt_cent)),
+    bezahlt_unbekannt: zaehle((z) => z.bezahlt_cent === null),
+    bezahlt_kasse_cent: summe(zeilen.filter((z) => z.bezahlt_aus === 'kasse').map((z) => z.bezahlt_cent)),
+    bezahlt_tresor_cent: summe(zeilen.filter((z) => z.bezahlt_aus === 'tresor').map((z) => z.bezahlt_cent)),
+    ohne_bezahlt_aus: zaehle((z) => z.bezahlt_aus === null),
+  }
+}
+
+// Eine Fixture, die die Datenbank so nie liefern koennte, prueft nichts: Die
+// Summen folgen aus den Zeilen, Bezahlt aus Ware, Pfand und Leergut, und
+// BERICHT_V5 traegt wirklich jeden Lueckenfall.
+it('Fixture: Fassung 5 rechnet wie private.einkauf_zeilen und einkauf_summen', () => {
+  const berichte: BerichtDatenRoh[] = [BERICHT_V5, BERICHT_V5_ABWEICHUNG, BERICHT_V5_OHNE_EINKAUF]
+  for (const b of berichte) {
+    expect(b.einkaeufe_summen).toEqual(summenWieDieDatenbank(b.wareneingaenge))
+    for (const z of b.wareneingaenge) {
+      const ausrechenbar = z.pfand_unvollstaendig === false && z.leergut_cent !== null && z.leergut_cent !== undefined
+      expect(z.bezahlt_cent).toBe(ausrechenbar ? z.summe_cent + (z.pfand_cent ?? 0) - (z.leergut_cent ?? 0) : null)
+    }
+    const tage = b.wareneingaenge.map((z) => z.lieferdatum)
+    expect(tage).toEqual([...tage].sort())
+  }
+  const zeilen = BERICHT_V5.wareneingaenge
+  expect(zeilen.some((z) => z.pfand_unvollstaendig && z.pfand_cent !== null)).toBe(true)
+  expect(zeilen.some((z) => z.pfand_cent === null && z.leergut_cent === null && z.bezahlt_aus === null)).toBe(true)
+  expect(zeilen.some((z) => z.bezahlt_cent !== null && z.bezahlt_cent < 0)).toBe(true)
+  expect(new Set(zeilen.map((z) => z.bezahlt_aus))).toEqual(new Set(['kasse', 'tresor', null]))
+  expect(BERICHT_V5_ABWEICHUNG.einkaeufe_summen.ohne_bezahlt_aus).toBe(0)
+  expect(BERICHT_V5_ABWEICHUNG.einkaeufe_summen.bezahlt_kasse_cent).not.toBe(BERICHT_V5_ABWEICHUNG.entnahmen_einkauf_cent)
+  expect(BERICHT_V5_OHNE_EINKAUF.entnahmen_einkauf_cent).toBeGreaterThan(0)
 })

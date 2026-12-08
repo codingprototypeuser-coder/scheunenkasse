@@ -167,7 +167,7 @@ insert into tap (zeile) select is(
 
 insert into tap (zeile) select is(
   ((select wert from antwort where schluessel = 'neu') ->> 'schema_version')::integer,
-  4, 'der Bericht traegt schema_version 4 -- seit 3.10 mit dem Anlass je Abrechnung, seit 3.52 die Pauschalen (400)');
+  5, 'der Bericht traegt schema_version 5 -- seit 3.10 mit dem Anlass je Abrechnung, seit 3.52 die Pauschalen (400), seit 3.80 Pfand, Leergut und Bezahlt (440)');
 
 insert into tap (zeile) select is(
   (select version from public.monatsabschluss where id = (select id from kennung where name = 'm_neu')),

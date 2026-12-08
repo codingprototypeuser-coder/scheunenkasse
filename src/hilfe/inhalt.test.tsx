@@ -1,6 +1,7 @@
 import { Children, isValidElement } from 'react'
 import type { ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
+import { EINKAUF_TRESOR_TITEL } from '../lib/monatsbericht'
 import { SCHNELL, alleMenuepunkte } from '../lib/navigation'
 import { EINSTIEG, GLOSSAR, HILFE } from './inhalt'
 import type { Hilfeabschnitt } from './inhalt'
@@ -941,5 +942,34 @@ describe('HILFE und GLOSSAR zu Pfand und „Bezahlt aus“ (3.79)', () => {
 
     expect(zettel).toBeGreaterThanOrEqual(0)
     expect(begriffe.slice(zettel + 1, zettel + 3)).toEqual(['Pfand und Leergut', 'Warenwert und Bezahlt'])
+  })
+})
+
+/**
+ * Spezifikation 3.80 (Monatsabrechnung mit Pfand): Das Glossar sagt, dass auch
+ * die Monatsabrechnung Warenwert, Pfand, Leergut und „Bezahlt“ zeigt, ein
+ * aelterer Stand aber nicht, und erklaert die Zeile im Abschnitt „In den
+ * Tresor“ mit dem Wortlaut der Seite. Die Karte „Monatsabrechnung“ bleibt
+ * unveraendert (vier von vier Schritten und Punkten).
+ */
+describe('GLOSSAR zur Monatsabrechnung mit Pfand (3.80)', () => {
+  const bezahlt = () => textAus(GLOSSAR.find((e) => e.begriff === 'Warenwert und Bezahlt')?.erklaerung)
+
+  it('nennt die Monatsabrechnung und dass ein aelterer Stand die Zahlen nicht zeigt', () => {
+    expect(bezahlt()).toContain('Auch die Monatsabrechnung zeigt diese Zahlen, ein älterer Stand nicht.')
+  })
+
+  it('nennt die Tresorzeile mit dem Wortlaut der Seite, nur bei einem Einkauf mit „Bezahlt aus“', () => {
+    // Derselbe Titel wie am Bildschirm, im Druck und im PDF; aendert ihn
+    // jemand dort, wird diese Probe rot.
+    expect(bezahlt()).toContain(`„${EINKAUF_TRESOR_TITEL}“`)
+    expect(bezahlt()).toContain('sobald ein Einkauf „Bezahlt aus“ trägt')
+  })
+
+  it('sagt, dass die Tresorzeile kein Teil von „Insgesamt in den Tresor“ ist, und nennt sie nie „davon“', () => {
+    // Geld, das aus dem Tresor HERAUS ging; ein „davon“ luede zum Abziehen
+    // ein, also zu einem Tresorbestand, den die App nicht fuehrt.
+    expect(bezahlt()).toContain('kein Teil von „Insgesamt in den Tresor“')
+    expect(bezahlt()).not.toMatch(/davon/i)
   })
 })

@@ -16,10 +16,18 @@ import { merkmaleText } from '../../lib/artikelname'
 import { Getraenkename } from '../../components/Getraenkename'
 import { PAUSCHALEN_TITEL } from '../../lib/bargeldtext'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
-import { formatiereDatum, formatiereZeitpunkt, monatName } from '../../lib/datetime'
-import { MONAT_KOPF_PAUSCHALEN, MONAT_LEER_PAUSCHALEN } from '../../lib/monatsbericht'
+import { formatiereDatum, formatiereTagMitWochentag, formatiereZeitpunkt, monatName } from '../../lib/datetime'
+import {
+  EINKAUF_TRESOR_TITEL, EINKAUF_UNBEKANNT, MONAT_KOPF_PAUSCHALEN, MONAT_LEER_PAUSCHALEN, einkaeufeAbFassung5,
+  einkaufTresorLueckeSatz, einkaufTresorZeigen,
+} from '../../lib/monatsbericht'
+import type { MonatsberichtEinkaufSummen, MonatsberichtEinkaufZeileV5 } from '../../lib/monatsbericht'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
+import {
+  EinkaeufeKopf, EinkaufBezahlt, EinkaufBezahltAus, EinkaufLeergut, EinkaufPfand, EinkaufSaetze,
+  EinkaufSaetzeOhneEinkauf, EinkaufSummeBezahlt, EinkaufSummeLeergut, EinkaufSummePfand, EinkaufSummeWarenwert,
+} from './wochenuebersichtTeile'
 
 /**
  * Der Bericht EINES Monatsabschlusses (Etappe 11, F-64). Route
@@ -46,7 +54,117 @@ import { useAsync } from '../../lib/useAsync'
  *
  * Der Client kommt als Prop und nicht als Import, aus demselben Grund wie in
  * jeder anderen Seite (Ruling R17).
+ *
+ * EINKAEUFE AB FASSUNG 5 (Spez 3.80) wie in der Wochenuebersicht: sieben
+ * Spalten, Summenzeile und die Saetze darunter, mit den Bausteinen aus
+ * wochenuebersichtTeile.tsx. Ob sie erscheinen, entscheidet die Weiche
+ * einkaeufeAbFassung5 (src/lib/monatsbericht.ts), nie die Fassung: Fassung 1
+ * bis 4, eine Fassung 5 mit unlesbaren Summen und eine, in der eine Zeile
+ * keine Betraege traegt, zeigen die alte Tabelle mit drei Spalten, keinen
+ * neuen Satz und keine Tresorzeile. Ein alter Bericht sagte sonst „nicht
+ * eingetragen“ oder 0,00 zu etwas, das er nie festgehalten hat (F-64).
  */
+
+/** Der Leerzustand der Einkaeufe, in jeder Fassung derselbe. */
+function KeineEinkaeufe() {
+  return (
+    <Hinweis art="info" titel="Keine Einkäufe in diesem Monat">
+      <p>In diesem Monat wurde kein Einkauf gespeichert.</p>
+    </Hinweis>
+  )
+}
+
+/**
+ * Die Einkaeufe ab Fassung 5, Zeile fuer Zeile wie in Wochenuebersicht.tsx
+ * (Einkaufstag zuerst, mit Wochentag; data-label und genau ein Element je
+ * Zelle, sonst zieht die Kartenform unter 48rem Betrag und Text
+ * auseinander). Ohne Einkauf der Leerzustand und darunter, wie in der Woche,
+ * eine gebuchte Entnahme mit Zweck „Einkauf“ (N-15). `entnommenCent` null
+ * (Schluessel fehlte) nennt keine Entnahme, statt 0 zu erfinden.
+ */
+function EinkaeufeAbFassung5({
+  summen,
+  zeilen,
+  entnommenCent,
+}: {
+  summen: MonatsberichtEinkaufSummen
+  zeilen: MonatsberichtEinkaufZeileV5[]
+  entnommenCent: number | null
+}) {
+  if (zeilen.length === 0) {
+    return (
+      <>
+        <KeineEinkaeufe />
+        {entnommenCent !== null && <EinkaufSaetzeOhneEinkauf entnommenEinkaufCent={entnommenCent} />}
+      </>
+    )
+  }
+  return (
+    <>
+      <table role="table" className="kartenliste w-full border-collapse text-left">
+        <EinkaeufeKopf />
+        <tbody>
+          {zeilen.map((w) => (
+            <tr role="row" key={w.wareneingangId} className="border-b border-rand">
+              <td role="cell" data-label="Einkaufstag" className="py-2">
+                {formatiereTagMitWochentag(w.lieferdatum)}
+              </td>
+              {/* md:hyphens-auto wie in der Woche (Wochenuebersicht.tsx).
+                  Gemessen am 08.12.2026 bei 768 px (736 px Inhalt) in
+                  Chromium, WebKit und Firefox: mit Trennung mindestens
+                  669,5 px, mit „Getränkefachgroßhandel Hoffmann“ und einem
+                  fuenfstelligen Warenwert 678,4 px; ohne Trennung 753,5 px,
+                  17 px zu breit. Unter 48rem steht der Name in der Karte
+                  neben seiner Beschriftung. */}
+              <td role="cell" data-label="Geschäft" className="py-2 md:hyphens-auto">
+                {w.lieferantBezeichnung}
+              </td>
+              <td role="cell" data-label="Warenwert" className="py-2">
+                <Betrag cent={w.summeCent} />
+              </td>
+              <td role="cell" data-label="Pfand" className="py-2">
+                <EinkaufPfand einkauf={w.betraege} />
+              </td>
+              <td role="cell" data-label="Leergut" className="py-2">
+                <EinkaufLeergut einkauf={w.betraege} />
+              </td>
+              <td role="cell" data-label="Bezahlt" className="py-2">
+                <EinkaufBezahlt einkauf={w.betraege} />
+              </td>
+              <td role="cell" data-label="Bezahlt aus" className="py-2">
+                <EinkaufBezahltAus einkauf={w.betraege} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr role="row" className="border-t-2 border-rand font-semibold">
+            {/* Wie in der Woche: der Kartentitel „Summe“ ohne data-label,
+                die leere Zelle unter „Bezahlt aus“ ohne data-label und ohne
+                Innenabstand (unter 48rem sonst eine Beschriftung ohne Wert). */}
+            <td role="cell" colSpan={2} className="py-2">
+              Summe
+            </td>
+            <td role="cell" data-label="Warenwert" className="py-2">
+              <EinkaufSummeWarenwert summen={summen} />
+            </td>
+            <td role="cell" data-label="Pfand" className="py-2">
+              <EinkaufSummePfand summen={summen} />
+            </td>
+            <td role="cell" data-label="Leergut" className="py-2">
+              <EinkaufSummeLeergut summen={summen} />
+            </td>
+            <td role="cell" data-label="Bezahlt" className="py-2">
+              <EinkaufSummeBezahlt summen={summen} />
+            </td>
+            <td role="cell" />
+          </tr>
+        </tfoot>
+      </table>
+      <EinkaufSaetze summen={summen} entnommenEinkaufCent={entnommenCent} />
+    </>
+  )
+}
 
 export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
   // Der Rueckweg steht ausserhalb der Lade-, Fehler- und Nicht-gefunden-
@@ -100,6 +218,8 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
     inhalt: monatsabschlussCsv(abschluss, (k) => anlassMerkmal(k.anlassArt, k.anlassNotiz)),
   }
   const hinweise = berichtHinweise(bericht)
+  const einkaeufe = einkaeufeAbFassung5(bericht)
+  const tresorLuecke = einkaufTresorLueckeSatz(einkaeufe?.summen ?? null)
 
   function alsCsv() {
     try {
@@ -219,10 +339,16 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
 
       <section className="flex flex-col gap-2">
         <h3 className="text-lg font-medium">Einkäufe</h3>
-        {bericht.wareneingaenge.length === 0 ? (
-          <Hinweis art="info" titel="Keine Einkäufe in diesem Monat">
-            <p>In diesem Monat wurde kein Einkauf gespeichert.</p>
-          </Hinweis>
+        {/* Ab Fassung 5 sieben Spalten mit Summen und Saetzen, bis Fassung 4
+            unveraendert drei (siehe Kopf der Datei). */}
+        {einkaeufe !== null ? (
+          <EinkaeufeAbFassung5
+            summen={einkaeufe.summen}
+            zeilen={einkaeufe.zeilen}
+            entnommenCent={bericht.entnahmenEinkaufCent}
+          />
+        ) : bericht.wareneingaenge.length === 0 ? (
+          <KeineEinkaeufe />
         ) : (
           <table role="table" className="kartenliste w-full border-collapse text-left">
             <thead>
@@ -339,6 +465,22 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
             Insgesamt in den Tresor: <Betrag cent={bericht.uebergabeSummeCent} />
           </strong>
         </p>
+        {/* Spez 3.80: Was fuer Einkaeufe aus dem Tresor bezahlt wurde, als
+            eigene Zeile und nicht als „davon“: Es ging aus dem Tresor
+            heraus, ist also kein Teil der Summe darueber, und es zaehlt nach
+            dem Einkaufstag. Dieselbe Weiche wie die Einkaufstabelle
+            (einkaeufeAbFassung5) und dieselbe Regel wie „Davon aus der
+            Kasse …“ (einkaufTresorZeigen): nur, wenn ein Einkauf „Bezahlt
+            aus“ traegt. Der Wortlaut ist der von einkaufTresorZeile, die Mail
+            und Teiltext sagen. Fehlt es bei einem Teil, ist die Zeile eine
+            Teilsumme, und der Satz darunter sagt es (einkaufTresorLueckeSatz,
+            nicht fett, wortgleich mit dem unter der Tabelle). */}
+        {einkaeufe !== null && einkaufTresorZeigen(einkaeufe.summen) && (
+          <p>
+            {EINKAUF_TRESOR_TITEL}: <Betrag cent={einkaeufe.summen.bezahltTresorCent} unbekannt={EINKAUF_UNBEKANNT} />
+          </p>
+        )}
+        {tresorLuecke !== null && <p>{tresorLuecke}</p>}
         {bericht.zwischenuebergaben.length === 0 ? (
           <p className="text-text-schwach">
             In diesem Monat wurde zwischendurch kein Geld in den Tresor gegeben.

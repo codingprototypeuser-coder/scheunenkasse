@@ -13,6 +13,11 @@ import { formatiereDatum, formatiereZeitpunkt } from '../lib/datetime'
 import { artikelName, merkmaleText } from '../lib/artikelname'
 import { FEIER_MARKE, PAUSCHALEN_TITEL } from '../lib/bargeldtext'
 import { BEZAHLQUELLE_NAME } from '../lib/bezahlquelle'
+import {
+  EINKAUF_NICHT_EINGETRAGEN, EINKAUF_TRESOR_TITEL, EINKAUF_UNBEKANNT, EINKAUF_UNVOLLSTAENDIG, einkaeufeAbFassung5,
+  einkaufBezahltAusText, einkaufMitBezahltAus, einkaufOhneBezahltAusKurz, einkaufTresorZeigen,
+} from '../lib/monatsbericht'
+import type { MonatsberichtEinkaufSummen, MonatsberichtEinkaufZeileV5 } from '../lib/monatsbericht'
 import { berichtHinweise } from './hinweise'
 import type {
   Wochenuebersicht, WochenAbend, AuswertungArtikelGesamt, AuswertungArtikelZeile, Gegenzeichnungsanteil, Monatsabschluss,
@@ -22,12 +27,99 @@ import type {
 // Spaltenkopf der Verdienstspalte in allen Tabellen dieser Datei.
 const VERDIENST = 'Verdienst (Verkauf minus Einkauf)'
 
+// Die Gegenstuecke zu EINKAUF_TRESOR_TITEL und zum Satz „Als „Entnommen ·
+// Einkauf“ gebucht“ (Spez 3.80). Nur die CSV-Datei fuehrt den Kassenanteil als
+// eigene Gesamtzeile; Bildschirm und Mail sagen ihn im Satz „Davon aus der
+// Kasse …“.
+const EINKAUF_KASSE_TITEL = 'Für Einkäufe aus der Kasse bezahlt'
+const ENTNOMMEN_EINKAUF = 'Entnommen · Einkauf'
+
 function betrag(cent: number | null): CsvZelle {
   return cent === null ? null : zahl(centAlsDezimal(cent))
 }
 
 function jaNein(wert: boolean): string {
   return wert ? 'ja' : 'nein'
+}
+
+/** Das Merkmal neben einer leeren Betragszelle; bei einem bekannten Betrag keins. */
+function luecke(cent: number | null, merkmal: string): string | null {
+  return cent === null ? merkmal : null
+}
+
+/**
+ * Die Merkmale der Kassen- und der Tresorzeile: „unbekannt“ fuer eine leere
+ * Zelle und, solange Einkaeufe ohne „Bezahlt aus“ dabei sind, deren Zahl in
+ * Kurzform (einkaufOhneBezahltAusKurz, etwa „1 Einkauf ohne „Bezahlt aus““),
+ * beide verbunden mit „, “. Ein Merkmal und kein Satz, deshalb ohne Punkt.
+ * Sonst stuende eine Teilsumme ohne Kennzeichen neben „Entnommen · Einkauf“,
+ * und genau diesen Vergleich verweigert die Seite dann.
+ */
+function topfMerkmal(cent: number | null, s: MonatsberichtEinkaufSummen): string | null {
+  const ohneQuelle = s.ohneBezahltAus > 0 ? einkaufOhneBezahltAusKurz(s.ohneBezahltAus) : null
+  const merkmale = [luecke(cent, EINKAUF_UNBEKANNT), ohneQuelle].filter((m) => m !== null)
+  return merkmale.length === 0 ? null : merkmale.join(', ')
+}
+
+/**
+ * Ein Einkauf ab Fassung 5 (Spez 3.80): je Betrag eine Zeile wie die
+ * Abrechnungen, `Zusatz` nennt den Betrag mit dem Spaltenwort der Seite
+ * (MONAT_KOPF_EINKAEUFE_V5). Einkaufstag und Geschaeft stehen deshalb beide in
+ * `Bezeichnung`, wie bei den Abrechnungen der Zeitraum.
+ *
+ * Eine leere Betragszelle traegt immer ihr Wort von der Seite als Merkmal,
+ * mit dem Gegenstand davor wie „Verdienst unvollständig“: Pfand und Leergut
+ * „nicht eingetragen“, Bezahlt „unbekannt“. Ein Pfand mit Luecke steht mit
+ * seiner bekannten Teilsumme da und „Pfand unvollständig“ daneben. „Bezahlt
+ * aus“ ist kein Betrag und geht als Merkmal an die Zeile „Bezahlt“.
+ *
+ * Die Zeile kommt aus der Weiche einkaeufeAbFassung5 und traegt deshalb laut
+ * Typ ihre Betraege; fehlen sie einer Zeile, schreibt die Datei die alte Form.
+ */
+function einkaufZeilen(w: MonatsberichtEinkaufZeileV5): CsvZelle[][] {
+  const b = w.betraege
+  const bezeichnung = `${formatiereDatum(w.lieferdatum)}, ${w.lieferantBezeichnung}`
+  const zeilen: CsvZelle[][] = [['Einkäufe', bezeichnung, 'Warenwert', null, betrag(w.summeCent), null, null]]
+
+  const pfandMerkmal =
+    b.pfandCent === null ? `Pfand ${EINKAUF_NICHT_EINGETRAGEN}` : b.pfandUnvollstaendig ? `Pfand ${EINKAUF_UNVOLLSTAENDIG}` : null
+  const bezahltMerkmal = [luecke(b.bezahltCent, `Bezahlt ${EINKAUF_UNBEKANNT}`), `Bezahlt aus: ${einkaufBezahltAusText(b)}`]
+    .filter((m) => m !== null)
+    .join(', ')
+  zeilen.push(
+    ['Einkäufe', bezeichnung, 'Pfand', null, betrag(b.pfandCent), null, pfandMerkmal],
+    ['Einkäufe', bezeichnung, 'Leergut', null, betrag(b.leergutCent), null, luecke(b.leergutCent, `Leergut ${EINKAUF_NICHT_EINGETRAGEN}`)],
+    ['Einkäufe', bezeichnung, 'Bezahlt', null, betrag(b.bezahltCent), null, bezahltMerkmal],
+  )
+  return zeilen
+}
+
+/**
+ * Die Gesamtzeilen der Einkaeufe ab Fassung 5, direkt unter den Einkaeufen.
+ * Drei Zustaende je Zelle: ein Betrag (auch 0,00, wenn es keinen Einkauf
+ * gab, wie die Pauschalen ab Fassung 4), eine Summe mit Luecke (leer und
+ * „Pfand unvollständig“ bzw. „Leergut unvollständig“) und ein unbekanntes
+ * Bezahlt (leer und „Bezahlt unbekannt“).
+ *
+ * Der Kassenanteil nur nach einkaufMitBezahltAus, derselben Regel wie
+ * „Davon aus der Kasse …“ und die Tresorzeile: einkauf_summen liefert ohne
+ * jedes „Bezahlt aus“ 0 statt null, und 0,00 behauptete, aus der Kasse sei
+ * nichts bezahlt worden. Fehlt bei einem Teil der Einkaeufe „Bezahlt aus“,
+ * sagt das Merkmal es (topfMerkmal). „Entnommen · Einkauf“ steht, sobald der
+ * Bericht ihn kennt, auch mit 0,00.
+ */
+function einkaufSummenZeilen(s: MonatsberichtEinkaufSummen, entnommenCent: number | null): CsvZelle[][] {
+  const zeilen: CsvZelle[][] = [
+    ['Gesamt', 'Einkäufe', 'Warenwert', null, betrag(s.wareCent), null, null],
+    ['Gesamt', 'Einkäufe', 'Pfand', null, betrag(s.pfandCent), null, luecke(s.pfandCent, `Pfand ${EINKAUF_UNVOLLSTAENDIG}`)],
+    ['Gesamt', 'Einkäufe', 'Leergut', null, betrag(s.leergutCent), null, luecke(s.leergutCent, `Leergut ${EINKAUF_UNVOLLSTAENDIG}`)],
+    ['Gesamt', 'Einkäufe', 'Bezahlt', null, betrag(s.bezahltCent), null, luecke(s.bezahltCent, `Bezahlt ${EINKAUF_UNBEKANNT}`)],
+  ]
+  if (einkaufMitBezahltAus(s)) {
+    zeilen.push(['Gesamt', EINKAUF_KASSE_TITEL, null, null, betrag(s.bezahltKasseCent), null, topfMerkmal(s.bezahltKasseCent, s)])
+  }
+  if (entnommenCent !== null) zeilen.push(['Gesamt', ENTNOMMEN_EINKAUF, null, null, betrag(entnommenCent), null, null])
+  return zeilen
 }
 
 export function umsatzJePreislisteCsv(zeilen: AuswertungArtikelZeile[]): string {
@@ -80,6 +172,16 @@ export function verspaeteteBonsCsv(bons: VerspaeteterBon[]): string {
  * `anlassText` kommt vom Aufrufer wie bei wochenAbendeCsv (Schichtung): das
  * Anlassmerkmal einer Abrechnung, leer fuer keins (anlassMerkmal in
  * src/abschluss/anlass.ts).
+ *
+ * EINKAEUFE AB FASSUNG 5 (Spez 3.80): Die Tabelle behaelt ihre sieben
+ * Spalten, denn eine breitere aenderte den Kopf jedes Abschnitts und jede
+ * alte Datei. Jeder Einkauf bekommt stattdessen vier Zeilen (Warenwert,
+ * Pfand, Leergut, Bezahlt; einkaufZeilen), darunter die Gesamtzeilen
+ * (einkaufSummenZeilen) und unter „Insgesamt in den Tresor“ die Zeile
+ * EINKAUF_TRESOR_TITEL. Bis Fassung 4, und bei einer Fassung 5 ohne lesbare
+ * Summen oder mit einer Zeile ohne Betraege (einkaeufeAbFassung5 null), bleibt
+ * es bei einer Zeile je Einkauf (Geschaeft, Datum, Summe), ohne Gesamt- und
+ * ohne Tresorzeile der Einkaeufe.
  */
 export function monatsabschlussCsv(
   abschluss: Monatsabschluss,
@@ -99,8 +201,18 @@ export function monatsabschlussCsv(
     zeilen.push(['Rangliste je Getränk', artikelName(z.artikelBezeichnung, z.artikelGroesse), null, z.menge,
                  betrag(z.umsatzCent), betrag(z.rohertragCent), z.rohertragUnvollstaendig ? 'Verdienst unvollständig' : null])
   }
-  for (const w of b.wareneingaenge) {
-    zeilen.push(['Einkäufe', w.lieferantBezeichnung, formatiereDatum(w.lieferdatum), null, betrag(w.summeCent), null, null])
+  // Die Weiche ist einkaeufeAbFassung5, nicht die Fassung (Spez 3.80), an jeder
+  // Stelle dieselbe: Eine Fassung 5 ohne lesbare Summen oder mit einer Zeile
+  // ohne Betraege schreibt die alte Zeile, Fassung 1 bis 4 bleibt Zeichen fuer
+  // Zeichen, und einem Bericht alter Form darf der Schluessel ganz fehlen.
+  const v5 = einkaeufeAbFassung5(b)
+  if (v5 === null) {
+    for (const w of b.wareneingaenge) {
+      zeilen.push(['Einkäufe', w.lieferantBezeichnung, formatiereDatum(w.lieferdatum), null, betrag(w.summeCent), null, null])
+    }
+  } else {
+    for (const w of v5.zeilen) zeilen.push(...einkaufZeilen(w))
+    zeilen.push(...einkaufSummenZeilen(v5.summen, b.entnahmenEinkaufCent ?? null))
   }
   for (const k of b.kassenabschluesse) {
     const zeitraum = `${formatiereZeitpunkt(k.zeitraumVon)} bis ${formatiereZeitpunkt(k.zeitraumBis)}`
@@ -146,6 +258,13 @@ export function monatsabschlussCsv(
   zeilen.push(['Gesamt', 'Bei der Abrechnung in den Tresor', null, null, betrag(b.uebergabeAbschlussCent), null, null])
   zeilen.push(['Gesamt', 'Zwischendurch in den Tresor', null, null, betrag(b.uebergabeZwischenCent), null, null])
   zeilen.push(['Gesamt', 'Insgesamt in den Tresor', null, null, betrag(b.uebergabeSummeCent), null, null])
+  // Direkt darunter wie auf der Seite: Geld, das fuer Einkaeufe aus dem Tresor
+  // HERAUS ging, kein Teil der Zeile darueber. Dieselbe Weiche wie die
+  // Einkaeufe und dieselbe Regel wie der Kassenanteil dort.
+  if (v5 !== null && einkaufTresorZeigen(v5.summen)) {
+    zeilen.push(['Gesamt', EINKAUF_TRESOR_TITEL, null, null, betrag(v5.summen.bezahltTresorCent), null,
+                 topfMerkmal(v5.summen.bezahltTresorCent, v5.summen)])
+  }
   for (const v of b.bestandsveraenderung) {
     zeilen.push(['Bestandsveränderung', v.artikelBezeichnung, null, v.mengeVeraendert, null, null, null])
   }

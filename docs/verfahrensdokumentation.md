@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.31 · Stand 08.12.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.32 · Stand 08.12.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -62,6 +62,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.29 | 02.12.2026 | — (Entwurf) | **Benennung.** Kapitel 2.3: Seit Spezifikation 3.71 heißt der Weg zum Foto des Kassenzettels am Bildschirm „Kassenzettel scannen“ (Kamera) und „Foto wählen“ (vorhandenes Foto). Was gelesen, gesendet und gespeichert wird, bleibt unverändert. |
 | 0.1.30 | 03.12.2026 | — (Entwurf) | **Benennung.** Kapitel 2.3: Seit Spezifikation 3.73 heißen die beiden Knöpfe kurz „Scannen“ (Kamera) und „Foto“ (vorhandenes Foto). Am Ablauf und an der Aufzeichnung ändert sich nichts. |
 | 0.1.31 | 08.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2.3, 3.2, 3.3, 4.1 und 5.4. Nachgeholt aus Spezifikation 3.78: Ein Getränk lässt sich „aus der Flasche eingeschenkt“ führen; ein Stück im Bestand ist dann ein Glas, und der Einkaufsbeleg hält je Position die Zahl der Gläser je Flasche als Schnappschuss fest, sodass die Zahl der gekauften Flaschen ableitbar bleibt. Neu mit Spezifikation 3.79: Das Pfand steht als Stammdatum am Getränk und wird beim Erfassen eines Einkaufs je Position vorgerechnet; gebucht wird wie bisher der Betrag der Position. Jeder neue Einkaufsbeleg hält verpflichtend fest, ob er aus der Kasse oder aus dem Tresor bezahlt wurde; ältere Belege bleiben „nicht eingetragen“, nachgetragen wird nichts. Diese Angabe bucht keinen Bargeldvorgang und ändert den Sollbestand nicht. Die Wochenübersicht zeigt je Einkauf Warenwert, Pfand, Leergut und den bezahlten Betrag und stellt den Teil aus der Kasse neben die gebuchten Entnahmen mit Zweck „Einkauf“; eine solche Entnahme nennt sie auch in einer Woche ohne Einkauf, samt Abweichung. Keine neue Tabelle; die Liste der sechzehn gesperrten Tabellen und ihre Unveränderlichkeit bleiben, wie sie sind, und kein vorhandener Wert wird geändert. |
+| 0.1.32 | 08.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3, 4.1 und 5.4: Seit Spezifikation 3.80 hält die Monatsabrechnung in ihrer Fassung 5 je Einkauf Warenwert, Pfand, Leergut, den bezahlten Betrag und die Angabe fest, ob aus der Kasse oder aus dem Tresor bezahlt wurde, dazu die Summen dieser Einkäufe und die im Monat gebuchten Entnahmen mit Zweck „Einkauf“; gerechnet wird mit denselben Regeln wie in der Wochenübersicht, und wie dort stellt sie den Teil aus der Kasse neben diese Entnahmen und nennt eine Abweichung. Unter „In den Tresor“ nennt sie in einer eigenen Zeile, was für Einkäufe aus dem Tresor bezahlt wurde; diese Zeile ist kein Teil des Geldes, das in den Tresor ging, und wird davon nicht abgezogen, einen Bestand des Tresors führt die Anwendung weiter nicht. Druck und das PDF der Monatsmail zeigen dieselben Angaben, die CSV dieselben Beträge ohne die Sätze unter der Tabelle; der Teilen-Text nennt davon nur Warenwert und bezahlten Betrag der Einkäufe und die Zeile zum Tresor. Fehlt bei einem Teil der Einkäufe die Angabe, woher das Geld kam, ist diese Zeile eine Teilsumme: Am Bildschirm, im Druck, im PDF und im Teilen-Text steht dann direkt darunter ein Hinweis darauf, in der CSV ein Merkmal an der Zeile. Gespeicherte Monatsabrechnungen der Fassungen 1 bis 4 bleiben bitgleich und zeigen nichts davon. Keine neue Tabelle; die Liste der sechzehn gesperrten Tabellen und ihre Unveränderlichkeit bleiben, wie sie sind, und kein vorhandener Wert wird geändert. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -349,6 +350,31 @@ hier ausdrücklich nicht als Geld aus der Kasse, weil die Anwendung nicht
 wusste, womit bezahlt wurde. Die laufende, noch nicht abgerechnete Abrechnung
 erscheint nicht; für sie nennt die Seite keinen Sollbestand, die Blindzählung
 (Kapitel 4) bleibt unberührt.
+
+**Monatsabrechnung** (am Bildschirm unter „Berichte“, nur Verwalter und Admin).
+Sie ist die Abgabe: ein Bericht je vergangenem Kalendermonat, der beim Erzeugen
+eingefroren und unverändert gespeichert wird; ein neuer Stand entsteht nur mit
+Begründung daneben, der alte bleibt lesbar (Kapitel 3.3). Seit Spezifikation
+3.80 hält ein neu erzeugter Stand (Fassung 5 des gespeicherten Berichts) die
+Einkäufe des Monats nach Einkaufstag mit denselben Zahlen wie die
+Wochenübersicht fest: je Einkauf Warenwert, Pfand, Leergut, den bezahlten
+Betrag und die Angabe, ob aus der Kasse oder aus dem Tresor bezahlt wurde,
+dazu die Summen und die im Monat gebuchten Entnahmen mit Zweck „Einkauf“,
+diese nach ihrer Buchungszeit. Gerechnet wird an einer Stelle in der
+Datenbank, dieselbe Rechnung wie für die Wochenübersicht; ein Einkauf trägt in
+Woche und Monat dieselben Zahlen. Wie die Wochenübersicht stellt der Bericht
+den Teil aus der Kasse neben diese Entnahmen und nennt eine Abweichung. Im
+Abschnitt „In den Tresor“ steht unter der Summe dessen, was in den Tresor ging,
+eine eigene Zeile mit dem, was für Einkäufe aus dem Tresor bezahlt wurde. Sie
+ist kein Teil der Summe darüber und wird nicht von ihr abgezogen: Die Summe
+folgt den Abrechnungen und Übergaben des Monats, die neue Zeile dem
+Einkaufstag, und ein Einkauf kann mit Geld früherer Monate bezahlt sein. Ein
+Bestand des Tresors entsteht daraus nicht (Kapitel 4.1). Fehlt bei einem Teil
+der Einkäufe die Angabe, woher das Geld kam, ist diese Zeile eine Teilsumme,
+und direkt darunter steht, bei wie vielen Einkäufen die Angabe fehlt. Ältere
+gespeicherte Stände (Fassungen 1 bis 4) bleiben bitgleich und zeigen keine dieser Angaben,
+auch keine leeren: Sie behaupten nichts, was beim Erzeugen nicht festgehalten
+wurde.
 
 **Einkauf erfassen** (am Bildschirm „Einkauf“, nur Verwalter und Admin). Ein
 Einkauf wird mit Geschäft, Einkaufsdatum und Positionen erfasst, je Position
@@ -1026,6 +1052,11 @@ Entnahme, zeigt die Abrechnung des Abends einen Fehlbetrag, und die
 Wochenübersicht nennt die Abweichung zwischen dem Teil aus der Kasse und den
 gebuchten Entnahmen (Kapitel 2.3). Ein Einkauf aus dem Tresor berührt die
 Kassette nicht; einen Bestand des Tresors führt die Anwendung nicht, sie kennt nur die Übergaben dorthin.
+Seit Spezifikation 3.80 nennt auch die Monatsabrechnung die Abweichung
+zwischen dem Teil aus der Kasse und den im Monat gebuchten Entnahmen mit Zweck
+„Einkauf“. Was für Einkäufe aus dem Tresor bezahlt wurde, steht dort als eigene
+Zeile unter dem, was in den Tresor ging; abgezogen wird nichts, und ein Bestand
+des Tresors entsteht daraus nicht.
 
 Die Korrektur in der dritten Zeile ist nicht kosmetisch. Ohne sie zeigte ein
 Abend, an dem eine ältere Fehlbuchung storniert wurde, einen Überschuss in Höhe
@@ -1244,7 +1275,16 @@ fünf Jahren noch finden kann.
   Spezifikation 3.79 mit Warenwert, Pfand, Leergut, bezahltem Betrag und der
   Angabe, ob aus der Kasse oder aus dem Tresor bezahlt wurde; ein teils
   fehlendes Pfand steht als bekannte Teilsumme mit „ja“ in der eigenen Spalte
-  „Pfand unvollständig“, damit niemand es als ganzes Pfand zusammenzählt. Das
+  „Pfand unvollständig“, damit niemand es als ganzes Pfand zusammenzählt. Die
+  CSV der Monatsabrechnung trägt seit Spezifikation 3.80 (ab Fassung 5)
+  dieselben Angaben je Einkauf in vier Zeilen mit Gesamtzeilen darunter; eine
+  fehlende Angabe ist eine leere Zelle mit dem Merkmal „nicht eingetragen“
+  oder „unbekannt“, nie eine 0, ein teils fehlendes Pfand die bekannte
+  Teilsumme mit „Pfand unvollständig“, und eine Summe, in die ein fehlender
+  Wert gehört, eine leere Zelle mit „unvollständig“ oder „unbekannt“. Fehlt
+  bei einem Teil der Einkäufe „Bezahlt aus“, sind die Zeilen zu Kasse und
+  Tresor Teilsummen, und ihr Merkmal nennt, bei wie vielen Einkäufen es fehlt,
+  etwa „1 Einkauf ohne „Bezahlt aus““. Das
   Format ist auf deutsche Tabellenkalkulationen ausgelegt: Semikolon als
   Trenner, UTF-8 mit Kennung, Beträge als Zahl in deutscher Schreibweise.
   Seit dem 23.11.2026 tragen die Spaltenköpfe die Bildschirmwörter
@@ -1281,7 +1321,12 @@ fünf Jahren noch finden kann.
   gescheiterte Mail zählt dort ebenso, auch wenn ihre Daten nicht zur
   Versandfunktion passen. Der
   Mailtext nennt keine erfasste Person, das PDF zeigt die Namen, wie die
-  Empfänger sie in der Anwendung ohnehin sehen.
+  Empfänger sie in der Anwendung ohnehin sehen. Seit Spezifikation 3.80 zeigt
+  das PDF der Monatsabrechnung ab Fassung 5 auch die Einkäufe mit Pfand,
+  Leergut und bezahltem Betrag. Das Wort „nicht eingetragen“ steht dort nur, wo der
+  gespeicherte Bericht es festhält; passt ein solcher Bericht nicht zur
+  erwarteten Form, etwa weil ein Wert ganz fehlt, geht keine Mail mit Lücke
+  hinaus, sondern der Versand zählt als Fehlversuch.
 - **Mails zum eigenen Zugang** (seit Spezifikation 3.66) — Start- und
   Rücksetzcode, die Bitte, die eigene Adresse zu bestätigen, und die Hinweise
   „Dein Passwort wurde geändert“ und „Deine Adresse in der Scheunenkasse wurde

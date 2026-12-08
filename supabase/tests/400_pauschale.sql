@@ -532,8 +532,8 @@ insert into tap (zeile) select is(
 -- Monatsbericht Maerz: gebucht am 20.03., Feier am 05.04.
 insert into tap (zeile) select is(
   (select (wert ->> 'schema_version')::integer from ergebnis where schluessel = 'maerz'),
-  4,
-  'der Bericht traegt schema_version 4: seit 3.52 die Pauschalen');
+  5,
+  'der Bericht traegt schema_version 5: seit 3.52 die Pauschalen, seit 3.80 Pfand, Leergut und Bezahlt (440)');
 
 insert into tap (zeile) select is(
   (select (wert ->> 'pauschale_summe_cent')::integer from ergebnis where schluessel = 'maerz'),

@@ -35,7 +35,9 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Die Monatsabrechnung zeigt je Einkauf Pfand, Leergut und was bezahlt wurde, aufgeteilt nach Kasse und Tresor; ältere Stände bleiben, wie sie sind."
+  ],
   "versionen": [
     {
       "version": "1.7.0",
