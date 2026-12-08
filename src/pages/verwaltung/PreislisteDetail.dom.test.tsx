@@ -41,6 +41,7 @@ function getraenk(id: string, bezeichnung: string, kategorieId: string, aktiv = 
   return {
     id, bezeichnung, groesse: '0,5 l', kategorieId, kategorieName: kategorieId === 'k1' ? 'Bier' : 'Alkoholfrei',
     gebindeGroesse: 24, mindestbestand: 0, zielbestand: 0, aktiv,
+    glaeserJeFlasche: 1,
   }
 }
 

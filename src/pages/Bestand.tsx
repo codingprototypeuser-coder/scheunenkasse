@@ -29,6 +29,7 @@ import type { Kassenclient } from '../lib/supabase'
 import { useAktion } from '../lib/useAktion'
 import type { Schnellkennung } from '../lib/navigation'
 import { Seitenzweck } from '../hilfe/Seitenzweck'
+import { GlaeserZaehlhinweis } from '../inventur/Zaehlvorlage'
 
 /**
  * Der Bestand aller Artikel — die EINZIGE Ansicht, die auch eine Tresenkraft
@@ -167,6 +168,29 @@ function markierung(zeile: BestandZeile): { wort: string; klasse: string } | nul
   return null
 }
 
+/**
+ * Die Kaufmenge der Einkaufsliste mit ihrer Einheit, wo sie nicht der
+ * Spaltenkopf schon nennt (Spez 3.78).
+ *
+ * Die ZAHL rechnet Postgres (v_bestellvorschlag): bei ganzen Flaschen in
+ * Kaesten oder Kartons, bei einem eingeschenkten Getraenk in Flaschen. Diese
+ * Funktion rechnet nichts nach, sie sagt nur, welche Einheit gemeint ist.
+ * Bei ganzen Flaschen bleibt die nackte Zahl unter dem Kopf
+ * „Kaufen (Kästen oder Kartons)“; bei eingeschenkten steht das Wort dabei,
+ * damit niemand unter diesem Kopf zwei Kaesten liest, wo zwei Flaschen
+ * gemeint sind. Der Kopf bleibt fuer alle Zeilen derselbe; nur die
+ * Kartenbeschriftung unter 48rem (data-label der Zelle) wechselt bei
+ * eingeschenkten Getraenken auf „Kaufen (Flaschen)“, siehe die Tabelle.
+ *
+ * Als Zeichenkette und nicht als Zahl plus Element: Unter 48rem ist jede
+ * Zelle eine Flex-Zeile (index.css, .kartenliste td), und ein zweites Kind
+ * stuende dort als eigenes Flex-Element abgerueckt.
+ */
+function einkaufseinheit(menge: number, glaeserJeFlasche: number): string | number {
+  if (glaeserJeFlasche <= 1) return menge
+  return menge === 1 ? '1 Flasche' : `${menge} Flaschen`
+}
+
 const BRUCH_STUECK_SATZ = 'Bitte eine ganze Zahl eingeben, zum Beispiel 2.'
 const BRUCH_STUECK_POSITIV_SATZ = 'Die Stückzahl muss größer als null sein.'
 const GRUND_MINDESTLAENGE = 3
@@ -274,6 +298,11 @@ function BruchDialog({
           disabled={bucht}
           onWert={setStueckText}
           onFehler={setStueckFehler}
+          // Spez 3.78: Bei einem eingeschenkten Getraenk ist ein Stueck ein
+          // Glas. Der Satz haengt per aria-describedby am Feld (Ganzzahlfeld).
+          erklaerung={
+            zeile.glaeserJeFlasche > 1 ? <GlaeserZaehlhinweis glaeserJeFlasche={zeile.glaeserJeFlasche} /> : undefined
+          }
           pruefe={(t) => {
             if (t.trim() === '') return null
             const n = leseGanzzahl(t.trim())
@@ -797,10 +826,35 @@ export function Bestand({ client }: { client: Kassenclient }) {
                         <td role="cell" data-label="Auffüllen auf (Stück)" className="py-2">
                           {zeile.zielbestand}
                         </td>
-                        <td role="cell" data-label="Flaschen je Kasten oder Karton" className="py-2">
-                          {zeile.gebindeGroesse}
+                        {/* Spez 3.78: Bei einem eingeschenkten Getraenk
+                            wechseln die Kartenbeschriftungen der beiden
+                            letzten Zellen mit dem Inhalt. Unter 48rem ist der
+                            Spaltenkopf ausgeblendet, und dort stuende sonst
+                            „Flaschen je Kasten oder Karton“ vor „16 Gläser je
+                            Flasche“ und „Kaufen (Kästen oder Kartons)“ vor
+                            „2 Flaschen“. Am breiten Bildschirm bleiben die
+                            Koepfe fuer alle Zeilen gleich. Beschriftung und
+                            Inhalt haengen an derselben Bedingung
+                            (glaeserJeFlasche > 1), damit sie nicht
+                            auseinanderlaufen. */}
+                        <td
+                          role="cell"
+                          data-label={zeile.glaeserJeFlasche > 1 ? 'Gläser je Flasche' : 'Flaschen je Kasten oder Karton'}
+                          className="py-2"
+                        >
+                          {/* Ein eingeschenktes Getraenk hat keinen Kasten
+                              (gebindeGroesse ist dort 1, Bedingung
+                              artikel_eingeschenkt_ohne_kasten). Die Zelle sagt
+                              stattdessen, wie viele Glaeser eine Flasche gibt;
+                              das erklaert die Rundung auf Flaschen daneben.
+                              Ein einziger Textlauf, siehe einkaufseinheit. */}
+                          {zeile.glaeserJeFlasche > 1 ? `${zeile.glaeserJeFlasche} Gläser je Flasche` : zeile.gebindeGroesse}
                         </td>
-                        <td role="cell" data-label="Kaufen (Kästen oder Kartons)" className="py-2">
+                        <td
+                          role="cell"
+                          data-label={zeile.glaeserJeFlasche > 1 ? 'Kaufen (Flaschen)' : 'Kaufen (Kästen oder Kartons)'}
+                          className="py-2"
+                        >
                           {/* `null` HEISST "NICHT BERECHENBAR" UND WIRD BEIM
                               NAMEN GENANNT. Eine 0 waere die bequeme Fuellung
                               und eine andere Aussage: Sie hiesse "nichts
@@ -815,7 +869,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                           {zeile.bestellmengeGebinde === null ? (
                             <span className="text-sm text-text-schwach">Auffüllen auf fehlt</span>
                           ) : (
-                            zeile.bestellmengeGebinde
+                            einkaufseinheit(zeile.bestellmengeGebinde, zeile.glaeserJeFlasche)
                           )}
                         </td>
                       </tr>

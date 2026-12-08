@@ -3,7 +3,7 @@ import { Warten } from '../../components/Warten'
 import { ladeZaehlvorlage } from '../../data/inventur'
 import { Druckkopf } from '../../druck/Druckkopf'
 import { Druckseite } from '../../druck/Druckseite'
-import { ZAEHL_ERKLAERUNG } from '../../inventur/Zaehlvorlage'
+import { GlaeserZaehlhinweis, ZAEHL_ERKLAERUNG } from '../../inventur/Zaehlvorlage'
 import { Getraenkename } from '../../components/Getraenkename'
 import { heuteBerlin } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
@@ -56,7 +56,19 @@ export function Zaehlliste({ client }: { client: Kassenclient }) {
           <tbody>
             {zustand.daten.map((z) => (
               <tr key={z.artikelId} className="border-b border-rand">
-                <td className="py-3"><Getraenkename bezeichnung={z.bezeichnung} groesse={z.groesse} /></td>
+                <td className="py-3">
+                  <Getraenkename bezeichnung={z.bezeichnung} groesse={z.groesse} />
+                  {/* Spez 3.78: Bei einem eingeschenkten Getraenk zaehlt die
+                      Zeile Glaeser. Der Hinweis steht als eigene Zeile unter
+                      dem Namen und nicht als Spalte, damit die Leerspalte
+                      breit bleibt; in voller Schriftfarbe, weil das Blatt im
+                      Lager gelesen wird. Er nennt keine Soll-Zahl (R4). */}
+                  {z.glaeserJeFlasche > 1 && (
+                    <span className="block text-sm">
+                      <GlaeserZaehlhinweis glaeserJeFlasche={z.glaeserJeFlasche} />
+                    </span>
+                  )}
+                </td>
                 <td className="py-3">{z.kategorieName}</td>
                 <td className="py-3" aria-label="leer" />
               </tr>

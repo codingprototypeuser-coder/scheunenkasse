@@ -4,9 +4,9 @@ import { istUnlesbar, zaehlungenAus, zaehlwerk, zaehlwerkSatz } from './zaehlwer
 import type { InventurArtikel } from './typen'
 
 const ZEILEN: InventurArtikel[] = [
-  { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 48 },
-  { artikelId: 'a2', bezeichnung: 'Radler', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 30 },
-  { artikelId: 'a3', bezeichnung: 'Wasser', groesse: null, kategorieName: 'Alkoholfrei', sollMenge: -2 },
+  { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 48, glaeserJeFlasche: 1 },
+  { artikelId: 'a2', bezeichnung: 'Radler', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 30, glaeserJeFlasche: 1 },
+  { artikelId: 'a3', bezeichnung: 'Wasser', groesse: null, kategorieName: 'Alkoholfrei', sollMenge: -2, glaeserJeFlasche: 1 },
 ]
 
 describe('zaehlwerk', () => {

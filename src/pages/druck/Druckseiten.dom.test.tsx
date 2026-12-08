@@ -46,7 +46,7 @@ beforeEach(() => {
 describe('Zaehlliste', () => {
   it('ist BLIND (R4): Getränk, Gruppe und eine leere Spalte „Gezählt (Stück)“ — keine Soll-Spalte, kein Wert', async () => {
     vi.mocked(ladeZaehlvorlage).mockResolvedValue([
-      { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 48 },
+      { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 48, glaeserJeFlasche: 1 },
     ])
     render(
       <MemoryRouter>
@@ -61,6 +61,39 @@ describe('Zaehlliste', () => {
     expect(screen.queryByRole('navigation')).toBeNull()
     await waitFor(() => expect(document.title).toMatch(/^Zählliste \d{4}-\d{2}-\d{2}$/))
     expect(screen.getByText('Datum, Unterschrift')).toBeDefined()
+  })
+
+  it('sagt bei einem eingeschenkten Getraenk unter dem Namen, dass in Gläsern gezählt wird (Spez 3.78)', async () => {
+    // Soll 20 und nicht 16: Die Blindheit misst unten, dass keine Soll-Zahl
+    // auf dem Blatt steht, und die 16 steht zu Recht im Hinweis.
+    vi.mocked(ladeZaehlvorlage).mockResolvedValue([
+      { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 48, glaeserJeFlasche: 1 },
+      { artikelId: 'a2', bezeichnung: 'Goldkrone', groesse: '0,7 l', kategorieName: 'Schnaps', sollMenge: 20, glaeserJeFlasche: 16 },
+    ])
+    render(
+      <MemoryRouter>
+        <Zaehlliste client={CLIENT} />
+      </MemoryRouter>,
+    )
+    const tabelle = await waitFor(() => screen.getByRole('table'))
+    const [pils, goldkrone] = within(tabelle).getAllByRole('row').slice(1)
+
+    // Im Feld „Getränk“, unter dem Namen; keine neue Spalte, die Leerspalte bleibt leer.
+    const [name, gruppe, gezaehlt] = within(goldkrone!).getAllByRole('cell')
+    const hinweis = within(name!).getByText('In Gläsern zählen: Eine volle Flasche sind 16.')
+    expect(hinweis.className).toContain('block')
+    // Auf dem Blatt in voller Schriftfarbe: gelesen wird im Lager, nicht am Bildschirm.
+    expect(hinweis.className).not.toContain('text-text-schwach')
+    expect(gruppe!.textContent).toBe('Schnaps')
+    expect(gezaehlt!.textContent).toBe('')
+    expect(within(tabelle).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Getränk', 'Gruppe', 'Gezählt (Stück)'])
+
+    expect(within(pils!).queryByText(/In Gläsern zählen/)).toBeNull()
+    expect(tabelle.textContent).not.toContain('48')
+    expect(tabelle.textContent).not.toContain('20')
+    expect(tabelle.className).not.toContain('kartenliste')
+    // Die Erklaerung fuer alle bleibt, einmal ueber der Tabelle.
+    expect(screen.getAllByText('Einzelne Flaschen zählen. 3 volle Kästen zu 24 und 5 lose sind 77.')).toHaveLength(1)
   })
 
   it('hat einen Leersatz ohne aktive Getraenke', async () => {

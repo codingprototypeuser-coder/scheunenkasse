@@ -17,9 +17,9 @@ import type { PruefAktion } from './pruefen'
 import type { GelesenerZettel, GemerkteZuordnung, ZettelGetraenk, ZettelLieferant } from './typen'
 import { uebernimm } from './uebernahme'
 
-const G1: ZettelGetraenk = { id: 'g1', bezeichnung: 'Pils', groesse: '0,5 l', gebindeGroesse: 24, aktiv: true }
-const G2: ZettelGetraenk = { id: 'g2', bezeichnung: 'Mineralwasser still', groesse: '1,5 l', gebindeGroesse: 1, aktiv: true }
-const G9: ZettelGetraenk = { id: 'g9', bezeichnung: 'Alte Brause', groesse: null, gebindeGroesse: 12, aktiv: false }
+const G1: ZettelGetraenk = { id: 'g1', bezeichnung: 'Pils', groesse: '0,5 l', gebindeGroesse: 24, aktiv: true, glaeserJeFlasche: 1 }
+const G2: ZettelGetraenk = { id: 'g2', bezeichnung: 'Mineralwasser still', groesse: '1,5 l', gebindeGroesse: 1, aktiv: true, glaeserJeFlasche: 1 }
+const G9: ZettelGetraenk = { id: 'g9', bezeichnung: 'Alte Brause', groesse: null, gebindeGroesse: 12, aktiv: false, glaeserJeFlasche: 1 }
 const GETRAENKE: readonly ZettelGetraenk[] = [G1, G2, G9]
 const LIEFERANTEN: readonly ZettelLieferant[] = [
   { id: 'l1', name: 'Getränke Müller', aktiv: true },
@@ -28,8 +28,10 @@ const LIEFERANTEN: readonly ZettelLieferant[] = [
 ]
 const LEERES_FORMULAR = { positionen: [], texte: {}, naechsteZeile: 0 }
 /** Nur fuer den Einheitenfall der Spez 3.48; nicht in GETRAENKE, sonst bekaeme „Bio Haferdrink“ ueberall einen Vorschlag. */
-const H: ZettelGetraenk = { id: 'h1', bezeichnung: 'Haferdrink', groesse: '1 l', gebindeGroesse: 6, aktiv: true }
-const KASTENGROESSEN = new Map([...GETRAENKE, H].map((g) => [g.id, g.gebindeGroesse]))
+const H: ZettelGetraenk = { id: 'h1', bezeichnung: 'Haferdrink', groesse: '1 l', gebindeGroesse: 6, aktiv: true, glaeserJeFlasche: 1 }
+/** Spez 3.78: aus der Flasche eingeschenkt; nur fuer die Faelle dazu, wie H. */
+const GK: ZettelGetraenk = { id: 'gk', bezeichnung: 'Goldkrone', groesse: '0,7 l', gebindeGroesse: 1, aktiv: true, glaeserJeFlasche: 16 }
+const KASTENGROESSEN = new Map([...GETRAENKE, H, GK].map((g) => [g.id, g.gebindeGroesse]))
 
 const fixture = (name: keyof typeof FIXTUREN): GelesenerZettel => leseZettel(FIXTUREN[name])
 const zettel = (...zeilen: string[]): GelesenerZettel => leseZettel(zeilen.join('\n'))
@@ -289,7 +291,7 @@ describe('KassenzettelPruefen, Summen', () => {
 describe('KassenzettelPruefen, Übernahmesatz', () => {
   it('sagt ohne Pfand, Zettelrabatt und Weggelassene nur den Betrag (Ruling 14)', () => {
     zeige(zettel('EUR', 'Cola 0,99', 'Summe 0,99'), {
-      start: [{ art: 'getraenkWaehlen', nr: 0, artikelId: 'g1', einheitVorgabe: { art: 'flasche' } }],
+      start: [{ art: 'getraenkWaehlen', nr: 0, artikelId: 'g1', einheitVorgabe: { art: 'flasche' }, eingeschenkt: false }],
     })
     expect(satz(/^Übernommen werden/)).toMatch(/^Übernommen werden 0,99\s€\.$/)
   })
@@ -365,8 +367,8 @@ describe('KassenzettelPruefen, Zusammenfassung', () => {
     const gelesen = zettel('EUR', 'Pils 15,99', 'Pils Flasche 5,34', '6 x 0,89', 'Summe 21,33')
     zeige(gelesen, {
       start: [
-        { art: 'getraenkWaehlen', nr: 0, artikelId: 'g1', einheitVorgabe: { art: 'kasten' } },
-        { art: 'getraenkWaehlen', nr: 1, artikelId: 'g1', einheitVorgabe: { art: 'flasche' } },
+        { art: 'getraenkWaehlen', nr: 0, artikelId: 'g1', einheitVorgabe: { art: 'kasten' }, eingeschenkt: false },
+        { art: 'getraenkWaehlen', nr: 1, artikelId: 'g1', einheitVorgabe: { art: 'flasche' }, eingeschenkt: false },
       ],
     })
     expect(satz(/zusammengefasst zu/)).toMatch(
@@ -379,8 +381,8 @@ describe('KassenzettelPruefen, Zusammenfassung', () => {
     const gelesen = zettel('EUR', 'Pils 31,98', '2 x 15,99', 'Pils 15,99', 'Summe 47,97')
     zeige(gelesen, {
       start: [
-        { art: 'getraenkWaehlen', nr: 0, artikelId: 'g1', einheitVorgabe: { art: 'kasten' } },
-        { art: 'getraenkWaehlen', nr: 1, artikelId: 'g1', einheitVorgabe: { art: 'kasten' } },
+        { art: 'getraenkWaehlen', nr: 0, artikelId: 'g1', einheitVorgabe: { art: 'kasten' }, eingeschenkt: false },
+        { art: 'getraenkWaehlen', nr: 1, artikelId: 'g1', einheitVorgabe: { art: 'kasten' }, eingeschenkt: false },
       ],
     })
     expect(satz(/zusammengefasst zu/)).toMatch(
@@ -516,7 +518,7 @@ describe('KassenzettelPruefen, ein Tipp nach dem Namen (Spez 3.48)', () => {
   })
 
   it('bietet nichts an, wenn zwei Getränke zum Namen passen', () => {
-    const G3: ZettelGetraenk = { id: 'g3', bezeichnung: 'Mineralwasser', groesse: '0,7 l', gebindeGroesse: 12, aktiv: true }
+    const G3: ZettelGetraenk = { id: 'g3', bezeichnung: 'Mineralwasser', groesse: '0,7 l', gebindeGroesse: 12, aktiv: true, glaeserJeFlasche: 1 }
     zeige(fixture('lidl-2018'), { getraenke: [...GETRAENKE, G3] })
     expect(within(zeile(3)).queryByRole('button', { name: /zuordnen$/ })).toBeNull()
     expect(within(zeile(3)).getByRole('button', { name: 'Getränk wählen' })).toBeDefined()
@@ -526,6 +528,83 @@ describe('KassenzettelPruefen, ein Tipp nach dem Namen (Spez 3.48)', () => {
     zeige(fixture('lidl-2018'))
     expect(within(zeile(0)).queryByRole('button', { name: /zuordnen$/ })).toBeNull()
     expect(within(zeile(0)).getByRole('button', { name: 'Getränk wählen' })).toBeDefined()
+  })
+})
+
+// Spez 3.78: Ein eingeschenktes Getraenk hat keinen Kasten. Die Zeile nennt
+// hier „6er Karton“ zu 59,94: Das bleibt eine Packung mit 6 Flaschen, wie bei
+// einem ganzen Getraenk (einheitsvorgabe), denn Anzahl und Preis gelten fuer
+// den Karton. Als Flasche kaemen 16 statt 96 Glaeser in den Bestand, und der
+// Einkaufspreis je Glas waere 3,75 statt 0,62.
+describe('KassenzettelPruefen, aus der Flasche eingeschenkt (Spez 3.78)', () => {
+  const GOLDKRONE_ZETTEL = () => zettel('EUR', 'Goldkrone 6er Karton 59,94', 'Summe 59,94')
+
+  function pruefeKarton() {
+    expect(within(zeile(0)).queryByRole('group', { name: 'Einheit' })).toBeNull()
+    expect(within(zeile(0)).queryAllByRole('radio')).toHaveLength(0)
+    expect((within(zeile(0)).getByLabelText('Flaschen je Packung') as HTMLInputElement).value).toBe('6')
+    expect((within(zeile(0)).getByLabelText('Anzahl Packungen') as HTMLInputElement).value).toBe('1')
+    expect((within(zeile(0)).getByLabelText('Preis je Packung') as HTMLInputElement).value).toBe('59,94')
+    expect(within(zeile(0)).queryByLabelText('Anzahl Flaschen')).toBeNull()
+    expect(
+      within(zeile(0)).getByText('Aus der Flasche eingeschenkt, 16 Gläser je Flasche. In den Bestand kommen 96 Stück.'),
+    ).toBeDefined()
+  }
+
+  it('ordnet nach dem Namen mit der Packung zu, die die Zeile nennt', () => {
+    zeige(GOLDKRONE_ZETTEL(), { getraenke: [...GETRAENKE, GK] })
+    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Goldkrone 0,7 l zuordnen' }))
+    expect(within(zeile(0)).getByText('Erkannt')).toBeDefined()
+    pruefeKarton()
+  })
+
+  it('nimmt einen ähnlich gemerkten Vorschlag mit Packung als Packung', () => {
+    zeige(GOLDKRONE_ZETTEL(), {
+      vorgabe: { lieferantId: 'l1', lieferdatum: '2026-11-26' },
+      getraenke: [...GETRAENKE, GK],
+      start: [anwenden('l1', [gemerkt('goldkrone6erkartn', 'gk', 6)], ['goldkrone6erkarton'])],
+    })
+    expect(within(zeile(0)).getByText('Vorschlag: Goldkrone 0,7 l (ähnlich gemerkt)')).toBeDefined()
+    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Vorschlag nehmen' }))
+    expect(within(zeile(0)).getByText('Erkannt')).toBeDefined()
+    pruefeKarton()
+  })
+
+  // Ein Kasten, gemerkt, als das Getraenk noch Flaschen je Karton hatte, waere
+  // seit der Umstellung still eine Flasche; er nimmt die Packung der Zeile.
+  it('nimmt einen ähnlich gemerkten Kasten als die Packung, die die Zeile nennt', () => {
+    zeige(GOLDKRONE_ZETTEL(), {
+      vorgabe: { lieferantId: 'l1', lieferdatum: '2026-11-26' },
+      getraenke: [...GETRAENKE, GK],
+      start: [anwenden('l1', [gemerkt('goldkrone6erkartn', 'gk', null)], ['goldkrone6erkarton'])],
+    })
+    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Vorschlag nehmen' }))
+    expect(within(zeile(0)).getByText('Erkannt')).toBeDefined()
+    pruefeKarton()
+  })
+
+  it('lässt die Flaschen je Packung ändern, ohne Einheit zur Wahl', () => {
+    zeige(GOLDKRONE_ZETTEL(), { getraenke: [...GETRAENKE, GK] })
+    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Goldkrone 0,7 l zuordnen' }))
+    fireEvent.change(within(zeile(0)).getByLabelText('Flaschen je Packung'), { target: { value: '4' } })
+    expect((within(zeile(0)).getByLabelText('Flaschen je Packung') as HTMLInputElement).value).toBe('4')
+    expect(
+      within(zeile(0)).getByText('Aus der Flasche eingeschenkt, 16 Gläser je Flasche. In den Bestand kommen 64 Stück.'),
+    ).toBeDefined()
+  })
+
+  // Ohne Packungshinweis bleibt es die Flasche, auch ueber der Preisschwelle
+  // von 5 €: Die gilt nur, wo es einen Kasten gibt.
+  it('ordnet ohne Packungshinweis mit der Flasche zu', () => {
+    zeige(zettel('EUR', 'Goldkrone 0,7l 9,99', 'Summe 9,99'), { getraenke: [...GETRAENKE, GK] })
+    fireEvent.click(within(zeile(0)).getByRole('button', { name: 'Goldkrone 0,7 l zuordnen' }))
+    expect(within(zeile(0)).queryByRole('group', { name: 'Einheit' })).toBeNull()
+    expect(within(zeile(0)).queryByLabelText('Flaschen je Packung')).toBeNull()
+    expect((within(zeile(0)).getByLabelText('Anzahl Flaschen') as HTMLInputElement).value).toBe('1')
+    expect((within(zeile(0)).getByLabelText('Preis je Flasche') as HTMLInputElement).value).toBe('9,99')
+    expect(
+      within(zeile(0)).getByText('Aus der Flasche eingeschenkt, 16 Gläser je Flasche. In den Bestand kommen 16 Stück.'),
+    ).toBeDefined()
   })
 })
 
@@ -621,7 +700,7 @@ describe('KassenzettelPruefen, Programmierfehler (Ruling 13)', () => {
     try {
       expect(() =>
         zeige(fixture('lidl-2018'), {
-          start: [{ art: 'getraenkWaehlen', nr: 3, artikelId: 'g1', einheitVorgabe: { art: 'kasten' } }],
+          start: [{ art: 'getraenkWaehlen', nr: 3, artikelId: 'g1', einheitVorgabe: { art: 'kasten' }, eingeschenkt: false }],
           getraenke: [G2, G9],
         }),
       ).toThrow('getraenk fehlt: g1')
@@ -790,7 +869,7 @@ describe('KassenzettelPruefen: Pfand und Leergut im Satz unten (Spez 3.31)', () 
   // Pfand 1, Leergut 2, Cola 3.
   const MIT_LEERGUT = leseZettel(['EUR', 'Wasser 0,49', 'Pfand 0,25', 'Leergut -0,75', 'Cola 1,99', 'Summe 1,98'].join('\n'))
   const FLASCHE = { art: 'flasche' } as const
-  const waehle = (nr: number, artikelId: string): PruefAktion => ({ art: 'getraenkWaehlen', nr, artikelId, einheitVorgabe: FLASCHE })
+  const waehle = (nr: number, artikelId: string): PruefAktion => ({ art: 'getraenkWaehlen', nr, artikelId, einheitVorgabe: FLASCHE, eingeschenkt: false })
 
   it('nennt übernommenes Pfand und Leergut getrennt von der Ware', () => {
     zeige(MIT_LEERGUT, { start: [waehle(0, 'g2'), waehle(3, 'g1')] })

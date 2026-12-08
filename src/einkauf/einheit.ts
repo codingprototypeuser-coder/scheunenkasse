@@ -40,6 +40,22 @@ export function sichtbareEinheit(einheit: Einheit, kastengroesse: number | null)
   return einheit.art === 'kasten' && kastengroesse === 1 ? 'flasche' : einheit.art
 }
 
+/**
+ * Wird das Getraenk aus der Flasche eingeschenkt (Spez 3.78)? Dann ist ein
+ * Stueck im Bestand ein Glas, und gekauft wird es in Flaschen: Die Datenbank
+ * haelt seine Kastengroesse bei 1 (artikel_eingeschenkt_ohne_kasten), und die
+ * Einkaufsmasken bieten dort keine Einheit zur Wahl an. Eine Packung mit N
+ * Flaschen, die schon an der Zeile steht (vom Kassenzettel, aus einer
+ * gemerkten Zuordnung, von Hand fuer ein anderes Getraenk), bleibt eine
+ * Packung, weil Anzahl und Preis fuer sie gelten; die Datenbank bucht sie
+ * richtig (Anzahl mal N mal Glaeser). Still in eine Flasche umgedeutet,
+ * braechte sie 1 statt N Flaschen in den Bestand, zum Preis der Packung.
+ * `null` heisst „kein Getraenk gewaehlt“ und ist keins.
+ */
+export function istEingeschenkt(glaeserJeFlasche: number | null): boolean {
+  return glaeserJeFlasche !== null && glaeserJeFlasche > 1
+}
+
 /** Die Namen der drei Einheiten am Radio. */
 export const EINHEIT_NAME = {
   kasten: 'Kästen oder Kartons',
@@ -78,10 +94,27 @@ export function preisBeschriftung(art: Einheit['art']): string {
  * unter 1 (0 oder negativ): Ob sie zulaessig ist, entscheidet die Datenbank,
  * ein Satz wie „0 Flaschen je Packung“ waere aber schief. Die Groesse 1 steht
  * im Singular („1 Flasche je Packung“).
+ *
+ * EINGESCHENKT (Spez 3.78, glaeserJeFlasche > 1): Der Satz nennt die Glaeser
+ * je Flasche, und die Stueckzahl ist die der Glaeser, wie wareneingang_buchen
+ * sie bucht (Anzahl mal Flaschen je Einheit mal Glaeser). Der Fall steht vor
+ * „Einzeln, ohne Kasten oder Karton.“, weil ein eingeschenktes Getraenk immer
+ * Kastengroesse 1 hat. Eine Packung (siehe istEingeschenkt) rechnet mit ihren
+ * Flaschen; ihre Groesse steht im Feld „Flaschen je Packung“ daneben.
  */
-export function zugangSatz(einheit: Einheit, kastengroesse: number, anzahl: number | null): string {
+export function zugangSatz(
+  einheit: Einheit,
+  kastengroesse: number,
+  anzahl: number | null,
+  glaeserJeFlasche: number,
+): string {
   const je = flaschenJeEinheit(einheit, kastengroesse)
   if (je === null || je < 1) return ''
+  if (istEingeschenkt(glaeserJeFlasche)) {
+    const kopf = `Aus der Flasche eingeschenkt, ${String(glaeserJeFlasche)} Gläser je Flasche.`
+    if (anzahl === null || anzahl <= 0) return kopf
+    return `${kopf} In den Bestand kommen ${String(anzahl * je * glaeserJeFlasche)} Stück.`
+  }
   let kopf: string
   if (einheit.art !== 'packung' && kastengroesse === 1) {
     // Groesse 1 ist der Vorgabewert von artikel_speichern: Einzelware ohne

@@ -785,3 +785,74 @@ describe('EINSTIEG zum Installieren als App', () => {
     expect(einstieg).toContain('Ein älteres Symbol der Scheunenkasse auf dem Startbildschirm vorher löschen.')
   })
 })
+
+/**
+ * Spezifikation 3.78 (Glaeser je Flasche): Schnaps wie Goldkrone wird aus der
+ * Flasche eingeschenkt, 16 Doppelte aus 0,7 l. Die Getraenkekarte nennt die
+ * Wahl und das Feld mit dem Beispiel, das Glossar sagt, was ein Stueck dann
+ * ist und wie eingekauft wird.
+ */
+describe('HILFE und GLOSSAR zu eingeschenkten Getraenken (3.78)', () => {
+  const karte = textAus(
+    [HILFE.artikel.wozu, HILFE.artikel.soGehtEs, HILFE.artikel.beispiel, HILFE.artikel.gutZuWissen],
+  )
+  const begriff = () => {
+    const eintrag = GLOSSAR.find((e) => e.begriff === 'Aus der Flasche eingeschenkt')
+    if (eintrag === undefined) throw new Error('Kein Glossareintrag "Aus der Flasche eingeschenkt"')
+    return textAus(eintrag.erklaerung)
+  }
+
+  it('nennt auf der Getraenkekarte die Wahl, das Feld und das Beispiel mit 16 Doppelten', () => {
+    expect(karte).toContain('„Aus der Flasche eingeschenkt“')
+    expect(karte).toContain('„Gläser je Flasche“')
+    expect(karte).toContain('16 Doppelte aus 0,7 l')
+    expect(karte).toContain('Eine Flasche bringt dann 16 Stück in den Bestand.')
+  })
+
+  it('behauptet auf der Getraenkekarte nicht mehr, die Mengen zaehlten nur Flaschen', () => {
+    // Bei einem eingeschenkten Getraenk zaehlen „Nachbestellen ab“ und
+    // „Auffüllen auf“ Glaeser; der alte Punkt sagte „zählen Flaschen“.
+    expect(karte).not.toContain('zählen Flaschen, nicht')
+    expect(karte).toContain('zählen Flaschen oder Gläser')
+  })
+
+  it('fuehrt „Aus der Flasche eingeschenkt“ direkt nach „Flaschen je Kasten oder Karton“', () => {
+    const begriffe = GLOSSAR.map((eintrag) => eintrag.begriff)
+    const kasten = begriffe.indexOf('Flaschen je Kasten oder Karton')
+
+    expect(kasten).toBeGreaterThanOrEqual(0)
+    expect(begriffe[kasten + 1]).toBe('Aus der Flasche eingeschenkt')
+  })
+
+  it('erklaert im Glossar Stueck als Glas, das Feld, den Einkauf in Flaschen und den fehlenden Kasten', () => {
+    expect(begriff()).toContain('Ein Stück im Bestand ist dann ein Glas')
+    expect(begriff()).toContain('„Gläser je Flasche“')
+    expect(begriff()).toContain('Eingekauft wird es in Flaschen')
+    expect(begriff()).toContain('keinen Kasten oder Karton')
+  })
+
+  /** Der Text eines anderen Glossareintrags, gemessen am Eintrag selbst. */
+  const eintragText = (name: string) => {
+    const eintrag = GLOSSAR.find((e) => e.begriff === name)
+    if (eintrag === undefined) throw new Error(`Kein Glossareintrag "${name}"`)
+    return textAus(eintrag.erklaerung)
+  }
+
+  it('sagt bei „Nachbestellen ab“ und „Auffüllen auf“, dass ein eingeschenktes Getränk Gläser zählt', () => {
+    // Beide Eintraege sagten nur „Flaschen“; bei einem eingeschenkten
+    // Getraenk ist ein Stueck aber ein Glas.
+    expect(eintragText('Nachbestellen ab (Stück)')).toContain(
+      'Eine Menge in Flaschen, bei einem eingeschenkten Getränk in Gläsern.',
+    )
+    expect(eintragText('Auffüllen auf (Stück)')).toContain(
+      'So viele Flaschen sollen nach dem Einkauf da sein, bei einem eingeschenkten Getränk Gläser.',
+    )
+  })
+
+  it('sagt bei der Einkaufsliste, dass ein eingeschenktes Getränk in Flaschen gekauft wird', () => {
+    // v_bestellvorschlag rundet dort auf ganze Flaschen, nicht auf Kaesten.
+    expect(eintragText('Einkaufsliste')).toContain(
+      'mit der Zahl der Kästen oder Kartons zum Kaufen, bei einem eingeschenkten Getränk der Flaschen.',
+    )
+  })
+})

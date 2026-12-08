@@ -11,10 +11,10 @@ const K1: ZettelKategorie = { id: 'k1', bezeichnung: 'Mate', aktiv: true }
 const K2: ZettelKategorie = { id: 'k2', bezeichnung: 'Altlast', aktiv: false }
 const KATEGORIEN: ZettelKategorie[] = [K1, K2]
 const GETRAENKE: ZettelGetraenk[] = [
-  { id: 'g3', bezeichnung: 'Pils', groesse: '0,5 l', gebindeGroesse: 20, aktiv: true },
-  { id: 'g5', bezeichnung: 'Radler', groesse: '0,5 l', gebindeGroesse: 20, aktiv: false },
+  { id: 'g3', bezeichnung: 'Pils', groesse: '0,5 l', gebindeGroesse: 20, aktiv: true, glaeserJeFlasche: 1 },
+  { id: 'g5', bezeichnung: 'Radler', groesse: '0,5 l', gebindeGroesse: 20, aktiv: false, glaeserJeFlasche: 1 },
 ]
-const NEU: ZettelGetraenk = { id: 'g9', bezeichnung: 'Mate', groesse: null, gebindeGroesse: 20, aktiv: true }
+const NEU: ZettelGetraenk = { id: 'g9', bezeichnung: 'Mate', groesse: null, gebindeGroesse: 20, aktiv: true, glaeserJeFlasche: 1 }
 
 type Vorschlag = { bezeichnung: string; groesse: string | null; flaschenJeKasten: number | null }
 const VORSCHLAG: Vorschlag = { bezeichnung: 'CLUB-M.GRANAT', groesse: '0,5 l', flaschenJeKasten: null }

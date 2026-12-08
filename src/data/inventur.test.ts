@@ -13,6 +13,7 @@ import { ladeBestand } from './bestand'
 const INVENTUR_ID = '66666666-6666-4666-8666-000000000001'
 const PILS_ID = '22222222-2222-4222-8222-000000000001'
 const RADLER_ID = '22222222-2222-4222-8222-000000000002'
+const GOLDKRONE_ID = '22222222-2222-4222-8222-000000000003'
 
 interface Antwort { data: unknown; error: unknown; status: number }
 
@@ -37,22 +38,29 @@ describe('ladeZaehlvorlage', () => {
   it('nimmt nur aktive Artikel und traegt den laufenden Bestand als Soll', async () => {
     vi.mocked(ladeBestand).mockResolvedValue([
       { artikelId: PILS_ID, bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', menge: 48,
-        mindestbestand: 10, unterMindestbestand: false, negativ: false, aktiv: true },
+        mindestbestand: 10, unterMindestbestand: false, negativ: false, aktiv: true, glaeserJeFlasche: 1 },
       { artikelId: RADLER_ID, bezeichnung: 'Radler', groesse: '0,5 l', kategorieName: 'Bier', menge: 3,
-        mindestbestand: 10, unterMindestbestand: true, negativ: false, aktiv: false },
+        mindestbestand: 10, unterMindestbestand: true, negativ: false, aktiv: false, glaeserJeFlasche: 1 },
+      // Spez 3.78: eingeschenkt. Soll und Zaehlung sind dann Glaeser; die
+      // Vorlage reicht die Glaeser je Flasche durch, damit die Maske es sagen kann.
+      { artikelId: GOLDKRONE_ID, bezeichnung: 'Goldkrone', groesse: '0,7 l', kategorieName: 'Schnaps', menge: 21,
+        mindestbestand: 16, unterMindestbestand: false, negativ: false, aktiv: true, glaeserJeFlasche: 16 },
     ])
 
     const zeilen = await ladeZaehlvorlage({} as Kassenclient)
 
     expect(zeilen).toEqual([
-      { artikelId: PILS_ID, bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 48 },
+      { artikelId: PILS_ID, bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 48,
+        glaeserJeFlasche: 1 },
+      { artikelId: GOLDKRONE_ID, bezeichnung: 'Goldkrone', groesse: '0,7 l', kategorieName: 'Schnaps',
+        sollMenge: 21, glaeserJeFlasche: 16 },
     ])
   })
 
   it('traegt einen negativen Bestand unveraendert als Soll — F-35, den raeumt die Inventur auf', async () => {
     vi.mocked(ladeBestand).mockResolvedValue([
       { artikelId: PILS_ID, bezeichnung: 'Pils', groesse: null, kategorieName: 'Bier', menge: -2,
-        mindestbestand: 0, unterMindestbestand: true, negativ: true, aktiv: true },
+        mindestbestand: 0, unterMindestbestand: true, negativ: true, aktiv: true, glaeserJeFlasche: 1 },
     ])
 
     const zeilen = await ladeZaehlvorlage({} as Kassenclient)

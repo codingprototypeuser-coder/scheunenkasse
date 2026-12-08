@@ -28,6 +28,7 @@ import {
   EINHEIT_NAME,
   anzahlBeschriftung,
   gebindeGroesseFuer,
+  istEingeschenkt,
   preisBeschriftung,
   sichtbareEinheit,
   zugangSatz,
@@ -320,15 +321,23 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
    * weil auch der Auftrag daran haengt: gebindeGroesseFuer folgt der
    * sichtbaren Einheit (Endabnahme, Minor 3). Ohne gewaehltes Getraenk gibt es
    * keine Kastengroesse und damit keine Umdeutung von „Kasten“ zu „Flaschen“.
+   *
+   * Dazu die Glaeser je Flasche (Spez 3.78). Ein eingeschenktes Getraenk hat
+   * immer Kastengroesse 1 (artikel_eingeschenkt_ohne_kasten): „Kasten“ zeigt
+   * sich dort schon als „Flaschen“ und schickt 1, und die Datenbank rechnet die
+   * Flaschen in Glaeser um. Neu ist an ihm nur, was die Zeile ANBIETET (keine
+   * Einheit zur Wahl) und der Satz darunter. Ohne Getraenk gilt 1, die ganze
+   * Flasche; ohne Getraenk steht ohnehin kein Satz da.
    */
   const zeilen = liste.positionen.map((position) => {
-    const kastengroesse =
-      artikel.find((eintrag) => eintrag.id === position.artikelId)?.gebindeGroesse ?? null
+    const getraenk = artikel.find((eintrag) => eintrag.id === position.artikelId)
+    const kastengroesse = getraenk?.gebindeGroesse ?? null
     return {
       position,
       text: texte[position.zeilenId] ?? LEERER_TEXT,
       luecke: luecke(position),
       kastengroesse,
+      glaeserJeFlasche: getraenk?.glaeserJeFlasche ?? 1,
       sichtbar: sichtbareEinheit(position.einheit, kastengroesse),
     }
   })
@@ -542,6 +551,10 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       zielbestand: 0,
       aktiv: true,
       preisCent: eingabe.preisCent,
+      // Spez 3.78: „Getränk neu anlegen“ aus dem Kassenzettel legt immer eine
+      // ganze Flasche an und fragt nicht nach Glaesern. Ein eingeschenktes
+      // Getraenk richtet man unter „Getränke“ ein.
+      glaeserJeFlasche: 1,
     })
     const neu = await ladeEinArtikel(client, eingabe.id)
     setZusatzGetraenke((vorher) => ergaenzt(vorher, neu))
@@ -925,19 +938,25 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
               const { einheit } = zeile.position
               // Ohne gewaehltes Getraenk ist `kastengroesse` null: alle drei
               // Einheiten stehen da, gezeigt wird die gespeicherte.
-              const { kastengroesse, sichtbar } = zeile
+              const { kastengroesse, glaeserJeFlasche, sichtbar } = zeile
               // Ein Getraenk ohne Kasten (Groesse 1) bietet
               // „Kästen oder Kartons“ nicht an: Die Auswahl stuende dort fuer
               // dasselbe wie „Flaschen“.
               const optionen = (['kasten', 'flasche', 'packung'] as const).filter(
                 (art) => !(art === 'kasten' && kastengroesse === 1),
               )
+              // Ein eingeschenktes Getraenk bietet keine Einheit zur Wahl an
+              // (Spez 3.78): Es hat keinen Kasten und wird in Flaschen
+              // gekauft. Eine Packung, die schon an der Zeile steht (vom
+              // Kassenzettel oder von einem anderen Getraenk), bleibt eine;
+              // ihr Feld „Flaschen je Packung“ steht weiter da.
+              const eingeschenkt = istEingeschenkt(glaeserJeFlasche)
               // Die Vorschau bekommt die GESPEICHERTE Einheit: einheit.ts nennt bei
               // Kastengroesse 1 fuer Kasten und Flasche denselben Satz.
               const vorschau =
                 kastengroesse === null
                   ? ''
-                  : zugangSatz(einheit, kastengroesse, zeile.position.anzahlGebinde)
+                  : zugangSatz(einheit, kastengroesse, zeile.position.anzahlGebinde, glaeserJeFlasche)
               return (
                 <li key={zeilenId} className="border-b border-rand pb-4">
                   {/* Die Gruppe sitzt INNEN und nicht am <li>: Ein <li> mit
@@ -1046,6 +1065,19 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                             ) {
                               verteile({ art: 'einheitSetzen', zeilenId, einheit: { art: 'flasche' } })
                             }
+                            /*
+                             * „PACKUNG“ BLEIBT „PACKUNG“, auch beim Wechsel auf
+                             * ein eingeschenktes Getraenk (Spez 3.78) und auch
+                             * auf dem Umweg ueber „bitte wählen“. Anzahl und
+                             * Preis gelten fuer die Packung; still zu
+                             * „Flaschen“ gemacht, kaeme 1 statt N Flaschen in
+                             * den Bestand, und der Packungspreis wuerde zum
+                             * Einkaufspreis je Flasche, den jeder Bon
+                             * einfriert. Die Zeile zeigt dort „Flaschen je
+                             * Packung“ ohne Wahl der Einheit, das Feld bleibt
+                             * aenderbar (1 ist dasselbe wie eine Flasche), und
+                             * die Datenbank bucht Anzahl mal N mal Glaeser.
+                             */
                           }}
                         >
                           <option value="">bitte wählen</option>
@@ -1067,44 +1099,48 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                         Der Radioname ist je Zeile eindeutig, sonst waehlten
                         zwei Zeilen dieselbe Gruppe. Die Vorschau unten ruft
                         nur den Satz aus einheit.ts auf; hier steht keine
-                        eigene Rechnung. */}
-                    <fieldset className="flex flex-col">
-                      <legend>Einheit</legend>
-                      {optionen.map((art) => (
-                        <label key={art} className="flex min-h-touch items-center gap-2">
-                          <input
-                            type="radio"
-                            name={`einheit-${zeilenId}`}
-                            value={art}
-                            checked={sichtbar === art}
-                            disabled={laeuft}
-                            onChange={() => {
-                              verteile({
-                                art: 'einheitSetzen',
-                                zeilenId,
-                                einheit:
-                                  art === 'packung'
-                                    ? { art, groesse: leseAnzahl(zeile.text.packung) }
-                                    : { art },
-                              })
-                              // Eine ausdrueckliche Wahl ordnet die schon
-                              // getippten Zahlen BEIDER Felder dieser Einheit zu
-                              // (Re-Review N-1): Wer nach 6 Flaschen „Kästen oder
-                              // Kartons“ anklickt, hat gesagt, was die Zahlen
-                              // sind. Ein Feld ohne Zahl bekommt keinen Stempel
-                              // (R16, siehe Zeilentext): Die Wahl ordnet nur
-                              // zu, was dasteht, und eine spaetere Zahl stempelt
-                              // sich beim Tippen selbst.
-                              setzeText(zeilenId, {
-                                anzahlUnter: zeile.text.anzahl.trim() === '' ? null : art,
-                                preisUnter: zeile.text.preis.trim() === '' ? null : art,
-                              })
-                            }}
-                          />
-                          {EINHEIT_NAME[art]}
-                        </label>
-                      ))}
-                    </fieldset>
+                        eigene Rechnung. Ein eingeschenktes Getraenk hat
+                        keine Einheit zur Wahl (Spez 3.78), die Frage
+                        entfaellt dort; eine stehende Packung bleibt. */}
+                    {!eingeschenkt && (
+                      <fieldset className="flex flex-col">
+                        <legend>Einheit</legend>
+                        {optionen.map((art) => (
+                          <label key={art} className="flex min-h-touch items-center gap-2">
+                            <input
+                              type="radio"
+                              name={`einheit-${zeilenId}`}
+                              value={art}
+                              checked={sichtbar === art}
+                              disabled={laeuft}
+                              onChange={() => {
+                                verteile({
+                                  art: 'einheitSetzen',
+                                  zeilenId,
+                                  einheit:
+                                    art === 'packung'
+                                      ? { art, groesse: leseAnzahl(zeile.text.packung) }
+                                      : { art },
+                                })
+                                // Eine ausdrueckliche Wahl ordnet die schon
+                                // getippten Zahlen BEIDER Felder dieser Einheit zu
+                                // (Re-Review N-1): Wer nach 6 Flaschen „Kästen oder
+                                // Kartons“ anklickt, hat gesagt, was die Zahlen
+                                // sind. Ein Feld ohne Zahl bekommt keinen Stempel
+                                // (R16, siehe Zeilentext): Die Wahl ordnet nur
+                                // zu, was dasteht, und eine spaetere Zahl stempelt
+                                // sich beim Tippen selbst.
+                                setzeText(zeilenId, {
+                                  anzahlUnter: zeile.text.anzahl.trim() === '' ? null : art,
+                                  preisUnter: zeile.text.preis.trim() === '' ? null : art,
+                                })
+                              }}
+                            />
+                            {EINHEIT_NAME[art]}
+                          </label>
+                        ))}
+                      </fieldset>
+                    )}
 
                     {einheit.art === 'packung' && (
                       <label className="flex flex-col gap-1">

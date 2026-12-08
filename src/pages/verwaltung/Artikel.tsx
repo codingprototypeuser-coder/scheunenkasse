@@ -27,7 +27,8 @@ import type { Kategorie } from '../../data/kategorie'
 import { artikelName } from '../../lib/artikelname'
 import { formatiereDatum } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
-import { leseZahlenfeld, satzZumZahlenfeld } from '../../lib/ganzzahl'
+import { ganzzahlBereichSatz, leseZahlenfeld, satzZumZahlenfeld } from '../../lib/ganzzahl'
+import type { Zahlwert } from '../../lib/ganzzahl'
 import { centAlsDezimal } from '../../lib/money'
 import { useAsync } from '../../lib/useAsync'
 import type { Kassenclient } from '../../lib/supabase'
@@ -49,6 +50,8 @@ import { Seitenzweck } from '../../hilfe/Seitenzweck'
  *   - die PREISHISTORIE, die erst beim Oeffnen eines Artikels geladen wird
  *   - die KENNUNG, die beim Oeffnen entsteht und nicht von der Datenbank kommt
  *   - der LOESCHKNOPF, der im Formular steht und nicht in der Zeile
+ *   - die WAHL „Verkauft als“ (Spez 3.78), die das Kastenfeld gegen
+ *     „Gläser je Flasche“ tauscht und die Erklaerungen darunter umstellt
  *
  * Diese Maske ist KEINE Sicherheitsgrenze. Wer schreiben darf, entscheiden
  * die Guards in artikel_speichern und artikel_loeschen; RequireRolle blendet
@@ -80,7 +83,26 @@ interface Entwurf {
   bezeichnung: string
   groesse: string
   kategorieId: string
+  /**
+   * Bleibt stehen, wenn auf „Aus der Flasche eingeschenkt“ umgeschaltet wird,
+   * obwohl das Feld dann verschwindet: Wer sich verklickt, findet seinen
+   * Kasten beim Zurueckschalten wieder. Gespeichert wird er dann nicht,
+   * sondern 1 (siehe speichern).
+   */
   gebindeGroesse: string
+  /**
+   * Spez 3.78: true heisst „Aus der Flasche eingeschenkt“, false „Ganze
+   * Flasche“. Ein eigenes Feld und nicht aus glaeserJeFlasche abgeleitet:
+   * Direkt nach dem Umschalten ist das Feld darunter noch leer, und ein
+   * leeres Feld ist keine Wahl.
+   */
+  eingeschenkt: boolean
+  /**
+   * Der Text im Feld „Gläser je Flasche“; leer bei einer ganzen Flasche. Wie
+   * gebindeGroesse bleibt er beim Zurueckschalten stehen und geht nur hinaus,
+   * solange eingeschenkt gewaehlt ist.
+   */
+  glaeserJeFlasche: string
   mindestbestand: string
   zielbestand: string
   aktiv: boolean
@@ -88,6 +110,128 @@ interface Entwurf {
   einstandspreis: string
   /** Bereits absteigend sortiert (ladePreishistorie), der aktuelle zuoberst. */
   historie: Preisstand[]
+}
+
+/**
+ * Die Grenzen von „Gläser je Flasche“ (Spez 3.78). Die Untergrenze ist 2 und
+ * nicht die 1 der Datenbank (artikel_glaeser_je_flasche_bereich, 1 bis 1000):
+ * 1 heisst „Ganze Flasche“, und dafuer gibt es die andere Wahl. Die
+ * Obergrenze ist die der Datenbank; die Bedingung bleibt das Netz dahinter.
+ */
+const GLAESER_MIN = 2
+const GLAESER_MAX = 1000
+
+/**
+ * Der Wert, der fuer das jeweils NICHT gezeigte Feld hinausgeht: Kasten 1 bei
+ * einem eingeschenkten Getraenk (artikel_eingeschenkt_ohne_kasten), Glaeser 1
+ * bei einer ganzen Flasche. Als Zahlwert, damit speichern() beide Felder
+ * gleich behandelt.
+ */
+const EINS: Zahlwert = { ok: true, wert: 1 }
+
+/**
+ * „Gläser je Flasche“ lesen. PFLICHT, anders als die drei anderen
+ * Zahlenfelder dieser Maske: Ein leeres Feld hat keine Ruecklage, denn die
+ * naheliegende (1) hiesse „Ganze Flasche“ und widerspraeche der Wahl
+ * darueber. Es bekommt deshalb denselben Satz wie eine Zahl ausserhalb, nach
+ * dem Muster der Bonmenge (src/kasse/menge.ts) und von flaschenSatz in
+ * GetraenkNeuDialog.tsx. Dieselbe Funktion prueft beim Verlassen, beim
+ * Absenden und fuer den Nebensatz am Einkaufspreis, damit die drei nie
+ * Verschiedenes sagen.
+ */
+function leseGlaeser(text: string): Zahlwert {
+  if (text.trim() === '') return { ok: false, satz: ganzzahlBereichSatz(GLAESER_MIN, GLAESER_MAX) }
+  return leseZahlenfeld(text, GLAESER_MIN, GLAESER_MIN, GLAESER_MAX)
+}
+
+function satzZuGlaesern(text: string): string | null {
+  const gelesen = leseGlaeser(text)
+  return gelesen.ok ? null : gelesen.satz
+}
+
+/**
+ * Die Erklaerung am Einkaufspreis eines eingeschenkten Getraenks. Die Zahl
+ * steht nur drin, wenn das Feld darueber eine zulaessige traegt; sonst ohne
+ * den Nebensatz, denn „geteilt durch“ ohne Zahl waere ein halber Satz.
+ * Gerechnet wird hier nichts: Der Satz sagt, was einzutragen ist.
+ */
+function glaspreisErklaerung(glaeserText: string): string {
+  const glaeser = leseGlaeser(glaeserText)
+  return glaeser.ok
+    ? `Was ein Glas im Einkauf kostet, also der Flaschenpreis geteilt durch ${String(glaeser.wert)}.`
+    : 'Was ein Glas im Einkauf kostet.'
+}
+
+/**
+ * Der Satz zur Umstellung (Spez 3.78). Eine Konstante und kein mehrzeiliger
+ * JSX-Text, damit der Satz im Baum genau so steht wie hier: JSX faltet
+ * Zeilenumbrueche im Text zu Leerzeichen, und ein Test auf den Wortlaut
+ * hinge sonst an der Zeilenlaenge.
+ */
+const UMSTELLUNG_SATZ =
+  'Gilt ab dem nächsten Einkauf. Bestand, Einkaufspreis, „Nachbestellen ab“ und „Auffüllen auf“ werden nicht umgerechnet; nach einer Umstellung bitte nachzählen und die Werte prüfen.'
+
+/**
+ * Weicht die Wahl im Formular von dem Getraenk ab, wie es gespeichert ist?
+ * Nur dann steht UMSTELLUNG_SATZ (Spez 3.78), denn nur dann zaehlt ein
+ * Stueck danach etwas anderes als vorher: ein Glas statt einer Flasche, eine
+ * Flasche statt eines Glases, oder ein Glas aus einer anders geteilten
+ * Flasche. Beim Anlegen gibt es keinen Bestand, also nie.
+ *
+ * VERGLICHEN WIRD DIE ZAHL, NICHT DER TEXT: „016“ und „ 16“ sind die
+ * gespeicherten 16 und keine Umstellung. Ein leeres oder unlesbares Feld bei
+ * unveraenderter Form ist ebenfalls keine: Es traegt keine Zahl, die
+ * abweichen koennte, und den Satz dazu sagt das Feld selbst (leseGlaeser).
+ *
+ * DER TEXT DES VERSTECKTEN FELDES ZAEHLT NICHT. Er bleibt im Entwurf stehen
+ * (siehe interface Entwurf): Wer ein Bier auf eingeschenkt stellt, 16
+ * eintraegt und zurueck auf „Ganze Flasche“ geht, hat nichts umgestellt.
+ * Deshalb wird die Zahl nur gelesen, wenn die Form beidseitig eingeschenkt
+ * ist.
+ */
+function istUmgestellt(entwurf: Entwurf): boolean {
+  const original = entwurf.original
+  if (original === null) return false
+  const warEingeschenkt = original.glaeserJeFlasche > 1
+  if (entwurf.eingeschenkt !== warEingeschenkt) return true
+  if (!entwurf.eingeschenkt) return false
+  const glaeser = leseGlaeser(entwurf.glaeserJeFlasche)
+  return glaeser.ok && glaeser.wert !== original.glaeserJeFlasche
+}
+
+/**
+ * Die Erklaerung eines Feldes, bei einer Umstellung mit UMSTELLUNG_SATZ
+ * dahinter. Er steht unter dem Feld, das die Wahl gerade zeigt: unter
+ * „Gläser je Flasche“ beim Wechsel auf eingeschenkt oder bei einer anderen
+ * Zahl, unter „Flaschen je Kasten oder Karton“ beim Wechsel zurueck. So
+ * haengt er ueber dieselbe Kennung an aria-describedby wie die Erklaerung
+ * selbst (Ganzzahlfeld), ohne eigenes alert: Er ist ein Hinweis, kein
+ * Fehler, und „Speichern“ bleibt frei.
+ *
+ * Zwei Spannen und kein zweites <p>, weil die Erklaerung in Ganzzahlfeld
+ * schon in einem <p> steht; das Leerzeichen dazwischen haelt die beiden
+ * Saetze im Text hinter aria-describedby auseinander.
+ */
+function mitUmstellungssatz(erklaerung: string, umgestellt: boolean): ReactNode {
+  if (!umgestellt) return erklaerung
+  return (
+    <>
+      <span className="block">{erklaerung}</span>{' '}
+      <span className="block">{UMSTELLUNG_SATZ}</span>
+    </>
+  )
+}
+
+/**
+ * Die Zelle „Größe“ in der Liste. Bei einem eingeschenkten Getraenk steht
+ * die Zahl Glaeser dahinter, weil sie erklaert, warum Bestand und
+ * Nachbestellgrenze dieser Zeile in Glaesern zaehlen. Ohne Groesse steht sie
+ * allein da und nicht hinter „keine Angabe“.
+ */
+function groesseInDerListe(a: Artikelsatz): string {
+  if (a.glaeserJeFlasche <= 1) return a.groesse ?? 'keine Angabe'
+  const glaeser = `${String(a.glaeserJeFlasche)} Gläser je Flasche`
+  return a.groesse === null ? glaeser : `${a.groesse} · ${glaeser}`
 }
 
 export function Artikel({ client }: { client: Kassenclient }) {
@@ -124,12 +268,14 @@ export function Artikel({ client }: { client: Kassenclient }) {
   const [einstandFehler, setEinstandFehler] = useState<string | null>(null)
 
   /**
-   * Je Zahlenfeld ein eigener Satz (Befund N6, Rulings R62/R78) — drei
+   * Je Zahlenfeld ein eigener Satz (Befund N6, Rulings R62/R78) — vier
    * Zustaende und nicht einer: Der Satz zeigt ueber aria-describedby auf SEIN
-   * Feld, und ein gemeinsamer Zustand markierte alle drei Felder, sobald
-   * eines unlesbar ist.
+   * Feld, und ein gemeinsamer Zustand markierte alle Felder, sobald eines
+   * unlesbar ist. glaeserFehler kam mit Spez 3.78 dazu; von ihm und
+   * gebindeFehler steht immer nur einer am Bildschirm, wie ihre Felder.
    */
   const [gebindeFehler, setGebindeFehler] = useState<string | null>(null)
+  const [glaeserFehler, setGlaeserFehler] = useState<string | null>(null)
   const [mindestFehler, setMindestFehler] = useState<string | null>(null)
   const [zielFehler, setZielFehler] = useState<string | null>(null)
 
@@ -292,7 +438,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
   /**
    * ALLES, WAS ZU EINEM FORMULAR GEHOERT — die beiden Schreibfehler und die
-   * fuenf Feldfehler, immer gemeinsam.
+   * sechs Feldfehler, immer gemeinsam.
    *
    * Sie gehen IMMER zusammen mit dem Entwurf: Wer ein Formular oeffnet,
    * schliesst oder ersetzt, raeumt sie mit. `oeffnenFehler` gehoert
@@ -317,6 +463,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
     setPreisFehler(null)
     setEinstandFehler(null)
     setGebindeFehler(null)
+    setGlaeserFehler(null)
     setMindestFehler(null)
     setZielFehler(null)
   }
@@ -365,6 +512,10 @@ export function Artikel({ client }: { client: Kassenclient }) {
       // damit ein unangetastetes Formular dasselbe schreibt wie ein insert
       // ohne diese Spalten.
       gebindeGroesse: '1',
+      // „Ganze Flasche“ als Vorgabe, wie glaeser_je_flasche default 1 in
+      // 20261207100000_glaeser_je_flasche_schema.sql.
+      eingeschenkt: false,
+      glaeserJeFlasche: '',
       mindestbestand: '0',
       zielbestand: '0',
       aktiv: true,
@@ -444,6 +595,11 @@ export function Artikel({ client }: { client: Kassenclient }) {
         groesse: a.groesse ?? '',
         kategorieId: a.kategorieId,
         gebindeGroesse: String(a.gebindeGroesse),
+        // Spez 3.78: groesser 1 heisst eingeschenkt. Bei einer ganzen
+        // Flasche bleibt das Feld leer statt „1“: Wer umschaltet, soll eine
+        // Zahl eintragen und nicht eine vorgefundene uebernehmen.
+        eingeschenkt: a.glaeserJeFlasche > 1,
+        glaeserJeFlasche: a.glaeserJeFlasche > 1 ? String(a.glaeserJeFlasche) : '',
         mindestbestand: String(a.mindestbestand),
         zielbestand: String(a.zielbestand),
         aktiv: a.aktiv,
@@ -585,6 +741,20 @@ export function Artikel({ client }: { client: Kassenclient }) {
     )
   }
 
+  /**
+   * Die Wahl „Verkauft als“ (Spez 3.78). Der Satz des Feldes, das dabei
+   * verschwindet, geht mit ihm: Bliebe gebindeFehler nach dem Umschalten auf
+   * eingeschenkt stehen, waere „Speichern“ gesperrt, und der Satz, der das
+   * erklaert, haette kein Feld mehr, unter dem er steht. Die Texte beider
+   * Felder bleiben im Entwurf (siehe interface Entwurf).
+   */
+  function waehleVerkauf(eingeschenkt: boolean) {
+    if (entwurf === null) return
+    setEntwurf({ ...entwurf, eingeschenkt })
+    if (eingeschenkt) setGebindeFehler(null)
+    else setGlaeserFehler(null)
+  }
+
   function frageVorLoeschen() {
     if (entwurf?.original === null || entwurf?.original === undefined) return
     // Beide Kaesten, damit im Formular hoechstens einer steht: zwei
@@ -638,7 +808,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
     // weil die Eingabetaste im Feld ebenfalls abschickt.
     if (bezeichnung === '') return
 
-    // ALLE FUENF FELDER hier ERNEUT lesen, nicht nur beim Verlassen des
+    // ALLE SICHTBAREN FELDER hier ERNEUT lesen, nicht nur beim Verlassen des
     // Feldes: Ein Klick auf Speichern loest kein blur aus, wenn die
     // Eingabetaste abschickt oder ein Zeigegeraet direkt auf die
     // Schaltflaeche geht. Ohne diese zweite Pruefung ginge eine unlesbare
@@ -646,25 +816,31 @@ export function Artikel({ client }: { client: Kassenclient }) {
     // Zahlenfeld seit Ruling R62 gar nicht mehr, aber vorher als die falsche
     // Zahl ("1e2" wurde zu 1).
     //
-    // Und ALLE fuenf, bevor der erste Rueckweg genommen wird: Wer nach dem
-    // ersten Fehler abbraeche, markierte ein Feld, liesse die anderen
-    // unbeanstandet und schickte die Verwalterin durch so viele Versuche, wie
-    // sie Tippfehler hat.
+    // Und ALLE, bevor der erste Rueckweg genommen wird: Wer nach dem ersten
+    // Fehler abbraeche, markierte ein Feld, liesse die anderen unbeanstandet
+    // und schickte die Verwalterin durch so viele Versuche, wie sie
+    // Tippfehler hat.
     const preis = leseGeldfeld(entwurf.verkaufspreis)
     const einstand = leseGeldfeld(entwurf.einstandspreis)
     // Ruecklage und Untergrenze fallen an allen drei Feldern zusammen — die
     // Ruecklage IST die kleinste zulaessige Zahl. Sie stehen trotzdem
     // getrennt da: Die eine sagt, was ein LEERES Feld bedeutet, die andere,
     // was eine GETIPPTE Zahl mindestens sein muss (Rulings R31 und R122).
-    const gebinde = leseZahlenfeld(entwurf.gebindeGroesse, 1, 1)
+    //
+    // Spez 3.78: Von Kasten und Glaesern wird nur das Feld gelesen, das
+    // dasteht; das andere geht als 1 hinaus (EINS). Ein Satz zu einem
+    // unsichtbaren Feld sperrte „Speichern“ ohne sichtbaren Grund.
+    const gebinde = entwurf.eingeschenkt ? EINS : leseZahlenfeld(entwurf.gebindeGroesse, 1, 1)
+    const glaeser = entwurf.eingeschenkt ? leseGlaeser(entwurf.glaeserJeFlasche) : EINS
     const mindest = leseZahlenfeld(entwurf.mindestbestand, 0, 0)
     const ziel = leseZahlenfeld(entwurf.zielbestand, 0, 0)
     setPreisFehler(preis.ok ? null : GELD_SATZ)
     setEinstandFehler(einstand.ok ? null : GELD_SATZ)
     setGebindeFehler(gebinde.ok ? null : gebinde.satz)
+    setGlaeserFehler(glaeser.ok ? null : glaeser.satz)
     setMindestFehler(mindest.ok ? null : mindest.satz)
     setZielFehler(ziel.ok ? null : ziel.satz)
-    if (!preis.ok || !einstand.ok || !gebinde.ok || !mindest.ok || !ziel.ok) return
+    if (!preis.ok || !einstand.ok || !gebinde.ok || !glaeser.ok || !mindest.ok || !ziel.ok) return
 
     const groesse = entwurf.groesse.trim()
 
@@ -705,6 +881,11 @@ export function Artikel({ client }: { client: Kassenclient }) {
         zielbestand: ziel.wert,
         aktiv: entwurf.aktiv,
         preisCent: preis.cent,
+        // Spez 3.78: immer die Wahl im Formular, nie null ("nicht anfassen").
+        // Das Formular kennt das Feld, also sagt es ausdruecklich, was gilt:
+        // 1 bei „Ganze Flasche“ (auch als Rueckweg von eingeschenkt), sonst
+        // die eingetragene Zahl.
+        glaeserJeFlasche: glaeser.wert,
       })
       if (!gehoertNochZumFormular(oeffnung)) return
       formularZuruecksetzen()
@@ -945,7 +1126,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
             {zustand.daten.artikel.map((a) => (
               <tr role="row" key={a.id} className="border-b border-rand">
                 <td role="cell" data-label="Bezeichnung" className="py-2">{a.bezeichnung}</td>
-                <td role="cell" data-label="Größe" className="py-2">{a.groesse ?? 'keine Angabe'}</td>
+                <td role="cell" data-label="Größe" className="py-2">{groesseInDerListe(a)}</td>
                 <td role="cell" data-label="Gruppe" className="py-2">{a.kategorieName}</td>
                 <td role="cell" data-label="Normaler Preis" className="py-2">
                   {/* Kein Eintrag in der Map heisst "kein Preisstand", und
@@ -1106,6 +1287,43 @@ export function Artikel({ client }: { client: Kassenclient }) {
               </div>
             </label>
 
+            {/* Spez 3.78: ganze Flasche oder eingeschenkt. Gebaut wie die
+                Gruppe „Einheit“ in EinkaufNeu.tsx: Der Name sitzt am
+                <fieldset>, damit ein Screenreader beide Radios als EINE
+                Frage ansagt. Sie steht VOR dem Feld, das sie tauscht, damit
+                beim Klick nichts oberhalb des Zeigers verschwindet.
+
+                Die Eingabetaste ueberspringt beide Radios
+                (weiterMitEingabetaste kennt nur Textfelder), von „Größe“
+                geht es also direkt ins naechste Zahlenfeld. Gesperrt wird
+                waehrend des Speicherns nichts, wie an den anderen Feldern
+                dieser Maske; nur die Knoepfe tragen `beschaeftigt`. */}
+            <fieldset className="flex flex-col">
+              <legend>Verkauft als</legend>
+              <label className="flex min-h-touch items-center gap-2">
+                <input
+                  type="radio"
+                  name="verkauft-als"
+                  // Hausfarbe statt Systemblau, wie am Kaestchen „Aktiv“
+                  // (Befund T3).
+                  className="accent-primaer"
+                  checked={!entwurf.eingeschenkt}
+                  onChange={() => waehleVerkauf(false)}
+                />
+                <span>Ganze Flasche</span>
+              </label>
+              <label className="flex min-h-touch items-center gap-2">
+                <input
+                  type="radio"
+                  name="verkauft-als"
+                  className="accent-primaer"
+                  checked={entwurf.eingeschenkt}
+                  onChange={() => waehleVerkauf(true)}
+                />
+                <span>Aus der Flasche eingeschenkt</span>
+              </label>
+            </fieldset>
+
             {/* Keine Grenze am FELD, aber eine im LESER (Rulings R99 und
                 R122): Das fruehere min="1" bzw. min="0" traegt jetzt
                 satzZumZahlenfeld — mit einem Satz, der die Grenze nennt und
@@ -1117,21 +1335,58 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 DIESELBEN ZAHLEN WIE IN speichern() — Ruecklage und
                 Untergrenze je Feld. Liefen die beiden Stellen auseinander,
                 zeigte das Feld beim Verlassen einen anderen Befund als der
-                Klick auf Speichern. */}
-            <Ganzzahlfeld
-              beschriftung="Flaschen je Kasten oder Karton"
-              erklaerung="Wie viele Flaschen in einem Kasten oder Karton sind, zum Beispiel 24."
-              enterKeyHint="next"
-              wert={entwurf.gebindeGroesse}
-              fehler={gebindeFehler}
-              onWert={(wert) => setEntwurf({ ...entwurf, gebindeGroesse: wert })}
-              onFehler={setGebindeFehler}
-              pruefe={(t) => satzZumZahlenfeld(t, 1, 1)}
-            />
+                Klick auf Speichern.
+
+                SPEZ 3.78: Kasten ODER Glaeser, je nach der Wahl darueber.
+                Beide Felder tragen einen eigenen key, damit React sie nicht
+                als dasselbe Element weiterverwendet (eigene Kennungen fuer
+                Satz und Erklaerung). Es bleiben in beiden Faellen sieben
+                Textfelder, und „Gläser je Flasche“ steht an der Stelle des
+                Kastens: Die Kette der Eingabetaste (Spez 3.50) aendert sich
+                nicht.
+
+                Der Satz zur Umstellung haengt an der Erklaerung des Feldes,
+                das gerade dasteht, und nur, wenn die Wahl vom gespeicherten
+                Getraenk abweicht (istUmgestellt, mitUmstellungssatz). */}
+            {entwurf.eingeschenkt ? (
+              <Ganzzahlfeld
+                key="glaeser"
+                beschriftung="Gläser je Flasche"
+                erklaerung={mitUmstellungssatz(
+                  'Wie viele Gläser aus einer Flasche kommen, zum Beispiel 16 Doppelte aus 0,7 l.',
+                  istUmgestellt(entwurf),
+                )}
+                enterKeyHint="next"
+                wert={entwurf.glaeserJeFlasche}
+                fehler={glaeserFehler}
+                onWert={(wert) => setEntwurf({ ...entwurf, glaeserJeFlasche: wert })}
+                onFehler={setGlaeserFehler}
+                pruefe={satzZuGlaesern}
+              />
+            ) : (
+              <Ganzzahlfeld
+                key="kasten"
+                beschriftung="Flaschen je Kasten oder Karton"
+                erklaerung={mitUmstellungssatz(
+                  'Wie viele Flaschen in einem Kasten oder Karton sind, zum Beispiel 24.',
+                  istUmgestellt(entwurf),
+                )}
+                enterKeyHint="next"
+                wert={entwurf.gebindeGroesse}
+                fehler={gebindeFehler}
+                onWert={(wert) => setEntwurf({ ...entwurf, gebindeGroesse: wert })}
+                onFehler={setGebindeFehler}
+                pruefe={(t) => satzZumZahlenfeld(t, 1, 1)}
+              />
+            )}
 
             <Ganzzahlfeld
               beschriftung="Nachbestellen ab (Stück)"
-              erklaerung="Fällt der Bestand unter diese Menge, steht das Getränk auf der Einkaufsliste. In Flaschen, nicht in Kästen oder Kartons."
+              erklaerung={
+                entwurf.eingeschenkt
+                  ? 'Fällt der Bestand unter diese Menge, steht das Getränk auf der Einkaufsliste. In Gläsern, nicht in Flaschen.'
+                  : 'Fällt der Bestand unter diese Menge, steht das Getränk auf der Einkaufsliste. In Flaschen, nicht in Kästen oder Kartons.'
+              }
               enterKeyHint="next"
               wert={entwurf.mindestbestand}
               fehler={mindestFehler}
@@ -1142,7 +1397,13 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
             <Ganzzahlfeld
               beschriftung="Auffüllen auf (Stück)"
-              erklaerung="So viel soll nach dem Einkauf da sein. Die Einkaufsliste rechnet die Kästen oder Kartons aus."
+              // Eingeschenkt rundet die Einkaufsliste auf Flaschen
+              // (v_bestellvorschlag, Spez 3.78), nicht auf Kaesten.
+              erklaerung={
+                entwurf.eingeschenkt
+                  ? 'So viel soll nach dem Einkauf da sein. In Gläsern, nicht in Flaschen. Die Einkaufsliste rechnet die Flaschen aus.'
+                  : 'So viel soll nach dem Einkauf da sein. Die Einkaufsliste rechnet die Kästen oder Kartons aus.'
+              }
               enterKeyHint="next"
               wert={entwurf.zielbestand}
               fehler={zielFehler}
@@ -1197,9 +1458,20 @@ export function Artikel({ client }: { client: Kassenclient }) {
               </div>
             </Geldfeld>
 
+            {/* Spez 3.78: Bei einem eingeschenkten Getraenk ist ein Stueck
+                ein Glas, also ist auch der Einkaufspreis einer je Glas. Der
+                Text im Feld bleibt beim Umschalten stehen und wird nicht
+                umgerechnet: Eine Division hier waere eine zweite Rechnung
+                neben money.ts, und was gemeint war, weiss nur, wer es
+                eingetragen hat. Dasselbe Element in beiden Faellen, nur
+                Beschriftung und Erklaerung wechseln. */}
             <Geldfeld
-              beschriftung="Einkaufspreis je Flasche"
-              erklaerung="Was eine Flasche im Einkauf kostet. Daraus rechnet die App den Verdienst."
+              beschriftung={entwurf.eingeschenkt ? 'Einkaufspreis je Glas' : 'Einkaufspreis je Flasche'}
+              erklaerung={
+                entwurf.eingeschenkt
+                  ? glaspreisErklaerung(entwurf.glaeserJeFlasche)
+                  : 'Was eine Flasche im Einkauf kostet. Daraus rechnet die App den Verdienst.'
+              }
               enterKeyHint="go"
               wert={entwurf.einstandspreis}
               fehler={einstandFehler}
@@ -1224,6 +1496,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
                   preisFehler !== null ||
                   einstandFehler !== null ||
                   gebindeFehler !== null ||
+                  glaeserFehler !== null ||
                   mindestFehler !== null ||
                   zielFehler !== null
                 }

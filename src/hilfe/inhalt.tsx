@@ -244,12 +244,23 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     ),
   },
   {
+    begriff: 'Aus der Flasche eingeschenkt',
+    erklaerung: (
+      <>
+        Ein Getränk, das glasweise aus der Flasche verkauft wird, etwa Schnaps
+        als Doppelter. Ein Stück im Bestand ist dann ein Glas, und „Gläser je
+        Flasche“ sagt, wie viele aus einer Flasche kommen. Eingekauft wird es in
+        Flaschen; es hat keinen Kasten oder Karton.
+      </>
+    ),
+  },
+  {
     begriff: 'Nachbestellen ab (Stück)',
     erklaerung: (
       <>
-        Eine Menge in Flaschen. Liegt der Bestand darunter, ist das Getränk
-        „knapp“ und steht auf der Einkaufsliste. Früher: Mindestbestand, unter
-        Mindestbestand.
+        Eine Menge in Flaschen, bei einem eingeschenkten Getränk in Gläsern.
+        Liegt der Bestand darunter, ist das Getränk „knapp“ und steht auf der
+        Einkaufsliste. Früher: Mindestbestand, unter Mindestbestand.
       </>
     ),
   },
@@ -257,9 +268,10 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     begriff: 'Auffüllen auf (Stück)',
     erklaerung: (
       <>
-        So viele Flaschen sollen nach dem Einkauf da sein. Beispiel:
-        Nachbestellen ab 24, Auffüllen auf 72, noch 10 da, also fehlen 62
-        Flaschen. Bei 24 Flaschen je Kasten oder Karton nennt die
+        So viele Flaschen sollen nach dem Einkauf da sein, bei einem
+        eingeschenkten Getränk Gläser. Beispiel: Nachbestellen ab 24,
+        Auffüllen auf 72, noch 10 da, also fehlen 62 Flaschen. Bei 24
+        Flaschen je Kasten oder Karton nennt die
         Einkaufsliste bei „Kaufen (Kästen oder Kartons)“ aufgerundet 3.
         Früher: Zielbestand.
       </>
@@ -270,7 +282,8 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     erklaerung: (
       <>
         Alle knappen Getränke mit der Zahl der Kästen oder Kartons zum Kaufen,
-        im Bestand unter „Einkaufsliste“. Früher: Bestellvorschlag.
+        bei einem eingeschenkten Getränk der Flaschen. Sie steht im Bestand
+        unter „Einkaufsliste“. Früher: Bestellvorschlag.
       </>
     ),
   },
@@ -627,13 +640,17 @@ export const HILFE = {
     ),
     gutZuWissen: (
       <ul>
-        <li>„Nachbestellen ab“ und „Auffüllen auf“ zählen Flaschen, nicht Kästen oder Kartons.</li>
+        <li>„Nachbestellen ab“ und „Auffüllen auf“ zählen Flaschen oder Gläser, nicht Kästen oder Kartons.</li>
+        <li>
+          Schnaps aus der Flasche: „Aus der Flasche eingeschenkt“ wählen und
+          „Gläser je Flasche“ eintragen, etwa 16 Doppelte aus 0,7 l. Eine Flasche
+          bringt dann 16 Stück in den Bestand.
+        </li>
         <li>Ein neuer Preis wird angehängt: Alte Bons behalten ihren Preis.</li>
         <li>
           „Löschen“ steht unter „Bearbeiten“ und geht nur, solange nichts
           verkauft oder gebucht wurde. Sonst den Haken „Aktiv“ wegnehmen.
         </li>
-        <li>Die Spalte „Normaler Preis“ zeigt nie den Festpreis.</li>
       </ul>
     ),
   },

@@ -8,6 +8,7 @@ import { ladeBestand, ladeBruchliste, trageBruchEin } from '../data/bestand'
 import type { BestandZeile, Bruch } from '../data/bestand'
 import type { NutzerProfil, Rolle } from '../data/nutzerProfil'
 import { ladeBestellvorschlag } from '../data/wareneingang'
+import type { Bestellzeile } from '../einkauf/typen'
 import { abonniereBestand, ladeBestandsmengen } from '../data/bestandLive'
 import type { LiveBestandHandler } from '../lib/useLiveBestand'
 import { AppError } from '../lib/errors'
@@ -79,6 +80,7 @@ const KAFFEE: BestandZeile = {
   unterMindestbestand: false,
   negativ: false,
   aktiv: true,
+  glaeserJeFlasche: 1,
 }
 
 const PILS: BestandZeile = {
@@ -91,6 +93,7 @@ const PILS: BestandZeile = {
   unterMindestbestand: true,
   negativ: false,
   aktiv: true,
+  glaeserJeFlasche: 1,
 }
 
 const ROTWEIN: BestandZeile = {
@@ -103,6 +106,7 @@ const ROTWEIN: BestandZeile = {
   unterMindestbestand: true,
   negativ: true,
   aktiv: true,
+  glaeserJeFlasche: 1,
 }
 
 /**
@@ -122,6 +126,7 @@ const ALTBIER: BestandZeile = {
   unterMindestbestand: false,
   negativ: false,
   aktiv: false,
+  glaeserJeFlasche: 1,
 }
 
 const LEERZUSTAND = /Noch kein Getränk angelegt/
@@ -787,6 +792,7 @@ describe('Bestellvorschlag (F-24)', () => {
       artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', bestand: 10,
       mindestbestand: 50, zielbestand: 0, gebindeGroesse: 24,
       stammdatenGepflegt: false, bestellmengeGebinde: null,
+      glaeserJeFlasche: 1,
     }])
     await baueMitBestand([KAFFEE], 'benutzer')
     fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
@@ -804,6 +810,7 @@ describe('Bestellvorschlag (F-24)', () => {
       artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', bestand: 13,
       mindestbestand: 20, zielbestand: 100, gebindeGroesse: 24,
       stammdatenGepflegt: true, bestellmengeGebinde: 4,
+      glaeserJeFlasche: 1,
     }])
     await baueMitBestand([KAFFEE], 'verwalter')
     fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
@@ -825,6 +832,7 @@ describe('Bestellvorschlag (F-24)', () => {
       artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', bestand: 10,
       mindestbestand: 50, zielbestand: 0, gebindeGroesse: 24,
       stammdatenGepflegt: false, bestellmengeGebinde: null,
+      glaeserJeFlasche: 1,
     }])
     await baueMitBestand([KAFFEE], 'verwalter')
     fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
@@ -920,6 +928,7 @@ describe('Bestellvorschlag (F-24)', () => {
       artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', bestand: 13,
       mindestbestand: 20, zielbestand: 100, gebindeGroesse: 24,
       stammdatenGepflegt: true, bestellmengeGebinde: 4,
+      glaeserJeFlasche: 1,
     }])
     await baueMitBestand([KAFFEE], 'verwalter')
     fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
@@ -971,6 +980,7 @@ const BIER_HELL: BestandZeile = {
   unterMindestbestand: false,
   negativ: false,
   aktiv: true,
+  glaeserJeFlasche: 1,
 }
 
 const BIER_KNAPP: BestandZeile = { ...BIER_HELL, artikelId: 'a-bier-knapp', bezeichnung: 'Bier knapp', menge: 1 }
@@ -1519,5 +1529,138 @@ describe('Bestand: Schnellzugriff Bruch', () => {
     expect(screen.getByRole('button', { name: 'Alle', pressed: true })).toBeDefined()
     expect(screen.getByText(HINWEIS)).toBeDefined()
     expect(screen.getByRole('button', { name: 'Bier hell: Bruch eintragen' })).toBeDefined()
+  })
+})
+
+/**
+ * AUS DER FLASCHE EINGESCHENKT (Spezifikation 3.78). Ein Stueck im Bestand ist
+ * dann ein Glas, die Einkaufsliste rechnet in Postgres schon in Flaschen
+ * (v_bestellvorschlag), und die Seite sagt nur, welche Einheit gemeint ist.
+ * Die Zeilen mit glaeserJeFlasche 1 oben bleiben dabei unveraendert.
+ */
+describe('Bestand: eingeschenkte Getraenke (Spezifikation 3.78)', () => {
+  const GOLDKRONE_ZEILE: Bestellzeile = {
+    artikelId: 'a-goldkrone', bezeichnung: 'Goldkrone', groesse: '0,7 l', bestand: 3,
+    mindestbestand: 8, zielbestand: 32, gebindeGroesse: 1,
+    stammdatenGepflegt: true, bestellmengeGebinde: 2,
+    glaeserJeFlasche: 16,
+  }
+  const PILS_ZEILE: Bestellzeile = {
+    artikelId: 'a-pils', bezeichnung: 'Pils', groesse: '0,5 l', bestand: 13,
+    mindestbestand: 20, zielbestand: 100, gebindeGroesse: 24,
+    stammdatenGepflegt: true, bestellmengeGebinde: 4,
+    glaeserJeFlasche: 1,
+  }
+
+  /** Die Zelle einer Spalte in der Zeile eines Getraenks, ueber ihr data-label. */
+  function zelle(name: string, spalte: string): HTMLElement {
+    const treffer = zeileVon(name).querySelector(`td[data-label="${spalte}"]`)
+    if (!(treffer instanceof HTMLElement)) throw new Error(`Keine Zelle "${spalte}" bei "${name}".`)
+    return treffer
+  }
+
+  async function zeigeEinkaufsliste(zeilen: Bestellzeile[]) {
+    vi.mocked(ladeBestellvorschlag).mockResolvedValue(zeilen)
+    await baueMitBestand([KAFFEE], 'benutzer')
+    fireEvent.click(screen.getByRole('button', { name: 'Einkaufsliste' }))
+    await screen.findByText(getraenkename('Goldkrone 0,7 l'))
+  }
+
+  it('nennt in der Einkaufsliste Gläser je Flasche und kauft in Flaschen', async () => {
+    await zeigeEinkaufsliste([GOLDKRONE_ZEILE, PILS_ZEILE])
+
+    expect(zelle('Goldkrone 0,7 l', 'Gläser je Flasche').textContent).toBe('16 Gläser je Flasche')
+    expect(zelle('Goldkrone 0,7 l', 'Kaufen (Flaschen)').textContent).toBe('2 Flaschen')
+    // Bier bleibt, wie es war: die nackte Zahl der Kaesten.
+    expect(zelle('Pils 0,5 l', 'Flaschen je Kasten oder Karton').textContent).toBe('24')
+    expect(zelle('Pils 0,5 l', 'Kaufen (Kästen oder Kartons)').textContent).toBe('4')
+  })
+
+  it('beschriftet die Karte unter 48rem je Zeile passend und laesst die Spaltenkoepfe stehen', async () => {
+    // Unter 48rem blendet index.css die Koepfe aus und zieht die Beschriftung
+    // aus data-label. Bei einem eingeschenkten Getraenk stuende dort sonst
+    // „Flaschen je Kasten oder Karton“ vor „16 Gläser je Flasche“. jsdom
+    // rechnet kein Layout; gemessen wird das Attribut, aus dem die Karte liest.
+    await zeigeEinkaufsliste([GOLDKRONE_ZEILE, PILS_ZEILE])
+
+    const beschriftungen = (name: string) =>
+      [...zeileVon(name).querySelectorAll('td')].map((z) => z.getAttribute('data-label'))
+
+    expect(beschriftungen('Goldkrone 0,7 l')).toEqual([
+      'Getränk',
+      'Bestand',
+      'Nachbestellen ab (Stück)',
+      'Auffüllen auf (Stück)',
+      'Gläser je Flasche',
+      'Kaufen (Flaschen)',
+    ])
+    expect(beschriftungen('Pils 0,5 l')).toEqual([
+      'Getränk',
+      'Bestand',
+      'Nachbestellen ab (Stück)',
+      'Auffüllen auf (Stück)',
+      'Flaschen je Kasten oder Karton',
+      'Kaufen (Kästen oder Kartons)',
+    ])
+    // Die Koepfe gelten fuer alle Zeilen und bleiben, wie sie waren.
+    expect(screen.getAllByRole('columnheader').map((k) => k.textContent?.replace(/­/g, ''))).toEqual([
+      'Getränk',
+      'Bestand',
+      'Nachbestellen ab (Stück)',
+      'Auffüllen auf (Stück)',
+      'Flaschen je Kasten oder Karton',
+      'Kaufen (Kästen oder Kartons)',
+    ])
+  })
+
+  it('haelt jede Zelle als EINEN Textlauf, damit die Karte unter 48rem nicht zerfaellt', async () => {
+    await zeigeEinkaufsliste([GOLDKRONE_ZEILE])
+
+    for (const spalte of ['Gläser je Flasche', 'Kaufen (Flaschen)']) {
+      const z = zelle('Goldkrone 0,7 l', spalte)
+      expect(z.children).toHaveLength(0)
+      expect(z.childNodes).toHaveLength(1)
+    }
+  })
+
+  it('sagt bei einer einzigen Flasche „1 Flasche“', async () => {
+    await zeigeEinkaufsliste([{ ...GOLDKRONE_ZEILE, bestellmengeGebinde: 1 }])
+    expect(zelle('Goldkrone 0,7 l', 'Kaufen (Flaschen)').textContent).toBe('1 Flasche')
+  })
+
+  it('nennt fehlende Angaben auch bei einem eingeschenkten Getraenk beim Namen', async () => {
+    await zeigeEinkaufsliste([
+      { ...GOLDKRONE_ZEILE, zielbestand: 0, stammdatenGepflegt: false, bestellmengeGebinde: null },
+    ])
+    expect(zelle('Goldkrone 0,7 l', 'Kaufen (Flaschen)').textContent).toBe('Auffüllen auf fehlt')
+    expect(zelle('Goldkrone 0,7 l', 'Gläser je Flasche').textContent).toBe('16 Gläser je Flasche')
+  })
+
+  const GOLDKRONE: BestandZeile = {
+    ...BIER_HELL,
+    artikelId: 'a-goldkrone',
+    bezeichnung: 'Goldkrone',
+    groesse: '0,7 l',
+    kategorieName: 'Schnaps',
+    menge: 20,
+    glaeserJeFlasche: 16,
+  }
+
+  it('sagt im Bruchdialog, dass in Gläsern gezählt wird, und haengt den Satz an das Feld', async () => {
+    await baueMitBestand([BIER_HELL, GOLDKRONE])
+    const dialog = await oeffneBruchdialog('Goldkrone 0,7 l')
+
+    const hinweis = within(dialog).getByText('In Gläsern zählen: Eine volle Flasche sind 16.')
+    expect(hinweis.id).not.toBe('')
+    const feld = within(dialog).getByLabelText('Wie viele Stück?')
+    expect(feld.getAttribute('aria-describedby')?.split(' ')).toContain(hinweis.id)
+  })
+
+  it('zeigt den Satz im Bruchdialog einer ganzen Flasche nicht', async () => {
+    await baueMitBestand([BIER_HELL, GOLDKRONE])
+    const dialog = await oeffneBruchdialog('Bier hell')
+
+    expect(within(dialog).queryByText(/In Gläsern zählen/)).toBeNull()
+    expect(within(dialog).getByLabelText('Wie viele Stück?').getAttribute('aria-describedby')).toBeNull()
   })
 })

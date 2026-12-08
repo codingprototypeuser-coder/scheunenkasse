@@ -22,7 +22,7 @@ const LIEFERUNG_SPALTEN =
 
 const VORSCHLAG_SPALTEN =
   'artikel_id,bezeichnung,groesse,bestand,mindestbestand,zielbestand,' +
-  'gebinde_groesse,stammdaten_gepflegt,bestellmenge_gebinde'
+  'gebinde_groesse,stammdaten_gepflegt,bestellmenge_gebinde,glaeser_je_flasche'
 
 /**
  * Die beiden Rohzeilen von Hand, wie in src/data/kassenabschluss.ts:220-224 —
@@ -33,9 +33,9 @@ const VORSCHLAG_SPALTEN =
  *      zwei Stuecken. Aus einem select(string) leitet supabase-js keinen
  *      Zeilentyp mit diesen Feldern ab — das gaebe TS2339.
  *   2. Spalten einer SICHT sind im Generator durchweg `| null`
- *      (src/lib/database.types.ts:1056-1081 — der Views-Block; alle neun
- *      Spalten von v_bestellvorschlag stehen dort ab 1068 nullbar), die
- *      Zieltypen dagegen nicht — das gaebe TS2322.
+ *      (src/lib/database.types.ts, der Views-Block; alle zehn Spalten von
+ *      v_bestellvorschlag stehen dort nullbar, seit Spez 3.78 auch
+ *      glaeser_je_flasche), die Zieltypen dagegen nicht — das gaebe TS2322.
  *
  * `as unknown as` ist dafuer die Hauspraezedenz: bargeld, artikel, bestand,
  * kasse, bon und kassenabschluss machen es genauso.
@@ -59,6 +59,7 @@ interface VorschlagRohzeile {
   gebinde_groesse: number
   stammdaten_gepflegt: boolean
   bestellmenge_gebinde: number | null
+  glaeser_je_flasche: number
 }
 
 /** Leere Zeichenkette heisst "nicht angegeben", nicht "leerer Tag". */
@@ -211,6 +212,8 @@ interface EinkaufBelegRoh {
     gebinde_groesse: number
     preis_je_gebinde_cent: number
     preis_je_flasche_cent: number
+    glaeser_je_flasche: number
+    preis_je_stueck_cent: number
     pfand_cent: number | null
     artikelnummern: string[] | null
   }[]
@@ -251,6 +254,11 @@ export async function ladeEinkaufBeleg(client: Kassenclient, id: string): Promis
       gebindeGroesse: p.gebinde_groesse,
       preisJeGebindeCent: p.preis_je_gebinde_cent,
       preisJeFlascheCent: p.preis_je_flasche_cent,
+      // Beide von der Datenbank gerechnet (Spez 3.78), nicht hier: Der Preis
+      // je Stueck ist derselbe Ausdruck wie die Fortschreibung in
+      // wareneingang_buchen, eine zweite Rechnung im Browser liefe auseinander.
+      glaeserJeFlasche: p.glaeser_je_flasche,
+      preisJeStueckCent: p.preis_je_stueck_cent,
       pfandCent: p.pfand_cent,
       artikelnummern: p.artikelnummern ?? [],
     })),
@@ -275,7 +283,9 @@ export async function ladeBestellvorschlag(client: Kassenclient): Promise<Bestel
     gebindeGroesse: z.gebinde_groesse,
     stammdatenGepflegt: z.stammdaten_gepflegt,
     // null heisst "nicht berechenbar" und darf nicht zu 0 werden — 0 hiesse
-    // "nichts bestellen".
+    // "nichts bestellen". Bei einem eingeschenkten Getraenk zaehlt die Sicht
+    // hier Flaschen (Spez 3.78).
     bestellmengeGebinde: z.bestellmenge_gebinde,
+    glaeserJeFlasche: z.glaeser_je_flasche,
   }))
 }

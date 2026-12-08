@@ -80,6 +80,7 @@ const KAFFEE: BestandZeile = {
   unterMindestbestand: false,
   negativ: false,
   aktiv: true,
+  glaeserJeFlasche: 1,
 }
 
 const PILS: BestandZeile = {
@@ -92,6 +93,7 @@ const PILS: BestandZeile = {
   unterMindestbestand: true,
   negativ: false,
   aktiv: true,
+  glaeserJeFlasche: 1,
 }
 
 const SPEZI: BestandZeile = {
@@ -104,6 +106,7 @@ const SPEZI: BestandZeile = {
   unterMindestbestand: false,
   negativ: false,
   aktiv: true,
+  glaeserJeFlasche: 1,
 }
 
 /**
@@ -123,6 +126,7 @@ const ROTWEIN: BestandZeile = {
   unterMindestbestand: true,
   negativ: true,
   aktiv: true,
+  glaeserJeFlasche: 1,
 }
 
 /** Deaktiviert — er darf in der Zaehlliste nicht auftauchen. */
@@ -136,6 +140,7 @@ const GLUEHWEIN: BestandZeile = {
   unterMindestbestand: false,
   negativ: false,
   aktiv: false,
+  glaeserJeFlasche: 1,
 }
 
 const ALLE = [KAFFEE, PILS, SPEZI, GLUEHWEIN]
@@ -1827,5 +1832,66 @@ describe('Zaehlung — Eingabetaste (Spezifikation 3.50)', () => {
     expect(fireEvent.keyDown(letztes, { key: 'Enter' })).toBe(false)
     expect(document.activeElement).not.toBe(letztes)
     expect(korrigiereBestand).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * AUS DER FLASCHE EINGESCHENKT (Spezifikation 3.78): Ein Stueck im Bestand ist
+ * ein Glas. Die Zeile sagt das selbst, unter dem Feld und per
+ * aria-describedby; der Satz ueber der Liste bleibt fuer alle.
+ */
+describe('Zaehlung: eingeschenkte Getraenke (Spezifikation 3.78)', () => {
+  const GOLDKRONE: BestandZeile = {
+    ...SPEZI,
+    artikelId: 'a-goldkrone',
+    bezeichnung: 'Goldkrone',
+    groesse: '0,7 l',
+    kategorieName: 'Schnaps',
+    menge: 20,
+    glaeserJeFlasche: 16,
+  }
+  const HINWEIS = 'In Gläsern zählen: Eine volle Flasche sind 16.'
+  const ERKLAERUNG = 'Einzelne Flaschen zählen. 3 volle Kästen zu 24 und 5 lose sind 77.'
+
+  it('zeigt den Hinweis nur an der Zeile des eingeschenkten Getraenks und haengt ihn an ihr Feld', async () => {
+    await baue([KAFFEE, GOLDKRONE, PILS])
+
+    const hinweise = screen.getAllByText(HINWEIS)
+    expect(hinweise).toHaveLength(1)
+    const hinweis = hinweise[0]!
+    expect(hinweis.id).not.toBe('')
+    // Ausserhalb der Beschriftung: Sonst gehoerte der Satz zum Namen des Feldes.
+    expect(feld('Goldkrone 0,7 l').labels?.[0]?.contains(hinweis)).toBe(false)
+    expect(hinweis.closest('li')).toBe(feld('Goldkrone 0,7 l').closest('li'))
+
+    const erklaerung = screen.getByText(ERKLAERUNG)
+    expect(feld('Goldkrone 0,7 l').getAttribute('aria-describedby')?.split(' ')).toEqual([erklaerung.id, hinweis.id])
+    // Die ganzen Flaschen bleiben, wie sie waren.
+    expect(feld('Kaffee').getAttribute('aria-describedby')).toBe(erklaerung.id)
+    expect(feld('Pils 0,5 l').getAttribute('aria-describedby')).toBe(erklaerung.id)
+  })
+
+  it('behaelt den Satz ueber der Liste genau einmal', async () => {
+    await baue([KAFFEE, GOLDKRONE])
+    expect(screen.getAllByText(ERKLAERUNG)).toHaveLength(1)
+  })
+
+  it('haengt bei einer unlesbaren Eingabe auch den Sperrgrund an', async () => {
+    await baue([KAFFEE, GOLDKRONE])
+    tippe('Goldkrone 0,7 l', '')
+
+    const hinweis = screen.getByText(HINWEIS)
+    const erklaerung = screen.getByText(ERKLAERUNG)
+    const grund = screen.getByText(SATZ_FELD)
+    expect(feld('Goldkrone 0,7 l').getAttribute('aria-describedby')?.split(' ')).toEqual([
+      erklaerung.id,
+      hinweis.id,
+      grund.id,
+    ])
+  })
+
+  it('zeigt ohne eingeschenktes Getraenk keinen Hinweis', async () => {
+    await baue()
+    expect(screen.queryByText(/In Gläsern zählen/)).toBeNull()
   })
 })

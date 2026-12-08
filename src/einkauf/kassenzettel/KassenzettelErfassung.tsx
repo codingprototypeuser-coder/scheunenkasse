@@ -9,7 +9,7 @@ import { FEHLER_SATZ, starteLeser, TexterkennungsFehler } from '../../lib/texter
 import type { Fehlerart, Fortschritt, Leser } from '../../lib/texterkennung'
 import { formatiereTagMitWochentag, istKalendertag } from '../../lib/datetime'
 import { useAsync } from '../../lib/useAsync'
-import { sichtbareEinheit } from '../einheit'
+import { istEingeschenkt, sichtbareEinheit } from '../einheit'
 import type { ErfassungsPosition } from '../typen'
 import type { Zeilentext } from '../zeilentext'
 import { GetraenkNeuDialog } from './GetraenkNeuDialog'
@@ -699,7 +699,8 @@ function Pruefung({
       art: 'getraenkWaehlen',
       nr,
       artikelId: getraenk.id,
-      einheitVorgabe: einheitsvorgabe(postenVon(nr), getraenk.gebindeGroesse),
+      einheitVorgabe: einheitsvorgabe(postenVon(nr), getraenk),
+      eingeschenkt: istEingeschenkt(getraenk.glaeserJeFlasche),
     })
   }
 

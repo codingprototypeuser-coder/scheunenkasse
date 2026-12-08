@@ -10,6 +10,7 @@ import { Rueckfrage } from '../../components/Rueckfrage'
 import { artikelName } from '../../lib/artikelname'
 import { formatiereDatum } from '../../lib/datetime'
 import { unterschiedText } from '../../lib/money'
+import { istEingeschenkt } from '../einheit'
 import { pruefeZettel } from './proben'
 import type { Proben } from './proben'
 import { hinweisZumGeschaeft } from './lieferant'
@@ -18,7 +19,7 @@ import type { PruefAktion, PruefZustand, ZeilenWahl } from './pruefen'
 import type { GelesenerZettel, GemerkteZuordnung, ZettelGetraenk, ZettelLieferant, ZettelPosten } from './typen'
 import { zusammenfassungSatz } from './uebernahme'
 import type { Uebernahme } from './uebernahme'
-import { aehnlicheZuordnung, einheitAusGroesse, einheitsvorgabe, einzigerNamensvorschlag } from './zuordnung'
+import { aehnlicheZuordnung, einheitsvorgabe, einzigerNamensvorschlag, gemerkteEinheit } from './zuordnung'
 import { ZettelZeile } from './ZettelZeile'
 
 /**
@@ -586,7 +587,8 @@ function namensvorschlagFuer(
       art: 'getraenkWaehlen',
       nr: wahl.nr,
       artikelId: getraenk.id,
-      einheitVorgabe: einheitsvorgabe(posten, getraenk.gebindeGroesse),
+      einheitVorgabe: einheitsvorgabe(posten, getraenk),
+      eingeschenkt: istEingeschenkt(getraenk.glaeserJeFlasche),
     },
   }
 }
@@ -607,7 +609,11 @@ function vorschlagFuer(
       art: 'getraenkWaehlen',
       nr: wahl.nr,
       artikelId: getraenk.id,
-      einheitVorgabe: einheitAusGroesse(aehnlich.gebindeGroesse),
+      // Auch bei einem eingeschenkten Getraenk (Spez 3.78): Eine gemerkte
+      // Packung bleibt eine Packung, Anzahl und Preis der Zeile gelten fuer
+      // sie; ein gemerkter Kasten faellt dort auf den Zeilentext zurueck.
+      einheitVorgabe: gemerkteEinheit(aehnlich.gebindeGroesse, getraenk, wahl.packungsvorschlag),
+      eingeschenkt: istEingeschenkt(getraenk.glaeserJeFlasche),
     },
   }
 }

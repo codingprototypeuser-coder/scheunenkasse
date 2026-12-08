@@ -56,7 +56,10 @@ export interface GelesenerZettel {
 // Artikel, Lieferant und Kategorie aus src/data/ passen strukturell auf die
 // drei folgenden Typen. Die Seite reicht sie ohne Umbau herein; src/einkauf/
 // importiert data/ nicht.
-export interface ZettelGetraenk { id: string; bezeichnung: string; groesse: string | null; gebindeGroesse: number; aktiv: boolean }
+// glaeserJeFlasche (Spez 3.78): 1 = ganze Flasche, groesser 1 = eingeschenkt;
+// ein eingeschenktes Getraenk hat keinen Kasten (gebindeGroesse ist 1) und
+// kommt in Flaschen oder in einer Packung mit N Flaschen.
+export interface ZettelGetraenk { id: string; bezeichnung: string; groesse: string | null; gebindeGroesse: number; aktiv: boolean; glaeserJeFlasche: number }
 export interface ZettelLieferant { id: string; name: string; aktiv: boolean }
 // Ein schon gebuchter Einkauf des Lieferanten an einem Tag; Lieferung aus
 // src/data/wareneingang.ts passt strukturell (Warnung vor doppelter Erfassung).

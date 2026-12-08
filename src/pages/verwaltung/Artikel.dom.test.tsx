@@ -13,7 +13,7 @@ import {
 import type { Artikel as Artikelsatz } from '../../data/artikel'
 import { ladeKategorien } from '../../data/kategorie'
 import type { Kategorie } from '../../data/kategorie'
-import { AppError } from '../../lib/errors'
+import { AppError, zuAppError } from '../../lib/errors'
 import { formatCent } from '../../lib/money'
 import type { Kassenclient } from '../../lib/supabase'
 
@@ -67,6 +67,7 @@ const PILS: Artikelsatz = {
   mindestbestand: 10,
   zielbestand: 40,
   aktiv: true,
+  glaeserJeFlasche: 1,
 }
 
 /**
@@ -84,6 +85,7 @@ const RIESLING: Artikelsatz = {
   mindestbestand: 5,
   zielbestand: 12,
   aktiv: false,
+  glaeserJeFlasche: 1,
 }
 
 const LEERZUSTAND = /Noch kein Getränk angelegt/
@@ -193,16 +195,20 @@ function gespeicherteWerte(n = 0) {
   return vi.mocked(speichereArtikel).mock.calls[n]?.[1]
 }
 
-describe('Artikel — die Erklärungen an den Feldern', () => {
-  /** Der Text hinter aria-describedby, Kennung fuer Kennung aufgeloest. */
-  function beschreibung(feld: HTMLElement): string {
-    return (feld.getAttribute('aria-describedby') ?? '')
-      .split(' ')
-      .filter(Boolean)
-      .map((id) => document.getElementById(id)?.textContent ?? '')
-      .join(' ')
-  }
+/**
+ * Der Text hinter aria-describedby, Kennung fuer Kennung aufgeloest. Auf
+ * Modulebene, weil ihn seit Spez 3.78 auch die Faelle zu „Verkauft als“
+ * brauchen.
+ */
+function beschreibung(feld: HTMLElement): string {
+  return (feld.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .filter(Boolean)
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ')
+}
 
+describe('Artikel — die Erklärungen an den Feldern', () => {
   it.each([
     [
       'Nachbestellen ab (Stück)',
@@ -930,6 +936,9 @@ describe('Artikel — Anlegen und Aendern', () => {
       // "Getränk anlegen" geoeffnet, also false.
       bearbeitung: false,
       preisCent: 350,
+      // Spez 3.78: „Ganze Flasche“ ist die Vorgabe, und das Formular schickt
+      // die Wahl ausdruecklich als 1 und nicht als null ("nicht anfassen").
+      glaeserJeFlasche: 1,
     })
     // Eine Wahrheit, nicht zwei: die Liste kommt vom Server zurueck.
     await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
@@ -1005,6 +1014,9 @@ describe('Artikel — Anlegen und Aendern', () => {
       // entstuende beim Speichern still neu.
       bearbeitung: true,
       preisCent: 350,
+      // Spez 3.78: Pils ist eine ganze Flasche, und die Wahl im Formular
+      // („Ganze Flasche“, vorbelegt) geht als 1 hinaus.
+      glaeserJeFlasche: 1,
     })
   })
 
@@ -1425,6 +1437,7 @@ describe('Artikel — der Fokus nach dem Speichern (Befund N9, Ruling R61)', () 
       mindestbestand: 0,
       zielbestand: 0,
       aktiv: true,
+      glaeserJeFlasche: 1,
     }
 
     await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
@@ -2436,5 +2449,435 @@ describe('Artikel — Eingabetaste (Spezifikation 3.50)', () => {
     letztes.focus()
     expect(fireEvent.keyDown(letztes, { key: 'Enter' })).toBe(true)
     expect(document.activeElement).toBe(letztes)
+  })
+})
+
+/**
+ * Spez 3.78: Ein Getraenk wird als ganze Flasche verkauft (Bier) oder aus der
+ * Flasche eingeschenkt (Goldkrone: 16 Doppelte aus 0,7 l). Gemessen wird,
+ * was die Seite daraus macht: welches Feld dasteht, was die Erklaerungen
+ * sagen, und was an speichereArtikel geht. Den Satz fuer ein eingeschenktes
+ * Getraenk mit Kasten schickt artikel_speichern selbst (SK158); dass die
+ * Datenschicht ihn unveraendert durchreicht, misst src/data/artikel.test.ts,
+ * hier steht nur, dass die Seite ihn wortgleich zeigt.
+ *
+ * Der Satz zur Umstellung steht nur beim Bearbeiten und nur, wenn die Wahl
+ * vom gespeicherten Getraenk abweicht, in beiden Richtungen: unter
+ * „Gläser je Flasche“ beim Wechsel auf eingeschenkt oder bei einer anderen
+ * Zahl, unter „Flaschen je Kasten oder Karton“ beim Wechsel zurueck.
+ */
+describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
+  /** Ein eingeschenktes Getraenk, wie es gespeichert steht: Kasten 1. */
+  const GOLDKRONE: Artikelsatz = {
+    id: 'a-goldkrone',
+    bezeichnung: 'Goldkrone',
+    groesse: '4 cl',
+    kategorieId: 'k-wein',
+    kategorieName: 'Wein',
+    gebindeGroesse: 1,
+    mindestbestand: 16,
+    zielbestand: 48,
+    aktiv: true,
+    glaeserJeFlasche: 16,
+  }
+
+  const BEREICH_SATZ = 'Bitte eine ganze Zahl von 2 bis 1000 eingeben.'
+  const GLAESER_ERKLAERUNG =
+    'Wie viele Gläser aus einer Flasche kommen, zum Beispiel 16 Doppelte aus 0,7 l.'
+  const KASTEN_ERKLAERUNG = 'Wie viele Flaschen in einem Kasten oder Karton sind, zum Beispiel 24.'
+  const UMSTELLUNG_SATZ =
+    'Gilt ab dem nächsten Einkauf. Bestand, Einkaufspreis, „Nachbestellen ab“ und „Auffüllen auf“ werden nicht umgerechnet; nach einer Umstellung bitte nachzählen und die Werte prüfen.'
+  const UMSTELLUNG = /Gilt ab dem nächsten Einkauf/
+
+  function radio(name: 'Ganze Flasche' | 'Aus der Flasche eingeschenkt'): HTMLInputElement {
+    const gruppe = screen.getByRole('group', { name: 'Verkauft als' })
+    return within(gruppe).getByRole('radio', { name }) as HTMLInputElement
+  }
+
+  function feldwert(beschriftung: string): string {
+    return (screen.getByLabelText(beschriftung) as HTMLInputElement).value
+  }
+
+  function speichernKnopf(): HTMLButtonElement {
+    return screen.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement
+  }
+
+  it('bietet beim Anlegen „Ganze Flasche“ als Vorgabe an, mit dem Feld für den Kasten', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    expect(radio('Ganze Flasche').checked).toBe(true)
+    expect(radio('Aus der Flasche eingeschenkt').checked).toBe(false)
+    expect(screen.getByLabelText('Flaschen je Kasten oder Karton')).toBeDefined()
+    expect(screen.queryByLabelText('Gläser je Flasche')).toBeNull()
+    expect(screen.getByLabelText('Einkaufspreis je Flasche')).toBeDefined()
+    // Beim Anlegen gibt es keinen Bestand, also nichts umzustellen.
+    expect(beschreibung(screen.getByLabelText('Flaschen je Kasten oder Karton'))).toBe(
+      KASTEN_ERKLAERUNG,
+    )
+    expect(screen.queryByText(UMSTELLUNG)).toBeNull()
+  })
+
+  it('zeigt beim Anlegen keinen Satz zur Umstellung, in keiner Richtung', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.click(radio('Aus der Flasche eingeschenkt'))
+    fireEvent.change(screen.getByLabelText('Gläser je Flasche'), { target: { value: '16' } })
+    expect(beschreibung(screen.getByLabelText('Gläser je Flasche'))).toBe(GLAESER_ERKLAERUNG)
+    expect(screen.queryByText(UMSTELLUNG)).toBeNull()
+
+    fireEvent.click(radio('Ganze Flasche'))
+    expect(beschreibung(screen.getByLabelText('Flaschen je Kasten oder Karton'))).toBe(
+      KASTEN_ERKLAERUNG,
+    )
+    expect(screen.queryByText(UMSTELLUNG)).toBeNull()
+  })
+
+  it('tauscht beim Umschalten das Kastenfeld gegen „Gläser je Flasche“ und sagt alles in Gläsern', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.click(radio('Aus der Flasche eingeschenkt'))
+
+    expect(radio('Aus der Flasche eingeschenkt').checked).toBe(true)
+    expect(screen.queryByLabelText('Flaschen je Kasten oder Karton')).toBeNull()
+    const glaeser = screen.getByLabelText('Gläser je Flasche')
+    // Beim Anlegen gibt es nichts umzustellen: nur die Erklaerung, nicht der
+    // Satz zum Bestand.
+    expect(beschreibung(glaeser)).toBe(GLAESER_ERKLAERUNG)
+    expect(screen.queryByText(UMSTELLUNG)).toBeNull()
+
+    expect(screen.queryByLabelText('Einkaufspreis je Flasche')).toBeNull()
+    // Solange keine Zahl dasteht, ohne den Nebensatz: „geteilt durch“ ohne
+    // Zahl waere ein halber Satz.
+    expect(beschreibung(screen.getByLabelText('Einkaufspreis je Glas'))).toBe(
+      'Was ein Glas im Einkauf kostet.',
+    )
+    fireEvent.change(glaeser, { target: { value: '16' } })
+    expect(beschreibung(screen.getByLabelText('Einkaufspreis je Glas'))).toBe(
+      'Was ein Glas im Einkauf kostet, also der Flaschenpreis geteilt durch 16.',
+    )
+
+    expect(beschreibung(screen.getByLabelText('Nachbestellen ab (Stück)'))).toBe(
+      'Fällt der Bestand unter diese Menge, steht das Getränk auf der Einkaufsliste. In Gläsern, nicht in Flaschen.',
+    )
+    expect(beschreibung(screen.getByLabelText('Auffüllen auf (Stück)'))).toBe(
+      'So viel soll nach dem Einkauf da sein. In Gläsern, nicht in Flaschen. Die Einkaufsliste rechnet die Flaschen aus.',
+    )
+  })
+
+  it('nennt im Einkaufspreis keine Zahl, die das Feld darüber nicht trägt', async () => {
+    // Der Nebensatz haengt am selben Leser wie das Speichern: Eine 1 ist
+    // keine zulaessige Zahl Glaeser, also steht sie auch nicht im Satz.
+    baue()
+    await oeffneAnlegen()
+    fireEvent.click(radio('Aus der Flasche eingeschenkt'))
+
+    fireEvent.change(screen.getByLabelText('Gläser je Flasche'), { target: { value: '1' } })
+
+    expect(beschreibung(screen.getByLabelText('Einkaufspreis je Glas'))).toBe(
+      'Was ein Glas im Einkauf kostet.',
+    )
+  })
+
+  it('speichert ein eingeschenktes Getränk mit 16 Gläsern und dem Kasten 1', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Goldkrone' } })
+    fireEvent.change(screen.getByLabelText('Größe'), { target: { value: '4 cl' } })
+    // Erst einen Kasten eintragen und DANN umschalten: Gespeichert wird
+    // trotzdem 1, denn ein eingeschenktes Getraenk hat keinen Kasten
+    // (artikel_eingeschenkt_ohne_kasten).
+    fireEvent.change(screen.getByLabelText('Flaschen je Kasten oder Karton'), { target: { value: '20' } })
+    fireEvent.click(radio('Aus der Flasche eingeschenkt'))
+    fireEvent.change(screen.getByLabelText('Gläser je Flasche'), { target: { value: '16' } })
+    fireEvent.change(screen.getByLabelText('Nachbestellen ab (Stück)'), { target: { value: '16' } })
+    fireEvent.change(screen.getByLabelText('Auffüllen auf (Stück)'), { target: { value: '48' } })
+    fireEvent.change(screen.getByLabelText('Verkaufspreis'), { target: { value: '2,50' } })
+    fireEvent.change(screen.getByLabelText('Einkaufspreis je Glas'), { target: { value: '0,75' } })
+    fireEvent.click(speichernKnopf())
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeicherteWerte()).toEqual({
+      id: expect.any(String),
+      bezeichnung: 'Goldkrone',
+      groesse: '4 cl',
+      kategorieId: 'k-bier',
+      gebindeGroesse: 1,
+      einkaufspreisCent: 75,
+      mindestbestand: 16,
+      zielbestand: 48,
+      aktiv: true,
+      bearbeitung: false,
+      preisCent: 250,
+      glaeserJeFlasche: 16,
+    })
+  })
+
+  it('verlangt eine Zahl von 2 bis 1000 bei „Gläser je Flasche“, beim Verlassen und beim Absenden', async () => {
+    baue()
+    await oeffneAnlegen()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Goldkrone' } })
+    fireEvent.click(radio('Aus der Flasche eingeschenkt'))
+    const glaeser = screen.getByLabelText('Gläser je Flasche')
+
+    // LEER IST HIER KEINE AUSLASSUNG, sondern eine fehlende Angabe: Anders
+    // als beim Kasten gibt es keine Ruecklage, denn 1 hiesse „ganze Flasche“.
+    fireEvent.blur(glaeser)
+    expect(screen.getByRole('alert').textContent).toBe(BEREICH_SATZ)
+    expect(glaeser.getAttribute('aria-invalid')).toBe('true')
+    expect(speichernKnopf().disabled).toBe(true)
+
+    // Beim Tippen geht der Satz, beim Absenden kommt er wieder, wenn die
+    // Zahl ausserhalb liegt.
+    fireEvent.change(glaeser, { target: { value: '1' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(speichernKnopf())
+    expect((await screen.findByRole('alert')).textContent).toBe(BEREICH_SATZ)
+
+    fireEvent.change(glaeser, { target: { value: '1001' } })
+    fireEvent.blur(glaeser)
+    expect(screen.getByRole('alert').textContent).toBe(BEREICH_SATZ)
+    expect(speichereArtikel).not.toHaveBeenCalled()
+
+    fireEvent.change(glaeser, { target: { value: '1000' } })
+    fireEvent.click(speichernKnopf())
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeicherteWerte()?.glaeserJeFlasche).toBe(1000)
+  })
+
+  it('weist ein leeres Feld „Gläser je Flasche“ auch beim Absenden ohne vorheriges Verlassen ab', async () => {
+    baue()
+    await oeffneAnlegen()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Goldkrone' } })
+    fireEvent.click(radio('Aus der Flasche eingeschenkt'))
+
+    fireEvent.click(speichernKnopf())
+
+    expect((await screen.findByRole('alert')).textContent).toBe(BEREICH_SATZ)
+    expect(speichereArtikel).not.toHaveBeenCalled()
+  })
+
+  it('nimmt den Satz des verschwundenen Feldes beim Umschalten mit', async () => {
+    // Ohne das bliebe „Speichern“ gesperrt, und der Satz, der es erklaert,
+    // stuende unter einem Feld, das es nicht mehr gibt.
+    baue()
+    await oeffneAnlegen()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Goldkrone' } })
+
+    const kasten = screen.getByLabelText('Flaschen je Kasten oder Karton')
+    fireEvent.change(kasten, { target: { value: '0' } })
+    fireEvent.blur(kasten)
+    expect(screen.getByRole('alert').textContent).toBe(AB_1_SATZ)
+    expect(speichernKnopf().disabled).toBe(true)
+
+    fireEvent.click(radio('Aus der Flasche eingeschenkt'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(speichernKnopf().disabled).toBe(false)
+
+    // Und andersherum: der Satz zu „Gläser je Flasche“ geht beim Zurueck.
+    fireEvent.blur(screen.getByLabelText('Gläser je Flasche'))
+    expect(screen.getByRole('alert').textContent).toBe(BEREICH_SATZ)
+    fireEvent.click(radio('Ganze Flasche'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(speichernKnopf().disabled).toBe(false)
+  })
+
+  it('belegt beim Bearbeiten eines eingeschenkten Getränks alles vor, ohne Satz zur Umstellung, solange nichts umgestellt ist', async () => {
+    await baueMitListe([GOLDKRONE], new Map(), new Map([['a-goldkrone', 75]]))
+    await oeffneBearbeiten('Goldkrone 4 cl')
+
+    expect(radio('Aus der Flasche eingeschenkt').checked).toBe(true)
+    expect(feldwert('Gläser je Flasche')).toBe('16')
+    expect(screen.queryByLabelText('Flaschen je Kasten oder Karton')).toBeNull()
+    expect(feldwert('Einkaufspreis je Glas')).toBe('0,75')
+    // Form und Zahl wie gespeichert: nichts umgestellt, also nur die
+    // Erklaerung.
+    expect(beschreibung(screen.getByLabelText('Gläser je Flasche'))).toBe(GLAESER_ERKLAERUNG)
+    expect(screen.queryByText(UMSTELLUNG)).toBeNull()
+
+    fireEvent.click(speichernKnopf())
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeicherteWerte()).toEqual({
+      id: 'a-goldkrone',
+      bezeichnung: 'Goldkrone',
+      groesse: '4 cl',
+      kategorieId: 'k-wein',
+      gebindeGroesse: 1,
+      einkaufspreisCent: 75,
+      mindestbestand: 16,
+      zielbestand: 48,
+      aktiv: true,
+      bearbeitung: true,
+      preisCent: null,
+      glaeserJeFlasche: 16,
+    })
+  })
+
+  it('stellt ein eingeschenktes Getränk auf „Ganze Flasche“ zurück und speichert 1', async () => {
+    await baueMitListe([GOLDKRONE])
+    await oeffneBearbeiten('Goldkrone 4 cl')
+
+    fireEvent.click(radio('Ganze Flasche'))
+
+    expect(screen.queryByLabelText('Gläser je Flasche')).toBeNull()
+    // Der gespeicherte Kasten eines eingeschenkten Getraenks ist 1.
+    expect(feldwert('Flaschen je Kasten oder Karton')).toBe('1')
+    expect(screen.getByLabelText('Einkaufspreis je Flasche')).toBeDefined()
+    // Die Rueckrichtung: Aus Glaesern werden Flaschen, also steht der Satz
+    // zur Umstellung jetzt unter dem Kastenfeld, ueber aria-describedby
+    // angebunden. Ein Hinweis, kein Fehler: kein alert, „Speichern“ frei.
+    expect(beschreibung(screen.getByLabelText('Flaschen je Kasten oder Karton'))).toBe(
+      `${KASTEN_ERKLAERUNG} ${UMSTELLUNG_SATZ}`,
+    )
+    expect(screen.getAllByText(UMSTELLUNG_SATZ)).toHaveLength(1)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(speichernKnopf().disabled).toBe(false)
+
+    // Zurueck auf die gespeicherte Form: Der Satz geht wieder.
+    fireEvent.click(radio('Aus der Flasche eingeschenkt'))
+    expect(beschreibung(screen.getByLabelText('Gläser je Flasche'))).toBe(GLAESER_ERKLAERUNG)
+    expect(screen.queryByText(UMSTELLUNG)).toBeNull()
+    fireEvent.click(radio('Ganze Flasche'))
+
+    fireEvent.click(speichernKnopf())
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeicherteWerte()?.glaeserJeFlasche).toBe(1)
+    expect(gespeicherteWerte()?.gebindeGroesse).toBe(1)
+  })
+
+  it('zeigt den Satz zur Umstellung auch beim Umschalten eines Bieres und behält den Kasten für den Rückweg', async () => {
+    await baueMitListe([PILS])
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    expect(radio('Ganze Flasche').checked).toBe(true)
+    fireEvent.click(radio('Aus der Flasche eingeschenkt'))
+    // Beim Bearbeiten ist der Bestand schon da, also steht der Satz.
+    expect(beschreibung(screen.getByLabelText('Gläser je Flasche'))).toBe(
+      `${GLAESER_ERKLAERUNG} ${UMSTELLUNG_SATZ}`,
+    )
+    // Das Feld beginnt leer: Pils hatte keine Zahl Glaeser.
+    expect(feldwert('Gläser je Flasche')).toBe('')
+
+    // Auch mit einer Zahl im Feld bleibt der Satz: Die Form weicht ab.
+    fireEvent.change(screen.getByLabelText('Gläser je Flasche'), { target: { value: '16' } })
+    expect(beschreibung(screen.getByLabelText('Gläser je Flasche'))).toBe(
+      `${GLAESER_ERKLAERUNG} ${UMSTELLUNG_SATZ}`,
+    )
+
+    // Wer sich verklickt, findet beim Zurueck seinen Kasten wieder, und der
+    // Satz geht: Die 16 im versteckten Feld ist keine Umstellung.
+    fireEvent.click(radio('Ganze Flasche'))
+    expect(feldwert('Flaschen je Kasten oder Karton')).toBe('20')
+    expect(beschreibung(screen.getByLabelText('Flaschen je Kasten oder Karton'))).toBe(
+      KASTEN_ERKLAERUNG,
+    )
+    expect(screen.queryByText(UMSTELLUNG)).toBeNull()
+
+    fireEvent.click(speichernKnopf())
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeicherteWerte()?.gebindeGroesse).toBe(20)
+    expect(gespeicherteWerte()?.glaeserJeFlasche).toBe(1)
+  })
+
+  it('zeigt den Satz zur Umstellung bei einer anderen Zahl Gläser und nimmt ihn bei der gespeicherten zurück', async () => {
+    await baueMitListe([GOLDKRONE])
+    await oeffneBearbeiten('Goldkrone 4 cl')
+    const glaeser = screen.getByLabelText('Gläser je Flasche')
+
+    fireEvent.change(glaeser, { target: { value: '20' } })
+    expect(beschreibung(glaeser)).toBe(`${GLAESER_ERKLAERUNG} ${UMSTELLUNG_SATZ}`)
+    expect(speichernKnopf().disabled).toBe(false)
+
+    // Verglichen wird die Zahl, nicht der Text: „016“ und „ 16 “ sind die
+    // gespeicherten 16.
+    fireEvent.change(glaeser, { target: { value: '016' } })
+    expect(screen.queryByText(UMSTELLUNG)).toBeNull()
+    fireEvent.change(glaeser, { target: { value: ' 16 ' } })
+    expect(screen.queryByText(UMSTELLUNG)).toBeNull()
+
+    // Ein leeres oder unzulaessiges Feld traegt keine Zahl, die abweichen
+    // koennte; was daran fehlt, sagt der Satz des Feldes beim Verlassen.
+    fireEvent.change(glaeser, { target: { value: '' } })
+    expect(screen.queryByText(UMSTELLUNG)).toBeNull()
+    fireEvent.change(glaeser, { target: { value: '1' } })
+    expect(screen.queryByText(UMSTELLUNG)).toBeNull()
+
+    fireEvent.change(glaeser, { target: { value: '16' } })
+    expect(beschreibung(glaeser)).toBe(GLAESER_ERKLAERUNG)
+  })
+
+  it('zeigt keinen Satz zur Umstellung, wenn bei einer ganzen Flasche nur der Kasten wechselt', async () => {
+    // Der Kasten aendert nicht, was ein Stueck ist: Bestand und Mengen
+    // zaehlen weiter in Flaschen.
+    await baueMitListe([PILS])
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    fireEvent.change(screen.getByLabelText('Flaschen je Kasten oder Karton'), {
+      target: { value: '24' },
+    })
+
+    expect(beschreibung(screen.getByLabelText('Flaschen je Kasten oder Karton'))).toBe(
+      KASTEN_ERKLAERUNG,
+    )
+    expect(screen.queryByText(UMSTELLUNG)).toBeNull()
+  })
+
+  it('zeigt den SK158-Satz der Datenbank unverändert wie jeden Speicherfehler', async () => {
+    // Der Satz, wie artikel_speichern ihn schickt
+    // (20261207100100_glaeser_je_flasche_funktionen.sql). Gebaut ueber
+    // zuAppError wie in speichereArtikel, damit der Weg derselbe ist wie in
+    // der Datenschicht: SK-Code, also der Satz unveraendert.
+    const SK158_KASTEN =
+      'Ein Getränk, das aus der Flasche eingeschenkt wird, hat keinen Kasten oder Karton. Bitte bei „Flaschen je Kasten oder Karton“ 1 eintragen.'
+    vi.mocked(speichereArtikel).mockRejectedValue(
+      zuAppError({ message: SK158_KASTEN, code: 'SK158' }, 400),
+    )
+    await baueMitListe([GOLDKRONE])
+    await oeffneBearbeiten('Goldkrone 4 cl')
+
+    fireEvent.click(speichernKnopf())
+
+    const kasten = await screen.findByRole('heading', { name: 'Das Getränk wurde nicht gespeichert' })
+    expect(kasten).toBeDefined()
+    // Wortgleich, ganzer Text eines Elements: kein Ersatztext, keine Kuerzung.
+    expect(screen.getByText(SK158_KASTEN)).toBeDefined()
+    expect(screen.queryByText('Der Vorgang wurde vom Server abgelehnt.')).toBeNull()
+    // Der Entwurf bleibt stehen, samt Wahl und Zahl.
+    expect(radio('Aus der Flasche eingeschenkt').checked).toBe(true)
+    expect(feldwert('Gläser je Flasche')).toBe('16')
+  })
+
+  it('nennt in der Liste bei eingeschenkten Getränken die Gläser je Flasche hinter der Größe', async () => {
+    const KORN: Artikelsatz = { ...GOLDKRONE, id: 'a-korn', bezeichnung: 'Korn', groesse: null }
+    await baueMitListe([PILS, GOLDKRONE, KORN])
+
+    expect(zeilenTexte('Goldkrone')[1]).toBe('4 cl · 16 Gläser je Flasche')
+    // Ohne Groesse nur die Glaeser, nicht „keine Angabe · …“.
+    expect(zeilenTexte('Korn')[1]).toBe('16 Gläser je Flasche')
+    // Eine ganze Flasche bleibt, wie sie war.
+    expect(zeilenTexte('Pils')[1]).toBe('0,5 l')
+  })
+
+  it('Enter überspringt die Auswahl und springt von „Größe“ in „Gläser je Flasche“ (Spezifikation 3.50)', async () => {
+    baue()
+    await oeffneAnlegen()
+    fireEvent.click(radio('Aus der Flasche eingeschenkt'))
+
+    const groesse = screen.getByLabelText('Größe')
+    groesse.focus()
+    expect(fireEvent.keyDown(groesse, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).toBe(screen.getByLabelText('Gläser je Flasche'))
+
+    // Weiter sieben Textfelder, nur das letzte schickt ab.
+    const felder = screen.getAllByRole('textbox')
+    expect(felder.map((f) => f.getAttribute('enterkeyhint'))).toEqual([
+      'next', 'next', 'next', 'next', 'next', 'next', 'go',
+    ])
+    expect(felder[6]).toBe(screen.getByLabelText('Einkaufspreis je Glas'))
   })
 })

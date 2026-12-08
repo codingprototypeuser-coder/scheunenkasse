@@ -32,9 +32,11 @@ import type {
 } from './typen'
 import type { ZettelErgebnis } from './uebernahme'
 
-const G1: ZettelGetraenk = { id: 'g1', bezeichnung: 'Pils', groesse: '0,5 l', gebindeGroesse: 24, aktiv: true }
-const G2: ZettelGetraenk = { id: 'g2', bezeichnung: 'Wasser still', groesse: '1,5 l', gebindeGroesse: 1, aktiv: true }
-const G7: ZettelGetraenk = { id: 'g7', bezeichnung: 'Milchmischgetränk', groesse: null, gebindeGroesse: 1, aktiv: true }
+const G1: ZettelGetraenk = { id: 'g1', bezeichnung: 'Pils', groesse: '0,5 l', gebindeGroesse: 24, aktiv: true, glaeserJeFlasche: 1 }
+const G2: ZettelGetraenk = { id: 'g2', bezeichnung: 'Wasser still', groesse: '1,5 l', gebindeGroesse: 1, aktiv: true, glaeserJeFlasche: 1 }
+const G7: ZettelGetraenk = { id: 'g7', bezeichnung: 'Milchmischgetränk', groesse: null, gebindeGroesse: 1, aktiv: true, glaeserJeFlasche: 1 }
+/** Spez 3.78: aus der Flasche eingeschenkt; nur fuer die Faelle dazu (Option `getraenke`). */
+const GK: ZettelGetraenk = { id: 'gk', bezeichnung: 'Goldkrone', groesse: '0,7 l', gebindeGroesse: 1, aktiv: true, glaeserJeFlasche: 16 }
 const GETRAENKE: readonly ZettelGetraenk[] = [G1, G2]
 const LIEFERANTEN: readonly ZettelLieferant[] = [
   { id: 'l1', name: 'Getränke Müller', aktiv: true },
@@ -102,6 +104,8 @@ type LadeEinkaeufe = (lieferantId: string, lieferdatum: string) => Promise<reado
 
 interface Optionen {
   wz?: Attrappen
+  /** Die Getraenke der Seite; ohne Angabe GETRAENKE. */
+  getraenke?: readonly ZettelGetraenk[]
   lieferantId?: string
   lieferanten?: readonly ZettelLieferant[]
   ladeZuordnungen?: Mock<LadeZuordnungen>
@@ -142,7 +146,7 @@ function zeige(o: Optionen = {}) {
   }
 
   function Huelle() {
-    const [getraenke, setGetraenke] = useState(GETRAENKE)
+    const [getraenke, setGetraenke] = useState(o.getraenke ?? GETRAENKE)
     const [lieferanten, setLieferanten] = useState(o.lieferanten ?? LIEFERANTEN)
     return (
       <KassenzettelErfassung
@@ -756,6 +760,95 @@ describe('KassenzettelErfassung: Dialoge', () => {
     expect(within(zeile(3)).getByText('Erkannt')).toBeDefined()
     expect(radio(3, 'Packung').checked).toBe(true)
     expect((within(zeile(3)).getByRole('textbox', { name: 'Flaschen je Packung' }) as HTMLInputElement).value).toBe('6')
+  })
+
+  // Spez 3.78: Eine Einheit wird bei einem eingeschenkten Getraenk nie still
+  // umgedeutet. Der Reducer laesst eine Packung von Hand beim
+  // Getraenkewechsel stehen, und sie bleibt eine Packung, am Bildschirm wie in
+  // Uebernahme und Merken: Anzahl und Preis gelten fuer sie. Als Flasche
+  // kaemen 2 statt 12 Flaschen in den Bestand, zum Preis einer Packung.
+  it('3.78: eine Packung von Hand bleibt nach dem Wechsel auf ein eingeschenktes Getränk eine Packung', async () => {
+    const { onUebernehmen } = zeige({ lieferantId: 'l1', getraenke: [...GETRAENKE, GK] })
+    await pruefung()
+    await waitFor(() => expect(offeneWeglassen().disabled).toBe(false))
+    waehleGetraenk(3, 'Pils 0,5 l')
+    fireEvent.click(radio(3, 'Packung'))
+    fireEvent.change(within(zeile(3)).getByRole('textbox', { name: 'Flaschen je Packung' }), { target: { value: '6' } })
+
+    waehleGetraenk(3, 'Goldkrone 0,7 l')
+    expect(within(zeile(3)).queryByRole('group', { name: 'Einheit' })).toBeNull()
+    expect((within(zeile(3)).getByRole('textbox', { name: 'Flaschen je Packung' }) as HTMLInputElement).value).toBe('6')
+    expect(within(zeile(3)).getByRole('textbox', { name: 'Anzahl Packungen' })).toBeDefined()
+    expect(within(zeile(3)).queryByRole('textbox', { name: 'Anzahl Flaschen' })).toBeNull()
+    expect(
+      within(zeile(3)).getByText('Aus der Flasche eingeschenkt, 16 Gläser je Flasche. In den Bestand kommen 192 Stück.'),
+    ).toBeDefined()
+
+    for (const platz of [0, 1, 2]) fireEvent.click(within(zeile(platz)).getByRole('button', { name: 'Weglassen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    const ergebnis = ersterAufruf(onUebernehmen)
+    expect(ergebnis.uebernahme.positionen).toEqual([
+      expect.objectContaining({ artikelId: 'gk', anzahlGebinde: 2, preisJeGebindeCent: 19, einheit: { art: 'packung', groesse: 6 } }),
+    ])
+    expect(ergebnis.merken?.merken.filter((eintrag) => eintrag.artikelId === 'gk')).toEqual([
+      expect.objectContaining({ artikelId: 'gk', gebindeGroesse: 6 }),
+    ])
+  })
+
+  // Ein Kasten von Hand weicht beim Wechsel auf ein eingeschenktes Getraenk
+  // der Vorgabe aus dem Zeilentext („6er Karton“: Packung mit 6), wie ein
+  // gemerkter Kasten. Als „Flaschen“ kaemen 16 statt 96 Glaeser in den
+  // Bestand, und eine Wahl der Einheit gibt es dort nicht.
+  it('3.78: ein Kasten von Hand wird beim Wechsel auf ein eingeschenktes Getränk die Packung aus dem Zeilentext', async () => {
+    const { onUebernehmen, ladeZuordnungen } = zeige({
+      lieferantId: 'l1',
+      getraenke: [...GETRAENKE, GK],
+      wz: attrappen('EUR\nGoldkrone 6er Karton 59,94\nSumme 59,94'),
+    })
+    await pruefung()
+    // Eine einzelne offene Zeile hat keinen Sammelknopf (Spez 3.48), auf den
+    // die anderen Faelle warten; hier wartet der Test auf das Laden selbst.
+    await waitFor(() => expect(ladeZuordnungen).toHaveBeenCalled())
+    waehleGetraenk(0, 'Pils 0,5 l')
+    fireEvent.click(radio(0, 'Kästen oder Kartons'))
+    expect(radio(0, 'Kästen oder Kartons').checked).toBe(true)
+
+    waehleGetraenk(0, 'Goldkrone 0,7 l')
+    expect(within(zeile(0)).queryByRole('group', { name: 'Einheit' })).toBeNull()
+    expect((within(zeile(0)).getByRole('textbox', { name: 'Flaschen je Packung' }) as HTMLInputElement).value).toBe('6')
+    expect(
+      within(zeile(0)).getByText('Aus der Flasche eingeschenkt, 16 Gläser je Flasche. In den Bestand kommen 96 Stück.'),
+    ).toBeDefined()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    expect(ersterAufruf(onUebernehmen).uebernahme.positionen).toEqual([
+      expect.objectContaining({ artikelId: 'gk', anzahlGebinde: 1, preisJeGebindeCent: 5994, einheit: { art: 'packung', groesse: 6 } }),
+    ])
+  })
+
+  // Eine gemerkte Packung bleibt eine Packung, und der Haken „vom
+  // Kassenzettel übernommen“ steht zu Recht: Die Zeile zeigt, was gemerkt
+  // war. Merken schreibt nichts darueber (6 bleibt 6, keine 1).
+  it('3.78: eine gemerkte Packung bleibt bei einem eingeschenkten Getränk eine Packung', async () => {
+    const ladeZuordnungen = vi.fn<LadeZuordnungen>().mockResolvedValue(antwort([gemerkt('mineralwasserstill', 'gk', 6)]))
+    const { onUebernehmen } = zeige({ lieferantId: 'l1', ladeZuordnungen, getraenke: [...GETRAENKE, GK] })
+    await pruefung()
+    await waitFor(() => expect(within(zeile(3)).getByText('Erkannt')).toBeDefined())
+    expect(within(zeile(3)).queryByRole('group', { name: 'Einheit' })).toBeNull()
+    expect((within(zeile(3)).getByRole('textbox', { name: 'Flaschen je Packung' }) as HTMLInputElement).value).toBe('6')
+    expect(within(zeile(3)).getByRole('textbox', { name: 'Anzahl Packungen' })).toBeDefined()
+    expect(within(zeile(3)).getByText('vom Kassenzettel übernommen')).toBeDefined()
+    expect(
+      within(zeile(3)).getByText('Aus der Flasche eingeschenkt, 16 Gläser je Flasche. In den Bestand kommen 192 Stück.'),
+    ).toBeDefined()
+
+    for (const platz of [0, 1, 2]) fireEvent.click(within(zeile(platz)).getByRole('button', { name: 'Weglassen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    const ergebnis = ersterAufruf(onUebernehmen)
+    expect(ergebnis.uebernahme.positionen).toEqual([
+      expect.objectContaining({ artikelId: 'gk', anzahlGebinde: 2, preisJeGebindeCent: 19, einheit: { art: 'packung', groesse: 6 } }),
+    ])
+    expect(ergebnis.merken?.merken.some((eintrag) => eintrag.artikelId === 'gk') ?? false).toBe(false)
   })
 
   it('Ruling 23: „Dieses Getränk nehmen“ wählt das bestehende Getränk mit der Einheit aus der Zeile', async () => {

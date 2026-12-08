@@ -121,8 +121,10 @@ export function ganzzahlAbSatz(untergrenze: number): string {
 
 /**
  * Der Satz zu einer lesbaren Zahl AUSSERHALB eines Bereichs — die Menge im
- * Bon (1 bis 999, Buchungsvertrag 7.3). Wie ganzzahlAbSatz nennt er die Grenze
- * statt eines Beispiels; beide Grenzen, weil hier beide gelten.
+ * Bon (1 bis 999, Buchungsvertrag 7.3) und seit Spez 3.78 die Glaeser je
+ * Flasche in der Artikelmaske (2 bis 1000, ueber leseZahlenfeld mit
+ * Obergrenze). Wie ganzzahlAbSatz nennt er die Grenze statt eines Beispiels;
+ * beide Grenzen, weil hier beide gelten.
  */
 export function ganzzahlBereichSatz(von: number, bis: number): string {
   return `Bitte eine ganze Zahl von ${String(von)} bis ${String(bis)} eingeben.`
@@ -165,10 +167,25 @@ export function ganzzahlBereichSatz(von: number, bis: number): string {
  * Bezeichnung und Werte pruefen.", hier umlautfrei zitiert) nennt das Feld
  * nicht. 1 ist dort das Minimum der Bedingung und zugleich die Vorgabe der
  * Spalte.
+ *
+ * DIE OBERGRENZE IST FREIWILLIG (Spez 3.78). Ohne sie bleibt alles, wie es
+ * war: Die obere Grenze zieht die Datenbank (Ruling R62). Mit ihr gelten
+ * BEIDE Grenzen, und jede lesbare Zahl ausserhalb bekommt den Bereichssatz
+ * (ganzzahlBereichSatz), auch eine unter der UNTEREN Grenze: Sind zwei
+ * Grenzen im Spiel, soll der Satz beide nennen, sonst laeuft die Verwalterin
+ * nach der Korrektur in die zweite. Anlass sind die Glaeser je Flasche
+ * (2 bis 1000; artikel_glaeser_je_flasche_bereich ist das Netz dahinter).
+ * Die Ruecklage geht auch hier an beiden Grenzen vorbei; ob ein leeres Feld
+ * Pflicht verletzt, entscheidet der Aufrufer.
  */
 export type Zahlwert = { ok: true; wert: number } | { ok: false; satz: string }
 
-export function leseZahlenfeld(text: string, ruecklage: number, untergrenze: number): Zahlwert {
+export function leseZahlenfeld(
+  text: string,
+  ruecklage: number,
+  untergrenze: number,
+  obergrenze?: number,
+): Zahlwert {
   // GETRIMMT VOR DEM LESER (Ruling R114): Seit Ruling R99 sind die Felder
   // Textfelder und liefern den Rohtext samt Leerzeichen — eingefuegt oder per
   // Autofill. leseGanzzahl trimmt ausdruecklich nicht (siehe seinen
@@ -184,6 +201,14 @@ export function leseZahlenfeld(text: string, ruecklage: number, untergrenze: num
 
   const wert = leseGanzzahl(roh)
   if (wert === null) return { ok: false, satz: GANZZAHL_SATZ }
+  // Mit Obergrenze nennt der Satz beide Grenzen, siehe den Kopfkommentar.
+  // Auch hier `<` und `>`: Beide Grenzen selbst sind gueltig.
+  if (obergrenze !== undefined) {
+    if (wert < untergrenze || wert > obergrenze) {
+      return { ok: false, satz: ganzzahlBereichSatz(untergrenze, obergrenze) }
+    }
+    return { ok: true, wert }
+  }
   // `<` und nicht `<=`: Die Grenze selbst ist gueltig — 1 in der
   // Gebindegroesse, 0 in den Bestaenden.
   if (wert < untergrenze) return { ok: false, satz: ganzzahlAbSatz(untergrenze) }
@@ -198,7 +223,12 @@ export function leseZahlenfeld(text: string, ruecklage: number, untergrenze: num
  * speichern() beim Klick — und die Verwalterin saehe einen freien Knopf, der
  * nichts tut, oder einen Satz, den das Speichern nicht kennt.
  */
-export function satzZumZahlenfeld(text: string, ruecklage: number, untergrenze: number): string | null {
-  const gelesen = leseZahlenfeld(text, ruecklage, untergrenze)
+export function satzZumZahlenfeld(
+  text: string,
+  ruecklage: number,
+  untergrenze: number,
+  obergrenze?: number,
+): string | null {
+  const gelesen = leseZahlenfeld(text, ruecklage, untergrenze, obergrenze)
   return gelesen.ok ? null : gelesen.satz
 }

@@ -51,7 +51,7 @@ beforeEach(() => {
   vi.mocked(ladeLieferanten).mockResolvedValue([{ id: 'l1', name: 'Getränke Müller', kontakt: null, aktiv: true }])
   vi.mocked(ladeArtikel).mockResolvedValue([
     { id: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieId: 'k1', kategorieName: 'Bier',
-      gebindeGroesse: 24, mindestbestand: 0, zielbestand: 0, aktiv: true },
+      gebindeGroesse: 24, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1 },
   ])
 })
 

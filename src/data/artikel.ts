@@ -50,6 +50,13 @@ export interface Artikel {
   mindestbestand: number
   zielbestand: number
   aktiv: boolean
+  /**
+   * Glaeser aus einer Flasche (Spez 3.78). 1 heisst "als ganze Flasche
+   * verkauft" (Bier, wie bisher); groesser 1 heisst "aus der Flasche
+   * eingeschenkt", dann ist ein Stueck im Bestand ein Glas und
+   * gebindeGroesse ist 1 (Bedingung artikel_eingeschenkt_ohne_kasten).
+   */
+  glaeserJeFlasche: number
 }
 
 /** Ein einzelner Preisstand aus der Historie (F-44: angehaengt, nie ueberschrieben). */
@@ -76,6 +83,7 @@ interface ArtikelZeile {
   mindestbestand: number
   zielbestand: number
   aktiv: boolean
+  glaeser_je_flasche: number
   kategorie: { bezeichnung: string } | null
 }
 
@@ -84,9 +92,14 @@ interface ArtikelZeile {
  * Komma und OHNE einkaufspreis_cent — siehe Kopfkommentar. Kategorie wird
  * eingebettet, damit die Liste den Kategorienamen zeigen kann, ohne selbst
  * eine zweite Abfrage zu fahren.
+ *
+ * glaeser_je_flasche kam mit Spez 3.78 dazu. Leserecht hat die Spalte eigens
+ * (grant select in 20261207100000_glaeser_je_flasche_schema.sql): Die Grants
+ * auf public.artikel sind spaltenweise, ohne diese Zeile scheiterte die ganze
+ * Abfrage mit 42501.
  */
 const ARTIKEL_SPALTEN =
-  'id,bezeichnung,groesse,kategorie_id,gebinde_groesse,mindestbestand,zielbestand,aktiv,kategorie(bezeichnung)'
+  'id,bezeichnung,groesse,kategorie_id,gebinde_groesse,mindestbestand,zielbestand,aktiv,glaeser_je_flasche,kategorie(bezeichnung)'
 
 function zuArtikel(zeile: ArtikelZeile): Artikel {
   return {
@@ -103,6 +116,7 @@ function zuArtikel(zeile: ArtikelZeile): Artikel {
     mindestbestand: zeile.mindestbestand,
     zielbestand: zeile.zielbestand,
     aktiv: zeile.aktiv,
+    glaeserJeFlasche: zeile.glaeser_je_flasche,
   }
 }
 
@@ -355,10 +369,12 @@ export async function ladeStandardverkaufspreise(client: Kassenclient): Promise<
 
 /**
  * Der erzeugte Args-Typ von artikel_speichern (ArtikelSpeichernArgsGeneriert
- * unten) kennt bei p_groesse, p_einkaufspreis_cent und p_preis_cent nur
- * `T | undefined` — obwohl alle drei in 20260904040000_rpc_stammdaten.sql
- * `default null` tragen und die Funktion ein ausdrueckliches NULL fachlich
- * auswertet: bei p_preis_cent heisst NULL "Verkaufspreis nicht anfassen", bei
+ * unten) kennt bei p_groesse, p_einkaufspreis_cent, p_preis_cent und
+ * p_glaeser_je_flasche nur `T | undefined` — obwohl alle vier `default null`
+ * tragen (20260904040000_rpc_stammdaten.sql,
+ * 20261207100100_glaeser_je_flasche_funktionen.sql) und die Funktion ein
+ * ausdrueckliches NULL fachlich auswertet: bei p_preis_cent und
+ * p_glaeser_je_flasche heisst NULL "nicht anfassen", bei
  * p_einkaufspreis_cent heisst NULL "Einstandspreis auf unbekannt setzen"
  * (siehe speichereArtikel unten). Derselbe Mangel wie beim Rueckgabetyp von
  * einkaufspreise(): der Typgenerator leitet Nullbarkeit aus
@@ -369,11 +385,11 @@ export async function ladeStandardverkaufspreise(client: Kassenclient): Promise<
  *
  * 1. `satisfies Record<keyof ArtikelSpeichernArgsGeneriert, unknown>` am
  *    Objektliteral prueft die SCHLUESSELMENGE gegen den generierten Typ —
- *    exakt diese elf Namen, keiner fehlt, keiner zusaetzlich. Eine
+ *    exakt diese zwoelf Namen, keiner fehlt, keiner zusaetzlich. Eine
  *    kuenftige Migration, die einen Parameter umbenennt, faellt damit beim
  *    Uebersetzen auf statt erst zur Laufzeit mit PGRST202.
  * 2. Der anschliessende `as unknown as ArtikelSpeichernArgsGeneriert`-Cast
- *    beim RPC-Aufruf ueberbrueckt NUR NOCH die Nullbarkeit der drei oben
+ *    beim RPC-Aufruf ueberbrueckt NUR NOCH die Nullbarkeit der vier oben
  *    genannten Felder. Ein `?? undefined` an der Aufrufstelle haette hier
  *    zwar ebenfalls typgecheckt (der SQL-Default ist ohnehin NULL), haette
  *    aber den fachlichen Unterschied zwischen "Feld nicht angegeben" und
@@ -418,6 +434,14 @@ function fehlerMitSatz(basis: AppError, satz: string): AppError {
  *     Einstandspreis mit NULL. Die Spalte ist "nullbar: unbekannt" (F-62);
  *     NULL zu setzen ist eine zulaessige fachliche Aussage ("ich kenne ihn
  *     nicht mehr"), kein Versehen.
+ *   - p_glaeser_je_flasche => null bedeutet wie beim Verkaufspreis "nicht
+ *     anfassen": beim Anlegen 1 (ganze Flasche), beim Aendern bleibt der
+ *     gespeicherte Wert (Spez 3.78). Diese Seite gilt und nicht die des
+ *     Einstandspreises, weil eine Pflegemaske, die das Feld (noch) nicht
+ *     kennt, ein eingeschenktes Getraenk sonst still auf 1 zuruecksetzte;
+ *     Goldkrone buchte danach je Flasche ein Glas statt sechzehn. Das Feld
+ *     ist trotzdem Pflicht im Eingabetyp: Wer null schickt, sagt es
+ *     ausdruecklich.
  * Eine spaetere Bequemlichkeitsfunktion, die nur ein oder zwei Felder
  * aendert (etwa "nur den Mindestbestand speichern"), loeschte damit still
  * den Einstandspreis — und das fiele erst in der Rohertragsauswertung auf,
@@ -460,11 +484,24 @@ function fehlerMitSatz(basis: AppError, satz: string): AppError {
  *     sie gerade die 0,5-l-Variante zu einer bestehenden 0,33-l anlegt.
  *   - 23514: eine der artikel_*-check-Bedingungen (Bezeichnung leer/zu lang,
  *     Groesse zu lang, Gebindegroesse nicht positiv, Bestaende negativ, ...).
- * SK-Fehler (SK001, SK002, SK020, SK070, SK071) fallen NICHT hierunter und werden
- * NICHT uebersetzt: zuAppError reicht jede Meldung mit SK-Code unveraendert
- * durch (EIGENE_FEHLERKLASSE in src/lib/errors.ts). Die Datenbank formuliert
- * dort bereits am Tresen verstaendlich; eine zweite Uebersetzung waere ein
- * zweiter Wortlaut, der beim ersten Umformulieren auseinanderliefe.
+ *     Alle behalten EINEN Satz, auch die beiden Bedingungen aus Spez 3.78
+ *     (artikel_glaeser_je_flasche_bereich, artikel_eingeschenkt_ohne_kasten):
+ *     Welche Bedingung verletzt ist, steht nur in der englischen Meldung,
+ *     und der Client verzweigt ausschliesslich ueber den Code, nie ueber
+ *     Meldungstext (Kopf von src/lib/errors.ts). Fuer diese beiden prueft
+ *     artikel_speichern seit 20261207100100_glaeser_je_flasche_funktionen.sql
+ *     selbst und antwortet mit SK158 (naechster Absatz). Die Bedingungen
+ *     bleiben das Netz dahinter; greift eine von ihnen doch einmal, gilt
+ *     auch fuer sie der allgemeine Satz.
+ * SK-Fehler (SK001, SK002, SK020, SK070, SK071, SK158) fallen NICHT hierunter
+ * und werden NICHT uebersetzt: zuAppError reicht jede Meldung mit SK-Code
+ * unveraendert durch (EIGENE_FEHLERKLASSE in src/lib/errors.ts). Die
+ * Datenbank formuliert dort bereits am Tresen verstaendlich; eine zweite
+ * Uebersetzung waere ein zweiter Wortlaut, der beim ersten Umformulieren
+ * auseinanderliefe. SK158 traegt zwei Saetze unter einem Code (Glaeser je
+ * Flasche ausserhalb 1 bis 1000; eingeschenkt mit Kasten), und gerade
+ * deshalb waehlt hier niemand einen Satz aus: Es gilt der, den die
+ * Datenbank geschickt hat.
  */
 export async function speichereArtikel(
   client: Kassenclient,
@@ -479,6 +516,8 @@ export async function speichereArtikel(
     zielbestand: number
     aktiv: boolean
     preisCent: number | null
+    /** Glaeser je Flasche (Spez 3.78); null = nicht anfassen, beim Anlegen 1. */
+    glaeserJeFlasche: number | null
     bearbeitung: boolean
   },
 ): Promise<{ preisAngehaengt: boolean }> {
@@ -496,6 +535,9 @@ export async function speichereArtikel(
     p_zielbestand: eingabe.zielbestand,
     p_aktiv: eingabe.aktiv,
     p_preis_cent: eingabe.preisCent,
+    // Ausdruecklich auch als null, nie weggelassen: siehe Kopfkommentar,
+    // p_glaeser_je_flasche => null heisst "nicht anfassen".
+    p_glaeser_je_flasche: eingabe.glaeserJeFlasche,
     p_bearbeitung: eingabe.bearbeitung,
   } satisfies Record<keyof ArtikelSpeichernArgsGeneriert, unknown>
 

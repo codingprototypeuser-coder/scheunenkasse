@@ -65,6 +65,7 @@ const EIN_ARTIKEL = {
   mindestbestand: 5,
   zielbestand: 40,
   aktiv: true,
+  glaeserJeFlasche: 1,
 }
 
 /** Der zweite Zweig von `artikelName()`: ohne Groesse bleibt es bei „Kaffee“. */

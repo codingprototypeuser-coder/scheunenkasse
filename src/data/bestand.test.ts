@@ -18,6 +18,7 @@ const ZEILE = {
   groesse: '0,5 l',
   mindestbestand: 10,
   aktiv: true,
+  glaeser_je_flasche: 1,
   kategorie: { bezeichnung: 'Bier' },
   artikel_bestand: { menge: 30 },
 }
@@ -28,7 +29,7 @@ const ZEILE = {
  * ebenfalls.
  */
 const SPALTEN =
-  'id,bezeichnung,groesse,mindestbestand,aktiv,kategorie(bezeichnung),artikel_bestand(menge)'
+  'id,bezeichnung,groesse,mindestbestand,aktiv,glaeser_je_flasche,kategorie(bezeichnung),artikel_bestand(menge)'
 
 interface Antwort {
   data: unknown
@@ -113,6 +114,7 @@ describe('ladeBestand', () => {
         unterMindestbestand: false,
         negativ: false,
         aktiv: true,
+        glaeserJeFlasche: 1,
       },
     ])
 
@@ -132,12 +134,15 @@ describe('ladeBestand', () => {
       data: [
         ZEILE,
         {
+          // Spez 3.78: eingeschenkt, 16 Glaeser je Flasche. Ein anderer Wert
+          // als in ZEILE, damit eine fest verdrahtete 1 auffiele.
           id: ZWEITE_ARTIKEL_ID,
-          bezeichnung: 'Weizen',
+          bezeichnung: 'Goldkrone',
           groesse: null,
           mindestbestand: 4,
           aktiv: false,
-          kategorie: { bezeichnung: 'Bier' },
+          glaeser_je_flasche: 16,
+          kategorie: { bezeichnung: 'Schnaps' },
           artikel_bestand: { menge: 2 },
         },
       ],
@@ -163,17 +168,19 @@ describe('ladeBestand', () => {
         unterMindestbestand: false,
         negativ: false,
         aktiv: true,
+        glaeserJeFlasche: 1,
       },
       {
         artikelId: ZWEITE_ARTIKEL_ID,
-        bezeichnung: 'Weizen',
+        bezeichnung: 'Goldkrone',
         groesse: null,
-        kategorieName: 'Bier',
+        kategorieName: 'Schnaps',
         menge: 2,
         mindestbestand: 4,
         unterMindestbestand: true,
         negativ: false,
         aktiv: false,
+        glaeserJeFlasche: 16,
       },
     ])
   })
@@ -213,6 +220,7 @@ describe('ladeBestand', () => {
         unterMindestbestand: false,
         negativ: false,
         aktiv: true,
+        glaeserJeFlasche: 1,
       },
     ])
   })
@@ -284,6 +292,7 @@ describe('ladeBestand', () => {
         unterMindestbestand: true,
         negativ: false,
         aktiv: true,
+        glaeserJeFlasche: 1,
       },
     ])
   })

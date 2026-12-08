@@ -12,6 +12,7 @@ const g = (id: string, bezeichnung: string, aktiv = true): ZettelGetraenk => ({
   groesse: '0,5 l',
   gebindeGroesse: 20,
   aktiv,
+  glaeserJeFlasche: 1,
 })
 const GETRAENKE = [g('g1', 'Mio Mate Banane'), g('g2', 'Club-Mate'), g('g3', 'Pils'), g('g4', 'Mate', false)]
 

@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { getraenkename } from '../../test/getraenkename'
+import { istEingeschenkt } from '../einheit'
 import type { Einheit } from '../typen'
 import { FIXTUREN } from './fixtures'
 import { leseZettel } from './lesen'
@@ -13,8 +14,10 @@ import type { ZettelGetraenk, ZettelLieferant, ZettelPosten } from './typen'
 import { ZettelZeile } from './ZettelZeile'
 
 // g1 mit Kastengroesse 24, g2 mit Kastengroesse 1 (wie in pruefen.test.ts).
-const G1: ZettelGetraenk = { id: 'g1', bezeichnung: 'Pils', groesse: '0,5 l', gebindeGroesse: 24, aktiv: true }
-const G2: ZettelGetraenk = { id: 'g2', bezeichnung: 'Mineralwasser still', groesse: '1,5 l', gebindeGroesse: 1, aktiv: true }
+const G1: ZettelGetraenk = { id: 'g1', bezeichnung: 'Pils', groesse: '0,5 l', gebindeGroesse: 24, aktiv: true, glaeserJeFlasche: 1 }
+const G2: ZettelGetraenk = { id: 'g2', bezeichnung: 'Mineralwasser still', groesse: '1,5 l', gebindeGroesse: 1, aktiv: true, glaeserJeFlasche: 1 }
+// Spez 3.78: aus der Flasche eingeschenkt, 16 Doppelte je 0,7-l-Flasche.
+const GK: ZettelGetraenk = { id: 'gk', bezeichnung: 'Goldkrone', groesse: '0,7 l', gebindeGroesse: 1, aktiv: true, glaeserJeFlasche: 16 }
 const LIEFERANTEN: readonly ZettelLieferant[] = [{ id: 'l1', name: 'Getränke Müller', aktiv: true }]
 
 // lidl-2018: nr 0 Milchmischgetraenk 0,49; nr 3 Mineralwasser still 2 x 0,19;
@@ -43,6 +46,7 @@ const waehle = (nr: number, getraenk: ZettelGetraenk, einheitVorgabe: Einheit): 
   nr,
   artikelId: getraenk.id,
   einheitVorgabe,
+  eingeschenkt: istEingeschenkt(getraenk.glaeserJeFlasche),
 })
 
 type Props = ComponentProps<typeof ZettelZeile>
@@ -142,7 +146,7 @@ describe('ZettelZeile', () => {
   })
 
   it('bietet den Namensvorschlag als einen Tipp an; der Dialog heißt dann „Anderes Getränk wählen“ (Spez 3.48)', () => {
-    const aktion: PruefAktion = { art: 'getraenkWaehlen', nr: 3, artikelId: 'g2', einheitVorgabe: { art: 'flasche' } }
+    const aktion: PruefAktion = { art: 'getraenkWaehlen', nr: 3, artikelId: 'g2', einheitVorgabe: { art: 'flasche' }, eingeschenkt: false }
     const { verteile, onGetraenkWaehlen, zeile } = zeige({
       posten: posten(3),
       wahl: wahlNach(3),
@@ -196,6 +200,73 @@ describe('ZettelZeile', () => {
     expect(radio('Flaschen').checked).toBe(true)
     expect(radio('Packung').checked).toBe(false)
     expect(screen.getByText('Einzeln, ohne Kasten oder Karton. In den Bestand kommen 2 Stück.')).toBeDefined()
+  })
+
+  // Spez 3.78: Ein eingeschenktes Getraenk hat keinen Kasten und wird in
+  // Flaschen gekauft. Die Zeile bietet keine Einheit zur Wahl an, nennt die
+  // Flaschen und zaehlt im Satz darunter die Glaeser.
+  it('bietet bei einem eingeschenkten Getränk keine Einheit an und zählt die Gläser', () => {
+    zeige({ posten: posten(3), wahl: wahlNach(3, waehle(3, GK, { art: 'flasche' })), getraenk: GK })
+    expect(screen.queryByRole('group', { name: 'Einheit' })).toBeNull()
+    expect(screen.queryAllByRole('radio')).toHaveLength(0)
+    expect(screen.queryByLabelText('Flaschen je Packung')).toBeNull()
+    expect((screen.getByLabelText('Anzahl Flaschen') as HTMLInputElement).value).toBe('2')
+    expect((screen.getByLabelText('Preis je Flasche') as HTMLInputElement).value).toBe('0,19')
+    expect(screen.getByText('Aus der Flasche eingeschenkt, 16 Gläser je Flasche. In den Bestand kommen 32 Stück.')).toBeDefined()
+  })
+
+  it('zeigt die Einheit eines ganzen Getränks daneben weiter zur Wahl', () => {
+    zeige({ posten: posten(3), wahl: wahlNach(3, waehle(3, G1, { art: 'flasche' })), getraenk: G1 })
+    expect(screen.getByRole('group', { name: 'Einheit' })).toBeDefined()
+    expect(screen.getByText('Einzeln gekauft. In den Bestand kommen 2 Stück.')).toBeDefined()
+  })
+
+  // Spez 3.78: Eine Packung an einem eingeschenkten Getraenk (vom Zetteltext,
+  // gemerkt oder von Hand fuer ein anderes Getraenk) bleibt eine Packung. Die
+  // Zeile zeigt sie ohne Wahl der Einheit; die Groesse bleibt aenderbar.
+  it('zeigt bei einem eingeschenkten Getränk eine stehende Packung mit änderbarer Größe', () => {
+    const { verteile } = zeige({
+      posten: posten(3),
+      wahl: wahlNach(3, waehle(3, GK, { art: 'packung', groesse: 6 })),
+      getraenk: GK,
+    })
+    expect(screen.queryByRole('group', { name: 'Einheit' })).toBeNull()
+    expect(screen.queryAllByRole('radio')).toHaveLength(0)
+    expect((screen.getByLabelText('Flaschen je Packung') as HTMLInputElement).value).toBe('6')
+    expect((screen.getByLabelText('Anzahl Packungen') as HTMLInputElement).value).toBe('2')
+    expect((screen.getByLabelText('Preis je Packung') as HTMLInputElement).value).toBe('0,19')
+    expect(screen.queryByLabelText('Anzahl Flaschen')).toBeNull()
+    expect(screen.getByText('Aus der Flasche eingeschenkt, 16 Gläser je Flasche. In den Bestand kommen 192 Stück.')).toBeDefined()
+
+    fireEvent.change(screen.getByLabelText('Flaschen je Packung'), { target: { value: '1' } })
+    expect(verteile).toHaveBeenCalledWith({ art: 'packungText', nr: 3, text: '1' })
+  })
+
+  // Der Haken behauptet „vom Kassenzettel übernommen“. Bei einer gemerkten
+  // Packung an einem eingeschenkten Getraenk stimmt das, solange die Zeile
+  // die gemerkte Packung zeigt; wer die Groesse aendert, hat von Hand
+  // gewaehlt, und der Haken faellt weg.
+  it('3.78: der Haken steht an einer gemerkten Packung eines eingeschenkten Getränks, bis die Größe geändert wird', () => {
+    const gemerkt: PruefAktion = {
+      art: 'zuordnungenAnwenden',
+      lieferantId: 'l1',
+      antwort: {
+        schluessel: ['milchmischgetraenk', 'biohaferdrink', 'jacobskraenkraeftig', 'mineralwasserstill'],
+        zuordnungen: [{ schluessel: 'mineralwasserstill', zetteltext: 'Mineralwasser still', artikelId: 'gk', gebindeGroesse: 6, geaendertAm: '2026-11-20T18:00:00Z', geaendertVon: 'Anna' }],
+      },
+      getraenke: [G1, G2, GK],
+    }
+    const wahl = wahlNach(3, gemerkt)
+    expect(wahl.einheit).toEqual({ art: 'packung', groesse: 6 })
+    const { zeile } = zeige({ posten: posten(3), wahl, getraenk: GK, gemerktVon: 'Anna' })
+    expect(within(zeile).getByText('vom Kassenzettel übernommen')).toBeDefined()
+    expect((within(zeile).getByLabelText('Flaschen je Packung') as HTMLInputElement).value).toBe('6')
+    cleanup()
+
+    const geaendert = wahlNach(3, gemerkt, { art: 'packungText', nr: 3, text: '1' })
+    const { zeile: danach } = zeige({ posten: posten(3), wahl: geaendert, getraenk: GK, gemerktVon: 'Anna' })
+    expect(within(danach).queryByText('vom Kassenzettel übernommen')).toBeNull()
+    expect(within(danach).getByText('Aus der Flasche eingeschenkt, 16 Gläser je Flasche. In den Bestand kommen 32 Stück.')).toBeDefined()
   })
 
   it('schickt Anzahl und Preis als Text an den Reducer', () => {
@@ -258,7 +329,7 @@ describe('ZettelZeile', () => {
   })
 
   it('zeigt einen Vorschlag und schickt seine Aktion', () => {
-    const aktion: PruefAktion = { art: 'getraenkWaehlen', nr: 3, artikelId: 'g2', einheitVorgabe: { art: 'flasche' } }
+    const aktion: PruefAktion = { art: 'getraenkWaehlen', nr: 3, artikelId: 'g2', einheitVorgabe: { art: 'flasche' }, eingeschenkt: false }
     const { verteile } = zeige({
       posten: posten(3),
       wahl: wahlNach(3),

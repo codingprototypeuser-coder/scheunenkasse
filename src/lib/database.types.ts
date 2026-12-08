@@ -47,6 +47,7 @@ export type Database = {
           erstellt_am: string
           geaendert_am: string
           gebinde_groesse: number
+          glaeser_je_flasche: number
           groesse: string | null
           id: string
           kategorie_id: string
@@ -61,6 +62,7 @@ export type Database = {
           erstellt_am?: string
           geaendert_am?: string
           gebinde_groesse?: number
+          glaeser_je_flasche?: number
           groesse?: string | null
           id?: string
           kategorie_id: string
@@ -74,6 +76,7 @@ export type Database = {
           erstellt_am?: string
           geaendert_am?: string
           gebinde_groesse?: number
+          glaeser_je_flasche?: number
           groesse?: string | null
           id?: string
           kategorie_id?: string
@@ -1307,6 +1310,7 @@ export type Database = {
           artikelnummern: string[] | null
           erstellt_am: string
           gebinde_groesse: number
+          glaeser_je_flasche: number
           id: string
           pfand_cent: number | null
           preis_je_gebinde_cent: number
@@ -1319,6 +1323,7 @@ export type Database = {
           artikelnummern?: string[] | null
           erstellt_am?: string
           gebinde_groesse: number
+          glaeser_je_flasche?: number
           id?: string
           pfand_cent?: number | null
           preis_je_gebinde_cent: number
@@ -1330,6 +1335,7 @@ export type Database = {
           artikelnummern?: string[] | null
           erstellt_am?: string
           gebinde_groesse?: number
+          glaeser_je_flasche?: number
           id?: string
           pfand_cent?: number | null
           preis_je_gebinde_cent?: number
@@ -1387,6 +1393,7 @@ export type Database = {
           bestellmenge_gebinde: number | null
           bezeichnung: string | null
           gebinde_groesse: number | null
+          glaeser_je_flasche: number | null
           groesse: string | null
           mindestbestand: number | null
           stammdaten_gepflegt: boolean | null
@@ -1488,6 +1495,7 @@ export type Database = {
           p_bezeichnung: string
           p_einkaufspreis_cent?: number
           p_gebinde_groesse?: number
+          p_glaeser_je_flasche?: number
           p_groesse?: string
           p_kategorie_id: string
           p_mindestbestand?: number

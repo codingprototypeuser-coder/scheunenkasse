@@ -5,8 +5,8 @@ import { NEU_ZU_ZAEHLEN_SATZ, Zaehlvorlage } from './Zaehlvorlage'
 import type { InventurArtikel } from './typen'
 
 const ZEILEN: InventurArtikel[] = [
-  { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 48 },
-  { artikelId: 'a2', bezeichnung: 'Radler', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 30 },
+  { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 48, glaeserJeFlasche: 1 },
+  { artikelId: 'a2', bezeichnung: 'Radler', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 30, glaeserJeFlasche: 1 },
 ]
 
 /** Die Seite haelt den Zustand; hier steht ihr kleinster Ersatz. */
@@ -92,8 +92,8 @@ describe('Zaehlvorlage', () => {
 
   it('sperrt „Stimmt" bei negativem Soll, laesst es bei positivem Soll aktiv (M6)', () => {
     const zeilen: InventurArtikel[] = [
-      { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: -3 },
-      { artikelId: 'a2', bezeichnung: 'Radler', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 4 },
+      { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: -3, glaeserJeFlasche: 1 },
+      { artikelId: 'a2', bezeichnung: 'Radler', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 4, glaeserJeFlasche: 1 },
     ]
     render(<Harness zeilen={zeilen} />)
 
@@ -126,5 +126,47 @@ describe('Zaehlvorlage: Eingabetaste (Spezifikation 3.50)', () => {
     expect(fireEvent.keyDown(radler!, { key: 'Enter' })).toBe(false)
     expect(document.activeElement).not.toBe(radler)
     expect([pils, radler].map((f) => (f as HTMLInputElement).value)).toEqual(['', ''])
+  })
+})
+
+describe('Zaehlvorlage: eingeschenkte Getraenke (Spezifikation 3.78)', () => {
+  const GOLDKRONE: InventurArtikel = {
+    artikelId: 'a3', bezeichnung: 'Goldkrone', groesse: '0,7 l', kategorieName: 'Schnaps', sollMenge: 20, glaeserJeFlasche: 16,
+  }
+  const HINWEIS = 'In Gläsern zählen: Eine volle Flasche sind 16.'
+  const ERKLAERUNG = 'Einzelne Flaschen zählen. 3 volle Kästen zu 24 und 5 lose sind 77.'
+
+  it('sagt an der Zeile, dass in Gläsern gezählt wird, und haengt den Satz an ihr Feld', () => {
+    render(<Harness zeilen={[...ZEILEN, GOLDKRONE]} />)
+
+    const zeile = screen.getByRole('listitem', { name: 'Goldkrone 0,7 l' })
+    const hinweis = within(zeile).getByText(HINWEIS)
+    expect(hinweis.id).not.toBe('')
+    expect(screen.getAllByText(HINWEIS)).toHaveLength(1)
+
+    // Die Beschriftung bleibt, wie sie war: Der Satz steht ausserhalb.
+    const feld = screen.getByLabelText('Gezählt (Stück) Goldkrone 0,7 l')
+    const erklaerung = screen.getByText(ERKLAERUNG)
+    expect(feld.getAttribute('aria-describedby')?.split(' ')).toEqual([erklaerung.id, hinweis.id])
+  })
+
+  it('haengt bei einer unlesbaren Eingabe den Sperrgrund dahinter', () => {
+    render(<Harness zeilen={[GOLDKRONE]} />)
+    const feld = screen.getByLabelText('Gezählt (Stück) Goldkrone 0,7 l')
+    fireEvent.change(feld, { target: { value: '2.5' } })
+
+    const hinweis = screen.getByText(HINWEIS)
+    const erklaerung = screen.getByText(ERKLAERUNG)
+    expect(feld.getAttribute('aria-describedby')?.split(' ')).toEqual([erklaerung.id, hinweis.id, 'sperrgrund'])
+  })
+
+  it('laesst die Zeilen ganzer Flaschen ohne den Satz', () => {
+    render(<Harness zeilen={[...ZEILEN, GOLDKRONE]} />)
+    const erklaerung = screen.getByText(ERKLAERUNG)
+    for (const name of ['Pils 0,5 l', 'Radler 0,5 l']) {
+      const zeile = screen.getByRole('listitem', { name })
+      expect(within(zeile).queryByText(/In Gläsern zählen/)).toBeNull()
+      expect(within(zeile).getByRole('textbox').getAttribute('aria-describedby')).toBe(erklaerung.id)
+    }
   })
 })

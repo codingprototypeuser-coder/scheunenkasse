@@ -136,6 +136,12 @@ function Betraege({ beleg }: { beleg: EinkaufBeleg }) {
  * gespeichert, und ein Vergleich mit der Kastengroesse von heute koennte
  * luegen, wenn sie sich seither geaendert hat.
  *
+ * Ebenso die Glaeser je Flasche (Spez 3.78): Bei einem eingeschenkten
+ * Getraenk steht unter dem Namen, wie viele Glaeser eine Flasche beim Einkauf
+ * gab und was ein Glas gekostet hat. Den Glaspreis rechnet die Datenbank mit
+ * demselben Ausdruck wie den Einkaufspreis am Getraenk (einkauf_beleg); die
+ * Spalten bleiben bei Flaschen.
+ *
  * Rollen und data-label je Zelle wie in Einkauf.tsx: Unter 48rem macht
  * `kartenliste` aus der Tabelle Karten (src/index.css).
  *
@@ -165,6 +171,18 @@ function Positionen({ beleg }: { beleg: EinkaufBeleg }) {
           <tr role="row" key={p.artikelId} className="border-b border-rand">
             <td role="cell" data-label="Getränk" className="min-w-32 py-2">
               <Getraenkename bezeichnung={p.bezeichnung} groesse={p.groesse} />
+              {p.glaeserJeFlasche > 1 && (
+                // Spez 3.78: Eine zweite Zeile, keine eigene Spalte; sie
+                // betrifft nur eingeschenkte Getraenke. In der Karte unter
+                // 48rem ist die erste Zelle ein Block mit fettem Namen, die
+                // Zeile setzt sich davon ab.
+                <span className="block text-sm font-normal text-text-schwach">
+                  {p.glaeserJeFlasche} Gläser je Flasche,{' '}
+                  <span className="whitespace-nowrap">
+                    <Betrag cent={p.preisJeStueckCent} /> je Glas
+                  </span>
+                </span>
+              )}
             </td>
             <td role="cell" data-label="Anzahl" className="py-2">
               {p.anzahlGebinde}

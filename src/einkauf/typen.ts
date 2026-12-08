@@ -38,8 +38,24 @@ export interface EinkaufBelegPosition {
   /** Flaschen je Einheit ZUM ZEITPUNKT DES EINKAUFS (Schnappschuss, F-21). */
   gebindeGroesse: number
   preisJeGebindeCent: number
-  /** Kaufmaennisch gerundet, von der Datenbank wie die Fortschreibung (F-21). */
+  /**
+   * Preis je FLASCHE, kaufmaennisch gerundet von der Datenbank (F-21). Bei
+   * einem eingeschenkten Getraenk ist das nicht der Einkaufspreis am
+   * Getraenk; der gilt je Glas und steht in preisJeStueckCent.
+   */
   preisJeFlascheCent: number
+  /**
+   * Glaeser je Flasche ZUM ZEITPUNKT DES EINKAUFS (Schnappschuss wie
+   * gebindeGroesse, Spez 3.78). 1 = als ganze Flasche verkauft.
+   */
+  glaeserJeFlasche: number
+  /**
+   * Preis je Stueck im Bestand (je Glas, wenn eingeschenkt), kaufmaennisch
+   * gerundet von der Datenbank mit demselben Ausdruck wie die Fortschreibung
+   * in wareneingang_buchen (Spez 3.78). Bei glaeserJeFlasche = 1 gleich
+   * preisJeFlascheCent.
+   */
+  preisJeStueckCent: number
   /** Pfand der ganzen Position; null = nicht eingetragen. */
   pfandCent: number | null
   /** Die Nummern vom Kassenzettel; leer = keine. */
@@ -78,7 +94,7 @@ export interface LieferungsFilter {
  * Eine Zeile des Bestellvorschlags (F-24), gespeist aus
  * `v_bestellvorschlag`.
  *
- * Der Typgenerator deklariert alle neun Spalten der Sicht als nullbar, weil
+ * Der Typgenerator deklariert alle zehn Spalten der Sicht als nullbar, weil
  * Postgres fuer eine Sicht grundsaetzlich kein `not null` meldet. Fachlich
  * nullbar sind nur `groesse` und `bestellmengeGebinde` (Letzteres ist `null`,
  * wenn die Stammdaten nicht taugen — das ist die Aussage, kein Fehler). Diese
@@ -96,7 +112,16 @@ export interface Bestellzeile {
   gebindeGroesse: number
   /** false heisst: Zielbestand nicht gepflegt, bestellmengeGebinde ist null. */
   stammdatenGepflegt: boolean
+  /**
+   * Einheiten zum Bestellen: Kaesten oder Kartons bei ganzen Flaschen,
+   * FLASCHEN bei einem eingeschenkten Getraenk (glaeserJeFlasche > 1; die
+   * Sicht teilt durch gebindeGroesse * glaeserJeFlasche, und gebindeGroesse
+   * ist dort 1). bestand, mindestbestand und zielbestand bleiben in Stueck,
+   * also in Glaesern.
+   */
   bestellmengeGebinde: number | null
+  /** Glaeser je Flasche (Spez 3.78); 1 = als ganze Flasche verkauft. */
+  glaeserJeFlasche: number
 }
 
 /** Die Einheit, in der eine Position gezaehlt und bepreist wird. */

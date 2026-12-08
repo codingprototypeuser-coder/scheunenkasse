@@ -12,8 +12,8 @@ import { bucheInventur, ladeZaehlvorlage } from '../../data/inventur'
 const CLIENT = {} as Kassenclient
 
 const VORLAGE = [
-  { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 48 },
-  { artikelId: 'a2', bezeichnung: 'Radler', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 30 },
+  { artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 48, glaeserJeFlasche: 1 },
+  { artikelId: 'a2', bezeichnung: 'Radler', groesse: '0,5 l', kategorieName: 'Bier', sollMenge: 30, glaeserJeFlasche: 1 },
 ]
 
 beforeEach(() => {
@@ -265,5 +265,19 @@ describe('InventurNeu', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'einem Jahr vorher' }))
 
     expect(screen.getByRole('link', { name: 'Zum Vergleich' }).getAttribute('href')).toMatch(/&spanne=monat$/)
+  })
+})
+
+describe('InventurNeu: eingeschenkte Getraenke (Spezifikation 3.78)', () => {
+  it('reicht glaeserJeFlasche bis an die Zeile durch: dort steht der Glas-Hinweis', async () => {
+    vi.mocked(ladeZaehlvorlage).mockResolvedValue([
+      ...VORLAGE,
+      { artikelId: 'a3', bezeichnung: 'Goldkrone', groesse: '0,7 l', kategorieName: 'Schnaps', sollMenge: 20, glaeserJeFlasche: 16 },
+    ])
+    baue()
+    const zeile = await waitFor(() => screen.getByRole('listitem', { name: 'Goldkrone 0,7 l' }))
+
+    expect(within(zeile).getByText('In Gläsern zählen: Eine volle Flasche sind 16.')).toBeDefined()
+    expect(within(screen.getByRole('listitem', { name: 'Pils 0,5 l' })).queryByText(/In Gläsern zählen/)).toBeNull()
   })
 })

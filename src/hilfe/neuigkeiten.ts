@@ -35,7 +35,9 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Ein Getränk lässt sich „Aus der Flasche eingeschenkt“ führen, etwa Schnaps als Doppelter: Eine Flasche mit 16 Gläsern bringt beim Einkauf 16 Stück in den Bestand."
+  ],
   "versionen": [
     {
       "version": "1.5.3",

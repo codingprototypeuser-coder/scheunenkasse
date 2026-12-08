@@ -10,6 +10,11 @@ export interface InventurArtikel {
   kategorieName: string
   /** Der laufende Bestand beim Laden — die Behauptung, die der Server beim Buchen prueft (R2). */
   sollMenge: number
+  /**
+   * Glaeser je Flasche (Spez 3.78). 1 = als ganze Flasche verkauft; groesser
+   * 1 = eingeschenkt, dann zaehlen sollMenge und die Zaehlung GLAESER.
+   */
+  glaeserJeFlasche: number
 }
 
 /** Eine gezaehlte Zeile, wie sie an inventur_buchen geht. Nur gefuellte Zeilen werden uebertragen (R1). */

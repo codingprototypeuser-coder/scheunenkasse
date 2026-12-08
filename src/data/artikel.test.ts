@@ -24,6 +24,7 @@ const ARTIKEL_ZEILE = {
   mindestbestand: 10,
   zielbestand: 40,
   aktiv: true,
+  glaeser_je_flasche: 1,
   kategorie: { bezeichnung: 'Bier' },
 }
 
@@ -33,23 +34,26 @@ const ARTIKEL_ZEILE = {
  * einelementiges Feld sieht umgedreht wie sich selbst aus. Sie steht in der
  * Reihenfolge, in der die Datenbank sie liefert (alphabetisch: Pils vor
  * Riesling), und traegt durchweg ANDERE Werte, damit auch ein vertauschtes
- * Feldpaar in zuArtikel auffiele.
+ * Feldpaar in zuArtikel auffiele. Ein eingeschenktes Getraenk (Spez 3.78:
+ * 16 Glaeser, also Flaschen je Kasten 1), damit eine fest verdrahtete 1 bei
+ * glaeserJeFlasche auffiele.
  */
 const ZWEITE_ARTIKEL_ZEILE = {
   id: '55555555-5555-4555-8555-555555555556',
   bezeichnung: 'Riesling',
   groesse: null,
   kategorie_id: '66666666-6666-4666-8666-666666666667',
-  gebinde_groesse: 6,
+  gebinde_groesse: 1,
   mindestbestand: 4,
   zielbestand: 12,
   aktiv: false,
+  glaeser_je_flasche: 16,
   kategorie: { bezeichnung: 'Wein' },
 }
 
 /** Exakte Spaltenliste aus dem Auftrag — ein select('*') faellt hier sofort auf. */
 const SPALTEN =
-  'id,bezeichnung,groesse,kategorie_id,gebinde_groesse,mindestbestand,zielbestand,aktiv,kategorie(bezeichnung)'
+  'id,bezeichnung,groesse,kategorie_id,gebinde_groesse,mindestbestand,zielbestand,aktiv,glaeser_je_flasche,kategorie(bezeichnung)'
 
 interface Antwort {
   data: unknown
@@ -135,6 +139,7 @@ describe('ladeEinArtikel', () => {
       mindestbestand: 10,
       zielbestand: 40,
       aktiv: true,
+      glaeserJeFlasche: 1,
     })
     expect(protokoll.tabelle).toBe('artikel')
     expect(protokoll.selectSpalten).toBe(SPALTEN)
@@ -201,6 +206,7 @@ describe('ladeArtikel', () => {
         mindestbestand: 10,
         zielbestand: 40,
         aktiv: true,
+        glaeserJeFlasche: 1,
       },
       {
         id: ZWEITE_ARTIKEL_ZEILE.id,
@@ -208,10 +214,11 @@ describe('ladeArtikel', () => {
         groesse: null,
         kategorieId: ZWEITE_ARTIKEL_ZEILE.kategorie_id,
         kategorieName: 'Wein',
-        gebindeGroesse: 6,
+        gebindeGroesse: 1,
         mindestbestand: 4,
         zielbestand: 12,
         aktiv: false,
+        glaeserJeFlasche: 16,
       },
     ])
 
@@ -632,6 +639,9 @@ describe('speichereArtikel', () => {
     zielbestand: 20,
     aktiv: false,
     preisCent: 350,
+    // Bewusst nicht 1: Eine fest verdrahtete 1 oder ein vergessenes Feld
+    // fiele sonst nicht auf.
+    glaeserJeFlasche: 16,
     // Pflichtfeld ohne Vorgabe: Jeder Aufrufer sagt, was er tut. Die Vorlage
     // hier ist der Anlegefall; der Bearbeitungsfall setzt sie ausdruecklich
     // um (eigener Test weiter unten).
@@ -662,6 +672,7 @@ describe('speichereArtikel', () => {
       p_zielbestand: 20,
       p_aktiv: false,
       p_preis_cent: 350,
+      p_glaeser_je_flasche: 16,
       p_bearbeitung: false,
     })
   })
@@ -683,7 +694,7 @@ describe('speichereArtikel', () => {
     expect((protokoll.rpcArgs as Record<string, unknown>).p_bearbeitung).toBe(true)
   })
 
-  it('schickt fuer Groesse, Einkaufspreis und Preis ausdruecklich null statt die Felder wegzulassen', async () => {
+  it('schickt fuer Groesse, Einkaufspreis, Preis und Glaeser je Flasche ausdruecklich null statt die Felder wegzulassen', async () => {
     const { client, protokoll } = fakeClient({
       data: { artikel_id: ARTIKEL_ID, preis_angehaengt: false },
       error: null,
@@ -695,6 +706,7 @@ describe('speichereArtikel', () => {
       groesse: null,
       einkaufspreisCent: null,
       preisCent: null,
+      glaeserJeFlasche: null,
     })
 
     const args = protokoll.rpcArgs as Record<string, unknown>
@@ -706,7 +718,10 @@ describe('speichereArtikel', () => {
     // "Optimierung", die null in undefined uebersetzt und beim Uebertragen
     // stillschweigend verschwinden laesst — bei p_einkaufspreis_cent waere
     // das der stille Verlust eines vorhandenen Einstandspreises.
-    for (const feld of ['p_groesse', 'p_einkaufspreis_cent', 'p_preis_cent']) {
+    // p_glaeser_je_flasche => null heisst "nicht anfassen" (Spez 3.78). Auch
+    // er geht ausdruecklich hinaus: der volle Satz, nie eine Teilmenge
+    // (Kopfkommentar von speichereArtikel).
+    for (const feld of ['p_groesse', 'p_einkaufspreis_cent', 'p_preis_cent', 'p_glaeser_je_flasche']) {
       expect(Object.prototype.hasOwnProperty.call(args, feld)).toBe(true)
       expect(args[feld]).toBeNull()
     }
@@ -721,6 +736,7 @@ describe('speichereArtikel', () => {
       p_zielbestand: 20,
       p_aktiv: false,
       p_preis_cent: null,
+      p_glaeser_je_flasche: null,
       p_bearbeitung: false,
     })
   })
@@ -833,6 +849,62 @@ describe('speichereArtikel', () => {
     expect((fehler as AppError).message).toBe(
       'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.',
     )
+  })
+
+  // Spez 3.78: Auch die beiden neuen Bedingungen behalten den allgemeinen
+  // Satz. Ihr Name steht nur in der englischen Meldung, und der Client
+  // verzweigt ausschliesslich ueber den Code (Kopf von src/lib/errors.ts).
+  // Den Satz fuer den Tresen liefert artikel_speichern selbst als SK158
+  // (naechster Test); die Bedingungen sind nur noch das Netz dahinter. Der
+  // Test haelt fest, dass niemand die Verzweigung ueber den Namen
+  // zurueckholt.
+  it.each(['artikel_glaeser_je_flasche_bereich', 'artikel_eingeschenkt_ohne_kasten'])(
+    'gibt 23514 aus %s den allgemeinen Satz, ohne den Namen in der Meldung auszuwerten',
+    async (bedingung) => {
+      const { client } = fakeClient({
+        data: null,
+        error: {
+          message: `new row for relation "artikel" violates check constraint "${bedingung}"`,
+          details: 'Failing row contains (...).',
+          code: '23514',
+        },
+        status: 400,
+      })
+
+      const fehler = await speichereArtikel(client, EINGABE_VOLLSTAENDIG).catch((f: unknown) => f)
+
+      expect(fehler).toBeInstanceOf(AppError)
+      expect((fehler as AppError).message).toBe(
+        'Die Eingabe ist unzulässig. Bitte Bezeichnung und Werte prüfen.',
+      )
+      // Klasse und Code bleiben, der technische Text auch (fehlerMitSatz):
+      // Wer den Fehler sucht, findet den Namen der Bedingung in ursache.
+      expect((fehler as AppError).code).toBe('23514')
+      expect((fehler as AppError).klasse).toBe('dauerhaft')
+      expect((fehler as AppError).ursache).toMatch(bedingung)
+    },
+  )
+
+  // Spez 3.78: SK158 traegt zwei Saetze unter einem Code. Beide kommen
+  // wortgleich an, wie die Datenbank sie schickt
+  // (20261207100100_glaeser_je_flasche_funktionen.sql, artikel_speichern):
+  // keine Auswahl, keine Uebersetzung, kein Ersatztext.
+  it.each([
+    'Bitte bei „Gläser je Flasche“ eine ganze Zahl von 1 bis 1000 eintragen.',
+    'Ein Getränk, das aus der Flasche eingeschenkt wird, hat keinen Kasten oder Karton. Bitte bei „Flaschen je Kasten oder Karton“ 1 eintragen.',
+  ])('reicht SK158 mit dem Satz der Datenbank unveraendert weiter: %s', async (satz) => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: satz, code: 'SK158' },
+      status: 400,
+    })
+
+    const fehler = await speichereArtikel(client, EINGABE_VOLLSTAENDIG).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(satz)
+    expect((fehler as AppError).code).toBe('SK158')
+    expect((fehler as AppError).klasse).toBe('dauerhaft')
   })
 
   it('reicht SK020 (keine Standardpreisliste) unveraendert weiter', async () => {

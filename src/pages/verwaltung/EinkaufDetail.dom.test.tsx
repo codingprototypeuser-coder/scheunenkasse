@@ -25,11 +25,13 @@ const BELEG: EinkaufBeleg = {
   positionen: [
     {
       artikelId: 'a1', bezeichnung: 'Radler', groesse: '0,5 l', anzahlGebinde: 2, gebindeGroesse: 20,
-      preisJeGebindeCent: 1000, preisJeFlascheCent: 50, pfandCent: 660, artikelnummern: ['24224', '24225'],
+      preisJeGebindeCent: 1000, preisJeFlascheCent: 50, glaeserJeFlasche: 1, preisJeStueckCent: 50,
+      pfandCent: 660, artikelnummern: ['24224', '24225'],
     },
     {
       artikelId: 'a2', bezeichnung: 'Apfelschorle', groesse: null, anzahlGebinde: 1, gebindeGroesse: 12,
-      preisJeGebindeCent: 1300, preisJeFlascheCent: 108, pfandCent: 0, artikelnummern: [],
+      preisJeGebindeCent: 1300, preisJeFlascheCent: 108, glaeserJeFlasche: 1, preisJeStueckCent: 108,
+      pfandCent: 0, artikelnummern: [],
     },
   ],
 }
@@ -74,6 +76,35 @@ describe('EinkaufDetail', () => {
     const schorle = within(screen.getByRole('row', { name: /Apfelschorle/ })).getAllByRole('cell').map(text)
     expect(schorle[6]).toBe('0,00 €')
     expect(schorle[7]).toBe('keine')
+  })
+
+  // Spez 3.78: Bei einem eingeschenkten Getraenk ist der Einkaufspreis am
+  // Getraenk der Preis je Glas. Die Spalten bleiben (eine Flasche je Einheit,
+  // Preis je Flasche); eine zweite Zeile unter dem Namen nennt Glaeser und
+  // Glaspreis, so wie die Datenbank ihn gerechnet hat: round(999 / 16) = 62.
+  it('nennt bei einem eingeschenkten Getränk unter dem Namen die Gläser und den Preis je Glas', async () => {
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue({
+      ...BELEG,
+      positionen: [
+        ...BELEG.positionen,
+        {
+          artikelId: 'a3', bezeichnung: 'Goldkrone', groesse: '0,7 l', anzahlGebinde: 2, gebindeGroesse: 1,
+          preisJeGebindeCent: 999, preisJeFlascheCent: 999, glaeserJeFlasche: 16, preisJeStueckCent: 62,
+          pfandCent: null, artikelnummern: [],
+        },
+      ],
+    })
+    baue()
+
+    const goldkrone = await screen.findByRole('row', { name: /Goldkrone 0,7 l/ })
+    const zellen = within(goldkrone).getAllByRole('cell').map(text)
+    expect(zellen.slice(0, 6)).toEqual([
+      'Goldkrone 0,7 l16 Gläser je Flasche, 0,62 € je Glas', '2', '1', '9,99 €', '9,99 €', '19,98 €',
+    ])
+    // Die ganzen Flaschen bekommen keine zweite Zeile.
+    const radler = within(screen.getByRole('row', { name: /Radler 0,5 l/ })).getAllByRole('cell').map(text)
+    expect(radler[0]).toBe('Radler 0,5 l')
+    expect(screen.queryAllByText(/je Glas/)).toHaveLength(1)
   })
 
   it('sagt „nicht eingetragen“ statt 0,00 € und rechnet dann kein „Bezahlt“ aus', async () => {

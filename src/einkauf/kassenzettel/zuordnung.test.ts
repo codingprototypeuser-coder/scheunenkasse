@@ -5,6 +5,7 @@ import {
   einheitAusGroesse,
   einheitsvorgabe,
   einzelpreisCent,
+  gemerkteEinheit,
   einzigerNamensvorschlag,
   getraenkVorschlaege,
   KASTEN_AB_CENT,
@@ -85,22 +86,77 @@ describe('einzelpreisCent', () => {
   })
 })
 
+/** Ein Getraenk als ganze Flasche mit der gegebenen Kastengroesse. */
+const ganz = (gebindeGroesse: number) => ({ gebindeGroesse, glaeserJeFlasche: 1 })
+
 describe('einheitsvorgabe', () => {
   it('vergleicht den Packungsvorschlag mit der Kastengroesse', () => {
-    expect(einheitsvorgabe(posten(100, 1, 20), 20)).toEqual({ art: 'kasten' })
-    expect(einheitsvorgabe(posten(100, 1, 20), 24)).toEqual({ art: 'packung', groesse: 20 })
+    expect(einheitsvorgabe(posten(100, 1, 20), ganz(20))).toEqual({ art: 'kasten' })
+    expect(einheitsvorgabe(posten(100, 1, 20), ganz(24))).toEqual({ art: 'packung', groesse: 20 })
   })
 
   it('entscheidet ohne Vorschlag am Einzelpreis', () => {
-    expect(einheitsvorgabe(posten(5995, 5, null), 20)).toEqual({ art: 'kasten' })
-    expect(einheitsvorgabe(posten(98, 2, null), 24)).toEqual({ art: 'flasche' })
-    expect(einheitsvorgabe(posten(500, 1, null), 24)).toEqual({ art: 'kasten' })
-    expect(einheitsvorgabe(posten(499, 1, null), 24)).toEqual({ art: 'flasche' })
-    expect(einheitsvorgabe(posten(1199, 1, null), 1)).toEqual({ art: 'flasche' })
+    expect(einheitsvorgabe(posten(5995, 5, null), ganz(20))).toEqual({ art: 'kasten' })
+    expect(einheitsvorgabe(posten(98, 2, null), ganz(24))).toEqual({ art: 'flasche' })
+    expect(einheitsvorgabe(posten(500, 1, null), ganz(24))).toEqual({ art: 'kasten' })
+    expect(einheitsvorgabe(posten(499, 1, null), ganz(24))).toEqual({ art: 'flasche' })
+    expect(einheitsvorgabe(posten(1199, 1, null), ganz(1))).toEqual({ art: 'flasche' })
   })
 
   it('nimmt ohne Menge die Anzahl 1', () => {
-    expect(einheitsvorgabe(posten(600, null, null), 24)).toEqual({ art: 'kasten' })
+    expect(einheitsvorgabe(posten(600, null, null), ganz(24))).toEqual({ art: 'kasten' })
+  })
+
+  // Spez 3.78: Ein eingeschenktes Getraenk hat keinen Kasten. Eine Packung,
+  // die die Zeile nennt („6er Karton“), bleibt eine Packung: Anzahl und Preis
+  // der Zeile gelten fuer sie, als Flasche kaemen aus 6 x 16 = 96 Glaesern 16,
+  // zum Kartonpreis je Flasche. Die Kastengroesse 20 kommt in der Datenbank
+  // bei einem eingeschenkten Getraenk nicht vor (artikel_eingeschenkt_ohne_kasten);
+  // sie steht hier, damit bewiesen ist, dass weder der Vergleich mit der
+  // Kastengroesse noch die Preisschwelle greift.
+  it('gibt einem eingeschenkten Getraenk mit Packungsvorschlag die Packung, nie den Kasten', () => {
+    const goldkrone = { gebindeGroesse: 20, glaeserJeFlasche: 16 }
+    expect(einheitsvorgabe(posten(5994, 1, 6), goldkrone)).toEqual({ art: 'packung', groesse: 6 })
+    expect(einheitsvorgabe(posten(100, 1, 20), goldkrone)).toEqual({ art: 'packung', groesse: 20 })
+    expect(einheitsvorgabe(posten(5994, 1, 6), { gebindeGroesse: 1, glaeserJeFlasche: 16 })).toEqual({
+      art: 'packung',
+      groesse: 6,
+    })
+  })
+
+  it('gibt einem eingeschenkten Getraenk ohne Packungsvorschlag die Flasche, auch ueber der Preisschwelle', () => {
+    const goldkrone = { gebindeGroesse: 20, glaeserJeFlasche: 16 }
+    expect(einheitsvorgabe(posten(999, 1, null), goldkrone)).toEqual({ art: 'flasche' })
+    expect(einheitsvorgabe(posten(1998, 2, null), { gebindeGroesse: 1, glaeserJeFlasche: 16 })).toEqual({ art: 'flasche' })
+    // Eine „Packung“ mit einer Flasche ist die Flasche; der Kasten, den ein
+    // ganzes Getraenk mit Kastengroesse 1 hier bekaeme, gilt nicht.
+    expect(einheitsvorgabe(posten(999, 1, 1), { gebindeGroesse: 1, glaeserJeFlasche: 16 })).toEqual({ art: 'flasche' })
+  })
+})
+
+// Spez 3.78: Ein gemerkter Kasten (null) an einem eingeschenkten Getraenk
+// stammt aus der Zeit vor der Umstellung, als das Getraenk noch Flaschen je
+// Kasten hatte. Seither ist der Kasten 1, und angewendet waere er still eine
+// Flasche. Er faellt deshalb auf den Packungsvorschlag der Zeile zurueck.
+describe('gemerkteEinheit', () => {
+  const eingeschenkt = { glaeserJeFlasche: 16 }
+  const ganzeFlasche = { glaeserJeFlasche: 1 }
+
+  it('nimmt fuer einen gemerkten Kasten an einem eingeschenkten Getraenk die Vorgabe aus dem Zeilentext', () => {
+    expect(gemerkteEinheit(null, eingeschenkt, 6)).toEqual({ art: 'packung', groesse: 6 })
+    expect(gemerkteEinheit(null, eingeschenkt, null)).toEqual({ art: 'flasche' })
+    expect(gemerkteEinheit(null, eingeschenkt, 1)).toEqual({ art: 'flasche' })
+  })
+
+  it('laesst einen gemerkten Kasten an einem ganzen Getraenk Kasten', () => {
+    expect(gemerkteEinheit(null, ganzeFlasche, 6)).toEqual({ art: 'kasten' })
+    expect(gemerkteEinheit(null, ganzeFlasche, null)).toEqual({ art: 'kasten' })
+  })
+
+  it('laesst eine gemerkte Flasche oder Packung, wie sie ist, auch gegen den Zeilentext', () => {
+    expect(gemerkteEinheit(4, eingeschenkt, 6)).toEqual({ art: 'packung', groesse: 4 })
+    expect(gemerkteEinheit(1, eingeschenkt, 6)).toEqual({ art: 'flasche' })
+    expect(gemerkteEinheit(4, ganzeFlasche, null)).toEqual(einheitAusGroesse(4))
   })
 })
 
@@ -113,7 +169,7 @@ describe('vorschlagAusZetteltext', () => {
   })
 })
 
-const g = (id: string, bezeichnung: string, aktiv = true): ZettelGetraenk => ({ id, bezeichnung, groesse: '0,5 l', gebindeGroesse: 20, aktiv })
+const g = (id: string, bezeichnung: string, aktiv = true): ZettelGetraenk => ({ id, bezeichnung, groesse: '0,5 l', gebindeGroesse: 20, aktiv, glaeserJeFlasche: 1 })
 
 describe('getraenkVorschlaege', () => {
   const alle = [g('g1', 'Mio Mate Banane'), g('g2', 'Club-Mate'), g('g3', 'Pils'), g('g4', 'Mate', false)]
@@ -132,6 +188,7 @@ describe('getraenkVorschlaege', () => {
 describe('einzigerNamensvorschlag (Spez 3.48)', () => {
   const g = (id: string, bezeichnung: string, aktiv = true): ZettelGetraenk => ({
     id, bezeichnung, groesse: '0,5 l', gebindeGroesse: 20, aktiv,
+    glaeserJeFlasche: 1,
   })
 
   it('liefert das eine Getraenk, das der Name nahelegt', () => {
@@ -153,6 +210,7 @@ describe('einzigerNamensvorschlag (Spez 3.48)', () => {
 describe('suchwortAusZeile (Spez 3.42)', () => {
   const g = (id: string, bezeichnung: string, aktiv = true): ZettelGetraenk => ({
     id, bezeichnung, groesse: '0,5 l', gebindeGroesse: 20, aktiv,
+    glaeserJeFlasche: 1,
   })
   const LISTE = [g('c1', 'Carlsberg'), g('c2', 'Carlsberg alkoholfrei'), g('p1', 'Pils')]
 

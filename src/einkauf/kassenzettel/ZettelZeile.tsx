@@ -6,7 +6,7 @@ import { Hakensymbol } from '../../components/Hakensymbol'
 import { Knopf } from '../../components/Knopf'
 import { Getraenkename } from '../../components/Getraenkename'
 import { leseGanzzahl } from '../../lib/ganzzahl'
-import { anzahlBeschriftung, EINHEIT_NAME, preisBeschriftung, sichtbareEinheit, zugangSatz } from '../einheit'
+import { anzahlBeschriftung, EINHEIT_NAME, istEingeschenkt, preisBeschriftung, sichtbareEinheit, zugangSatz } from '../einheit'
 import { vomZettelUebernommen, zeilenStatus } from './pruefen'
 import type { PruefAktion, ZeilenWahl } from './pruefen'
 import type { ZettelGetraenk, ZettelPosten } from './typen'
@@ -209,7 +209,7 @@ function Warenteil({
       )}
 
       {status === 'erkannt' && (
-        <Felder wahl={wahl} kastengroesse={getraenk?.gebindeGroesse ?? null} disabled={disabled} verteile={verteile} />
+        <Felder wahl={wahl} getraenk={getraenk} disabled={disabled} verteile={verteile} />
       )}
 
       <div className="flex flex-wrap items-center gap-3">
@@ -264,19 +264,30 @@ function Warenteil({
  * Einheit, Anzahl und Preis einer erkannten Zeile, Bauform wie
  * „Einkauf erfassen“ (EinkaufNeu.tsx, <fieldset> „Einheit“). Die Texte
  * gehen unveraendert an den Reducer; gelesen wird dort.
+ *
+ * Ein eingeschenktes Getraenk (Spez 3.78) bekommt keine Einheit zur Wahl:
+ * Es hat keinen Kasten und wird in Flaschen gekauft. Die Einheit deutet hier
+ * niemand um. Steht die Zeile auf einer Packung (Packungsgroesse im
+ * Zetteltext, gemerkte Zuordnung, von Hand fuer ein anderes Getraenk),
+ * bleibt sie eine: „Flaschen je Packung“ steht da und laesst sich aendern,
+ * Anzahl und Preis heissen „Anzahl Packungen“ und „Preis je Packung“, und der
+ * Satz darunter zaehlt die Glaeser. Eine Packung mit 1 Flasche ist dasselbe
+ * wie die Flasche. So zeigt die Zeile, was uebernommen wird.
  */
 function Felder({
   wahl,
-  kastengroesse,
+  getraenk,
   disabled,
   verteile,
 }: {
   wahl: ZeilenWahl
-  kastengroesse: number | null
+  getraenk: { gebindeGroesse: number; glaeserJeFlasche: number } | null
   disabled: boolean
   verteile: (a: PruefAktion) => void
 }) {
   const { nr, einheit } = wahl
+  const kastengroesse = getraenk === null ? null : getraenk.gebindeGroesse
+  const eingeschenkt = getraenk !== null && istEingeschenkt(getraenk.glaeserJeFlasche)
   const sichtbar = sichtbareEinheit(einheit, kastengroesse)
   // Ein Getraenk ohne Kasten (Groesse 1) bietet „Kästen oder Kartons“ nicht
   // an: Die Auswahl stuende dort fuer dasselbe wie „Flaschen“.
@@ -285,35 +296,40 @@ function Felder({
   )
   // Die Vorschau bekommt die GESPEICHERTE Einheit: einheit.ts nennt bei
   // Kastengroesse 1 fuer Kasten und Flasche denselben Satz.
-  const vorschau = kastengroesse === null ? '' : zugangSatz(einheit, kastengroesse, leseGanzzahl(wahl.anzahlText.trim()))
+  const vorschau =
+    getraenk === null
+      ? ''
+      : zugangSatz(einheit, getraenk.gebindeGroesse, leseGanzzahl(wahl.anzahlText.trim()), getraenk.glaeserJeFlasche)
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-end gap-3">
-        <fieldset className="flex flex-col">
-          <legend>Einheit</legend>
-          {optionen.map((art) => (
-            <label key={art} className="flex min-h-touch items-center gap-2">
-              <input
-                type="radio"
-                name={`einheit-zettel-${String(nr)}`}
-                value={art}
-                checked={sichtbar === art}
-                disabled={disabled}
-                onChange={() => {
-                  // Die Packung nimmt die Groesse aus dem Feld mit (Ruling 9),
-                  // sonst liefen sichtbarer Text und einheit.groesse auseinander.
-                  verteile({
-                    art: 'einheitSetzen',
-                    nr,
-                    einheit: art === 'packung' ? { art, groesse: leseGanzzahl(wahl.packungText.trim()) } : { art },
-                  })
-                }}
-              />
-              {EINHEIT_NAME[art]}
-            </label>
-          ))}
-        </fieldset>
+        {!eingeschenkt && (
+          <fieldset className="flex flex-col">
+            <legend>Einheit</legend>
+            {optionen.map((art) => (
+              <label key={art} className="flex min-h-touch items-center gap-2">
+                <input
+                  type="radio"
+                  name={`einheit-zettel-${String(nr)}`}
+                  value={art}
+                  checked={sichtbar === art}
+                  disabled={disabled}
+                  onChange={() => {
+                    // Die Packung nimmt die Groesse aus dem Feld mit (Ruling 9),
+                    // sonst liefen sichtbarer Text und einheit.groesse auseinander.
+                    verteile({
+                      art: 'einheitSetzen',
+                      nr,
+                      einheit: art === 'packung' ? { art, groesse: leseGanzzahl(wahl.packungText.trim()) } : { art },
+                    })
+                  }}
+                />
+                {EINHEIT_NAME[art]}
+              </label>
+            ))}
+          </fieldset>
+        )}
 
         {einheit.art === 'packung' && (
           <label className="flex flex-col gap-1">

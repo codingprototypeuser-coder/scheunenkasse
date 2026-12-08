@@ -3,6 +3,7 @@ import {
   anzahlBeschriftung,
   flaschenJeEinheit,
   gebindeGroesseFuer,
+  istEingeschenkt,
   preisBeschriftung,
   sichtbareEinheit,
   zugangSatz,
@@ -82,7 +83,44 @@ describe('zugangSatz', () => {
     [{ art: 'packung', groesse: 1 }, 24, 2, '1 Flasche je Packung. In den Bestand kommen 2 Stück.'],
     [{ art: 'packung', groesse: 0 }, 24, 2, ''],
     [KASTEN, 24, 0, '24 Flaschen je Kasten oder Karton.'],
-  ] as const)('%j bei Kasten %i, Anzahl %j', (einheit, kasten, anzahl, erwartet) => {
-    expect(zugangSatz(einheit, kasten, anzahl)).toBe(erwartet)
+  ] as const)('%j bei Kasten %i, Anzahl %j, ganze Flasche', (einheit, kasten, anzahl, erwartet) => {
+    expect(zugangSatz(einheit, kasten, anzahl, 1)).toBe(erwartet)
+  })
+
+  // Spez 3.78: Ein Stueck im Bestand ist ein Glas, eine Flasche bringt so
+  // viele Stueck, wie sie Glaeser hat (wareneingang_buchen rechnet dasselbe).
+  // Ein eingeschenktes Getraenk hat Kastengroesse 1
+  // (artikel_eingeschenkt_ohne_kasten), Kasten und Flasche sagen also
+  // dasselbe wie am Bildschirm „Flaschen“.
+  it.each([
+    [FLASCHE, 1, 2, 'Aus der Flasche eingeschenkt, 16 Gläser je Flasche. In den Bestand kommen 32 Stück.'],
+    [KASTEN, 1, 2, 'Aus der Flasche eingeschenkt, 16 Gläser je Flasche. In den Bestand kommen 32 Stück.'],
+    [FLASCHE, 1, null, 'Aus der Flasche eingeschenkt, 16 Gläser je Flasche.'],
+    [FLASCHE, 1, 0, 'Aus der Flasche eingeschenkt, 16 Gläser je Flasche.'],
+    // Eine Packung, die an der Zeile steht (vom Kassenzettel, gemerkt, von
+    // Hand fuer ein anderes Getraenk), bleibt eine Packung; die Datenbank
+    // bucht sie richtig, Anzahl mal Flaschen mal Glaeser. „Goldkrone 6er
+    // Karton“ bringt 96 Glaeser, nicht 16.
+    [{ art: 'packung', groesse: 6 }, 1, 1, 'Aus der Flasche eingeschenkt, 16 Gläser je Flasche. In den Bestand kommen 96 Stück.'],
+    [{ art: 'packung', groesse: 2 }, 1, 1, 'Aus der Flasche eingeschenkt, 16 Gläser je Flasche. In den Bestand kommen 32 Stück.'],
+    [{ art: 'packung', groesse: 1 }, 1, 3, 'Aus der Flasche eingeschenkt, 16 Gläser je Flasche. In den Bestand kommen 48 Stück.'],
+    [{ art: 'packung', groesse: null }, 1, 1, ''],
+  ] as const)('%j eingeschenkt mit 16 Gläsern, Anzahl %j', (einheit, kasten, anzahl, erwartet) => {
+    expect(zugangSatz(einheit, kasten, anzahl, 16)).toBe(erwartet)
+  })
+
+  it('nennt die Gläser je Flasche, wie sie am Getränk stehen', () => {
+    expect(zugangSatz(FLASCHE, 1, 3, 20)).toBe(
+      'Aus der Flasche eingeschenkt, 20 Gläser je Flasche. In den Bestand kommen 60 Stück.',
+    )
+  })
+})
+
+describe('istEingeschenkt', () => {
+  it('heisst: mehr als ein Glas je Flasche; ohne Getraenk nicht', () => {
+    expect(istEingeschenkt(16)).toBe(true)
+    expect(istEingeschenkt(2)).toBe(true)
+    expect(istEingeschenkt(1)).toBe(false)
+    expect(istEingeschenkt(null)).toBe(false)
   })
 })

@@ -15,11 +15,11 @@ const LIEFERUNG_SPALTEN_GEFILTERT =
   'id,lieferant_id,lieferdatum,summe_cent,lieferant(name),' +
   'wareneingang_position!inner(id,artikel_id)'
 
-// Die neun Spalten der Sicht als Kopie. einkaufspreis_cent steht bewusst nicht
+// Die zehn Spalten der Sicht als Kopie. einkaufspreis_cent steht bewusst nicht
 // darin — die Rolle benutzer darf die Spalte nicht lesen.
 const VORSCHLAG_SPALTEN =
   'artikel_id,bezeichnung,groesse,bestand,mindestbestand,zielbestand,' +
-  'gebinde_groesse,stammdaten_gepflegt,bestellmenge_gebinde'
+  'gebinde_groesse,stammdaten_gepflegt,bestellmenge_gebinde,glaeser_je_flasche'
 
 interface Protokoll {
   tabelle?: string
@@ -295,16 +295,23 @@ describe('ladeBestellvorschlag', () => {
     expect(protokoll.orderAufrufe).toEqual([['bezeichnung', { ascending: true }]])
   })
 
-  it('faltet alle neun Spalten und laesst die fehlende Bestellmenge null', async () => {
+  it('faltet alle zehn Spalten und laesst die fehlende Bestellmenge null', async () => {
     const { client } = fakeClient({
       data: [{
         artikel_id: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', bestand: 10,
         mindestbestand: 50, zielbestand: 0, gebinde_groesse: 24,
-        stammdaten_gepflegt: false, bestellmenge_gebinde: null,
+        stammdaten_gepflegt: false, bestellmenge_gebinde: null, glaeser_je_flasche: 1,
+      }, {
+        // Spez 3.78: ein eingeschenktes Getraenk. Die Sicht zaehlt die
+        // Bestellmenge dann in Flaschen; die Datenschicht reicht sie und die
+        // Glaeser je Flasche unveraendert durch.
+        artikel_id: 'a2', bezeichnung: 'Goldkrone', groesse: '0,7 l', bestand: 5,
+        mindestbestand: 16, zielbestand: 32, gebinde_groesse: 1,
+        stammdaten_gepflegt: true, bestellmenge_gebinde: 2, glaeser_je_flasche: 16,
       }],
       error: null,
     })
-    // toEqual ueber das VOLLE Objekt: Neun Felder werden von snake_case nach
+    // toEqual ueber das VOLLE Objekt: Zehn Felder werden von snake_case nach
     // camelCase umgehaengt, und eine vertauschte Zuordnung (bestand <->
     // mindestbestand) waere an zwei Einzelpruefungen vorbeigelaufen. Die
     // Werte sind deshalb paarweise verschieden gewaehlt.
@@ -320,6 +327,18 @@ describe('ladeBestellvorschlag', () => {
       // null heisst "nicht berechenbar" und darf nicht zu 0 werden — 0 hiesse
       // "nichts bestellen".
       bestellmengeGebinde: null,
+      glaeserJeFlasche: 1,
+    }, {
+      artikelId: 'a2',
+      bezeichnung: 'Goldkrone',
+      groesse: '0,7 l',
+      bestand: 5,
+      mindestbestand: 16,
+      zielbestand: 32,
+      gebindeGroesse: 1,
+      stammdatenGepflegt: true,
+      bestellmengeGebinde: 2,
+      glaeserJeFlasche: 16,
     }])
   })
 
@@ -349,7 +368,15 @@ describe('ladeEinkaufBeleg (Spez 3.31)', () => {
         person: 'Brian', ware_cent: 3300, pfand_cent: 660, pfand_unvollstaendig: true, leergut_cent: null,
         positionen: [{
           artikel_id: 'a1', bezeichnung: 'Radler', groesse: '0,5 l', anzahl_gebinde: 2, gebinde_groesse: 20,
-          preis_je_gebinde_cent: 1000, preis_je_flasche_cent: 50, pfand_cent: 660, artikelnummern: null,
+          preis_je_gebinde_cent: 1000, preis_je_flasche_cent: 50, glaeser_je_flasche: 1,
+          preis_je_stueck_cent: 50, pfand_cent: 660, artikelnummern: null,
+        }, {
+          // Spez 3.78: eingeschenkt, 16 Glaeser je Flasche. Preis je Flasche
+          // und je Stueck (Glas) unterscheiden sich; beide rechnet die
+          // Datenbank, die Datenschicht reicht sie nur durch.
+          artikel_id: 'a2', bezeichnung: 'Goldkrone', groesse: '0,7 l', anzahl_gebinde: 2, gebinde_groesse: 1,
+          preis_je_gebinde_cent: 960, preis_je_flasche_cent: 960, glaeser_je_flasche: 16,
+          preis_je_stueck_cent: 60, pfand_cent: null, artikelnummern: ['4711'],
         }],
       },
       error: null,
@@ -362,7 +389,12 @@ describe('ladeEinkaufBeleg (Spez 3.31)', () => {
       person: 'Brian', wareCent: 3300, pfandCent: 660, pfandUnvollstaendig: true, leergutCent: null,
       positionen: [{
         artikelId: 'a1', bezeichnung: 'Radler', groesse: '0,5 l', anzahlGebinde: 2, gebindeGroesse: 20,
-        preisJeGebindeCent: 1000, preisJeFlascheCent: 50, pfandCent: 660, artikelnummern: [],
+        preisJeGebindeCent: 1000, preisJeFlascheCent: 50, glaeserJeFlasche: 1, preisJeStueckCent: 50,
+        pfandCent: 660, artikelnummern: [],
+      }, {
+        artikelId: 'a2', bezeichnung: 'Goldkrone', groesse: '0,7 l', anzahlGebinde: 2, gebindeGroesse: 1,
+        preisJeGebindeCent: 960, preisJeFlascheCent: 960, glaeserJeFlasche: 16, preisJeStueckCent: 60,
+        pfandCent: null, artikelnummern: ['4711'],
       }],
     })
   })

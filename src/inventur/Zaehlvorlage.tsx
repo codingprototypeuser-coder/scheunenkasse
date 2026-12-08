@@ -36,6 +36,21 @@ export const ZAEHL_ERKLAERUNG = 'Einzelne Flaschen zählen. 3 volle Kästen zu 2
 
 export const NEU_ZU_ZAEHLEN_SATZ = 'Der Bestand hat sich seit dem Zählen geändert. Bitte erneut zählen.'
 
+/**
+ * Der Zaehlhinweis eines eingeschenkten Getraenks (Spez 3.78): Ein Stueck im
+ * Bestand ist dort ein Glas, gezaehlt wird also in Glaesern. Er steht neben
+ * ZAEHL_ERKLAERUNG und ersetzt sie nicht.
+ *
+ * Ein Baustein und keine Funktion, weil diese Datei Komponenten exportiert
+ * (.oxlintrc.json: neben Komponenten nur Konstanten). Er traegt nur den
+ * Text; Absatz, Kennung und aria-describedby haelt die Stelle, die ihn zeigt
+ * (Nachzaehlen, Inventur, Zaehlliste, Bruchdialog). Ob er ueberhaupt steht,
+ * entscheidet sie ebenfalls: nur bei glaeserJeFlasche > 1.
+ */
+export function GlaeserZaehlhinweis({ glaeserJeFlasche }: { glaeserJeFlasche: number }) {
+  return <>{`In Gläsern zählen: Eine volle Flasche sind ${glaeserJeFlasche}.`}</>
+}
+
 export function Zaehlvorlage({
   zeilen, eingaben, onEingabe, onStimmt, gesperrt, neuZuZaehlen, sperrgrundId,
 }: {
@@ -49,6 +64,9 @@ export function Zaehlvorlage({
 }) {
   const werk = zaehlwerk(zeilen, eingaben)
   const erklaerungId = useId()
+  // Ein useId fuer alle Glas-Hinweise; die Artikelkennung macht ihn je Zeile
+  // eindeutig (kein Hook in der Schleife).
+  const glasHinweisBasis = useId()
 
   return (
     <div className="flex flex-col gap-3">
@@ -70,6 +88,15 @@ export function Zaehlvorlage({
           const text = eingaben[z.artikelId] ?? ''
           const unlesbar = istUnlesbar(text)
           const geaendert = neuZuZaehlen.has(z.artikelId)
+          // Spez 3.78: Bei einem eingeschenkten Getraenk zaehlt die Zeile
+          // Glaeser. Der Hinweis steht unter der Zeile und haengt per
+          // aria-describedby am Feld, zwischen der Erklaerung und dem
+          // Sperrgrund. Bei ganzen Flaschen gibt es ihn nicht.
+          const eingeschenkt = z.glaeserJeFlasche > 1
+          const glasHinweisId = `${glasHinweisBasis}-${z.artikelId}`
+          const beschreibung = [erklaerungId, eingeschenkt ? glasHinweisId : null, unlesbar ? sperrgrundId : null]
+            .filter((id) => id !== null)
+            .join(' ')
           return (
             <li key={z.artikelId} aria-label={name} className="flex flex-col gap-1 border-b border-rand py-2">
               <div className="flex flex-wrap items-center gap-3">
@@ -94,7 +121,7 @@ export function Zaehlvorlage({
                     value={text}
                     disabled={gesperrt}
                     aria-invalid={unlesbar}
-                    aria-describedby={unlesbar ? `${erklaerungId} ${sperrgrundId}` : erklaerungId}
+                    aria-describedby={beschreibung}
                     onChange={(e) => onEingabe(z.artikelId, e.target.value)}
                     className={`w-16 rounded-kachel border px-3 py-2 font-zahl tabular-nums ${
                       unlesbar ? 'border-gefahr' : 'border-rand'
@@ -118,6 +145,13 @@ export function Zaehlvorlage({
                   <Hakensymbol />
                 </Knopf>
               </div>
+              {/* Ausserhalb der <label>: darin gehoerte der Satz zum Namen
+                  des Feldes. */}
+              {eingeschenkt && (
+                <p id={glasHinweisId} className="text-sm text-text-schwach">
+                  <GlaeserZaehlhinweis glaeserJeFlasche={z.glaeserJeFlasche} />
+                </p>
+              )}
               {geaendert && <p className="text-sm text-warnung">{NEU_ZU_ZAEHLEN_SATZ}</p>}
             </li>
           )

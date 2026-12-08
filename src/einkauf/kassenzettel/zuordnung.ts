@@ -6,6 +6,7 @@
 
 import { artikelName } from '../../lib/artikelname'
 import { enthaeltAlle, suchwoerter } from '../../lib/suche'
+import { istEingeschenkt } from '../einheit'
 import type { Einheit } from '../typen'
 import { ohneRand, packungAusText } from './zeile'
 import type { GemerkteZuordnung, ZettelGetraenk, ZettelPosten } from './typen'
@@ -65,6 +66,39 @@ export function einheitAusGroesse(gebindeGroesse: number | null): Einheit {
 }
 
 /**
+ * Die Einheit eines eingeschenkten Getraenks (Spez 3.78): mit Packungsvorschlag
+ * N > 1 die Packung mit N Flaschen, sonst die Flasche, nie der Kasten.
+ */
+export function eingeschenkteEinheit(packungsvorschlag: number | null): Einheit {
+  return packungsvorschlag !== null && packungsvorschlag > 1
+    ? { art: 'packung', groesse: packungsvorschlag }
+    : { art: 'flasche' }
+}
+
+/**
+ * Die Einheit einer gemerkten Zuordnung (`gebindeGroesse` wie in
+ * einheitAusGroesse), angewendet auf eine Zeile mit `packungsvorschlag`.
+ *
+ * Ein gemerkter Kasten (null) an einem eingeschenkten Getraenk traegt keine
+ * brauchbare Groesse mehr: Gemerkt wurde er, als das Getraenk noch Flaschen
+ * je Kasten hatte, und seit der Umstellung ist der Kasten 1 (Spez 3.78).
+ * Angewendet machte er still eine Flasche daraus, aus „6er Karton 59,94“
+ * also 16 statt 96 Glaeser zum Kartonpreis je Flasche. Dort gilt deshalb die
+ * Vorgabe aus dem Zeilentext. Eine gemerkte Flasche oder Packung traegt ihre
+ * Groesse selbst und bleibt, wie sie ist.
+ */
+export function gemerkteEinheit(
+  gebindeGroesse: number | null,
+  getraenk: { glaeserJeFlasche: number },
+  packungsvorschlag: number | null,
+): Einheit {
+  if (gebindeGroesse === null && istEingeschenkt(getraenk.glaeserJeFlasche)) {
+    return eingeschenkteEinheit(packungsvorschlag)
+  }
+  return einheitAusGroesse(gebindeGroesse)
+}
+
+/**
  * Ab diesem Einzelpreis (Cent) gilt eine Zeile ohne Packungshinweis als
  * Kasten. Exportiert, weil „Getränk neu anlegen“ (KassenzettelErfassung,
  * alsKasten) dieselbe Grenze zieht; eine zweite Fassung liefe auseinander.
@@ -78,11 +112,28 @@ export function einzelpreisCent(posten: ZettelPosten): number {
 
 /**
  * Die vorgeschlagene Einheit einer Zeile ohne gemerkte Zuordnung.
- * Mit Packungsvorschlag: gleich der Kastengroesse ist Kasten, sonst Packung.
- * Ohne: Kastengroesse 1 ist Flasche, sonst entscheidet der Einzelpreis
- * (Betrag durch Menge, ganzzahlig) ab 500 Cent fuer Kasten, darunter Flasche.
+ *
+ * Ein eingeschenktes Getraenk (Spez 3.78) hat keinen Kasten (Kastengroesse 1)
+ * und wird in Flaschen gekauft: Mit Packungsvorschlag N > 1 gilt die Packung
+ * mit N Flaschen, sonst die Flasche, nie der Kasten. Die Preisschwelle gilt
+ * dort nicht, eine Flasche Schnaps kostet leicht mehr als 5 €. Die Packung
+ * bleibt stehen, weil Anzahl und Preis der Zeile fuer sie gelten: Aus
+ * „Goldkrone 6er Karton 59,94“ eine Flasche zu machen, braechte 16 statt 96
+ * Glaeser in den Bestand und fuehrte den Kartonpreis als Einkaufspreis je
+ * Flasche fort, den jeder Bon einfriert. Die Datenbank bucht eine Packung an
+ * einem eingeschenkten Getraenk richtig (Anzahl mal Flaschen mal Glaeser).
+ *
+ * Sonst mit Packungsvorschlag: gleich der Kastengroesse ist Kasten, sonst
+ * Packung. Ohne: Kastengroesse 1 ist Flasche, sonst entscheidet der
+ * Einzelpreis (Betrag durch Menge, ganzzahlig) ab 500 Cent fuer Kasten,
+ * darunter Flasche.
  */
-export function einheitsvorgabe(posten: ZettelPosten, kastengroesse: number): Einheit {
+export function einheitsvorgabe(
+  posten: ZettelPosten,
+  getraenk: { gebindeGroesse: number; glaeserJeFlasche: number },
+): Einheit {
+  if (istEingeschenkt(getraenk.glaeserJeFlasche)) return eingeschenkteEinheit(posten.packungsvorschlag)
+  const kastengroesse = getraenk.gebindeGroesse
   if (posten.packungsvorschlag !== null) {
     return posten.packungsvorschlag === kastengroesse
       ? { art: 'kasten' }

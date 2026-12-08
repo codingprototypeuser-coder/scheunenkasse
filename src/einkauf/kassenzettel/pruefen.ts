@@ -31,7 +31,7 @@ import type {
 import { SPERRSATZ } from './uebernahme'
 import type { Uebernahme, UebernahmeZeile } from './uebernahme'
 import { vorlageVon } from './vorlagen'
-import { einheitAusGroesse } from './zuordnung'
+import { einheitAusGroesse, gemerkteEinheit } from './zuordnung'
 
 /** Die Saetze am „Übernehmen“, in der Reihenfolge, in der sie stehen. */
 export const PRUEF_SATZ = Object.freeze({
@@ -69,6 +69,13 @@ export interface ZeilenWahl {
    */
   korrektur: ZettelPosten['korrektur']
   /**
+   * Der Packungsvorschlag aus dem Zeilentext (ZettelPosten.packungsvorschlag),
+   * fest seit startZustand und aus demselben Grund wie `korrektur` hier: Ein
+   * gemerkter Kasten an einem eingeschenkten Getraenk faellt in
+   * zuordnungenAnwenden auf ihn zurueck (gemerkteEinheit, Spez 3.78).
+   */
+  packungsvorschlag: ZettelPosten['packungsvorschlag']
+  /**
    * Weggelassen durch „Offene weglassen“ und seither nicht angefasst
    * (Task-16-Ruling 11). Die Sammelaktion ist KEINE Wahl von Hand: Eine
    * spaetere Antwort mit den Zuordnungen bewertet die Zeile neu, sonst
@@ -94,7 +101,12 @@ export type PruefAktion =
   | { art: 'lieferantWaehlen'; lieferantId: string }
   | { art: 'lieferdatumSetzen'; datum: string }
   | { art: 'zuordnungenAnwenden'; lieferantId: string; antwort: ZuordnungenAntwort; getraenke: readonly ZettelGetraenk[] }
-  | { art: 'getraenkWaehlen'; nr: number; artikelId: string; einheitVorgabe: Einheit }
+  /**
+   * `eingeschenkt`: das gewaehlte Getraenk wird aus der Flasche eingeschenkt
+   * (Spez 3.78). Der Aufrufer weiss es aus dem Getraenk; der Reducer kennt
+   * die Getraenke nicht.
+   */
+  | { art: 'getraenkWaehlen'; nr: number; artikelId: string; einheitVorgabe: Einheit; eingeschenkt: boolean }
   | { art: 'weglassen'; nr: number }
   | { art: 'offeneWeglassen' }
   | { art: 'weggelasseneAufnehmen' }
@@ -184,6 +196,7 @@ function startWahl(posten: ZettelPosten): ZeilenWahl {
     merken: true,
     korrekturAngenommen: false,
     korrektur: posten.korrektur,
+    packungsvorschlag: posten.packungsvorschlag,
     sammelWeggelassen: false,
   }
 }
@@ -215,11 +228,29 @@ export function pruefReducer(zustand: PruefZustand, aktion: PruefAktion): PruefZ
     case 'getraenkWaehlen':
       // Wer ein Getraenk waehlt, nimmt die Zeile auf; sonst taete der Klick
       // auf einer weggelassenen Zeile sichtbar nichts.
-      return aendereZeile(zustand, aktion.nr, (wahl) =>
-        mitEinheit(
-          { ...wahl, artikelId: aktion.artikelId, weggelassen: false, herkunft: 'hand', sammelWeggelassen: false },
-          wahl.einheitVonHand ? wahl.einheit : aktion.einheitVorgabe,
-        ))
+      //
+      // Eine Einheit von Hand bleibt beim Wechsel stehen, ausser einem Kasten
+      // beim Wechsel auf ein eingeschenktes Getraenk (Spez 3.78). Dort gibt es
+      // keinen Kasten: Er erschiene als „Flaschen“ mit denselben Zahlen, aus
+      // „6er Karton 59,94“ also 16 statt 96 Glaeser zum Kartonpreis je
+      // Flasche, und die Wahl der Einheit, mit der man es berichtigen
+      // koennte, fehlt dort. Die Zeile nimmt dann die Vorgabe aus ihrem Text,
+      // wie ein gemerkter Kasten (gemerkteEinheit). Flasche und Packung
+      // tragen ihre Groesse selbst und bleiben.
+      return aendereZeile(zustand, aktion.nr, (wahl) => {
+        const behalten = wahl.einheitVonHand && !(aktion.eingeschenkt && wahl.einheit.art === 'kasten')
+        return mitEinheit(
+          {
+            ...wahl,
+            artikelId: aktion.artikelId,
+            weggelassen: false,
+            herkunft: 'hand',
+            sammelWeggelassen: false,
+            einheitVonHand: behalten,
+          },
+          behalten ? wahl.einheit : aktion.einheitVorgabe,
+        )
+      })
 
     case 'weglassen':
       return aendereZeile(zustand, aktion.nr, (wahl) => ({
@@ -363,7 +394,9 @@ function wendeZuordnungenAn(
       herkunft: 'gemerkt',
       sammelWeggelassen: false,
     }
-    return gesetzt.einheitVonHand ? gesetzt : mitEinheit(gesetzt, einheitAusGroesse(treffer.gebindeGroesse))
+    return gesetzt.einheitVonHand
+      ? gesetzt
+      : mitEinheit(gesetzt, gemerkteEinheit(treffer.gebindeGroesse, getraenk, wahl.packungsvorschlag))
   })
   return { ...zustand, zeilen, zuordnungen: { lieferantId: aktion.lieferantId, antwort } }
 }

@@ -49,6 +49,12 @@ export interface BestandZeile {
   negativ: boolean
   /** Ruling R2: nur fuer die Zaehlmaske (Aufgabe 17). Aufgabe 16 laesst das Feld liegen. */
   aktiv: boolean
+  /**
+   * Glaeser je Flasche (Spez 3.78). 1 = als ganze Flasche verkauft; groesser
+   * 1 = eingeschenkt, dann zaehlen menge und mindestbestand GLAESER. Fuer
+   * Zaehlen, Inventur und Bruch, damit die Seiten das sagen koennen.
+   */
+  glaeserJeFlasche: number
 }
 
 /**
@@ -67,6 +73,7 @@ interface BestandRohzeile {
   groesse: string | null
   mindestbestand: number
   aktiv: boolean
+  glaeser_je_flasche: number
   kategorie: { bezeichnung: string } | null
   artikel_bestand: { menge: number } | null
 }
@@ -75,10 +82,11 @@ interface BestandRohzeile {
  * Spaltenliste einzeln, ohne Leerzeichen nach dem Komma (Form wie in
  * artikel.ts, weil auch hier eingebettet wird) und ohne einkaufspreis_cent.
  * `kategorie_id` fehlt bewusst: BestandZeile fuehrt keine Kategoriekennung,
- * nur den Namen.
+ * nur den Namen. glaeser_je_flasche (Spez 3.78) hat eigenes Leserecht fuer
+ * authenticated (20261207100000_glaeser_je_flasche_schema.sql).
  */
 const BESTAND_SPALTEN =
-  'id,bezeichnung,groesse,mindestbestand,aktiv,kategorie(bezeichnung),artikel_bestand(menge)'
+  'id,bezeichnung,groesse,mindestbestand,aktiv,glaeser_je_flasche,kategorie(bezeichnung),artikel_bestand(menge)'
 
 function zuBestandZeile(zeile: BestandRohzeile): BestandZeile {
   // FEHLENDE EINBETTUNG HEISST 0, NICHT "UNBEKANNT". Der Bestand ist die Summe
@@ -124,6 +132,7 @@ function zuBestandZeile(zeile: BestandRohzeile): BestandZeile {
     // (src/data/bestandLive.ts), damit der Live-Bestand dieselbe rechnet.
     ...bestandsmarken(menge, zeile.mindestbestand),
     aktiv: zeile.aktiv,
+    glaeserJeFlasche: zeile.glaeser_je_flasche,
   }
 }
 

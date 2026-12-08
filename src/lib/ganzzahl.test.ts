@@ -130,6 +130,46 @@ describe('leseZahlenfeld', () => {
   it('laesst die Grenze selbst gelten', () => {
     expect(leseZahlenfeld('0', 0, 0)).toEqual({ ok: true, wert: 0 })
   })
+
+  it('kennt ohne Obergrenze keine Grenze nach oben', () => {
+    // Das bisherige Verhalten: Ohne vierten Wert zieht die Datenbank die
+    // obere Grenze (Ruling R62), nicht der Leser.
+    expect(leseZahlenfeld('5000', 1, 1)).toEqual({ ok: true, wert: 5000 })
+  })
+})
+
+/**
+ * Die Obergrenze (Spez 3.78, "Gläser je Flasche" 2 bis 1000). Mit ihr gelten
+ * BEIDE Grenzen, und der Satz nennt beide (ganzzahlBereichSatz), auch wenn
+ * die Zahl unter der unteren liegt: Wer "1" tippt, soll gleich lesen, wie
+ * weit es geht.
+ */
+describe('leseZahlenfeld mit Obergrenze', () => {
+  const BEREICH_SATZ = 'Bitte eine ganze Zahl von 2 bis 1000 eingeben.'
+
+  it('weist eine Zahl ueber der Obergrenze mit dem Bereichssatz ab', () => {
+    expect(leseZahlenfeld('1001', 2, 2, 1000)).toEqual({ ok: false, satz: BEREICH_SATZ })
+  })
+
+  it('weist eine Zahl unter der Untergrenze mit demselben Bereichssatz ab', () => {
+    expect(leseZahlenfeld('1', 2, 2, 1000)).toEqual({ ok: false, satz: BEREICH_SATZ })
+  })
+
+  it('laesst beide Grenzen selbst gelten', () => {
+    expect(leseZahlenfeld('2', 2, 2, 1000)).toEqual({ ok: true, wert: 2 })
+    expect(leseZahlenfeld('1000', 2, 2, 1000)).toEqual({ ok: true, wert: 1000 })
+  })
+
+  it('beanstandet eine unlesbare Eingabe weiter mit dem Haussatz', () => {
+    // Eine Schreibweise ist kein Bereich: "1e2" ist keine Zahl ausserhalb von
+    // 2 bis 1000, sondern gar keine.
+    expect(leseZahlenfeld('1e2', 2, 2, 1000)).toEqual({ ok: false, satz: GANZZAHL_SATZ })
+  })
+
+  it('gibt bei leerem Feld weiter die Ruecklage', () => {
+    // Ob ein leeres Feld Pflicht verletzt, entscheidet der Aufrufer.
+    expect(leseZahlenfeld('  ', 2, 2, 1000)).toEqual({ ok: true, wert: 2 })
+  })
 })
 
 describe('satzZumZahlenfeld', () => {
@@ -139,5 +179,12 @@ describe('satzZumZahlenfeld', () => {
 
   it('liefert null bei gueltiger Eingabe', () => {
     expect(satzZumZahlenfeld('3', 0, 0)).toBeNull()
+  })
+
+  it('reicht die Obergrenze durch', () => {
+    expect(satzZumZahlenfeld('1001', 2, 2, 1000)).toBe(
+      'Bitte eine ganze Zahl von 2 bis 1000 eingeben.',
+    )
+    expect(satzZumZahlenfeld('16', 2, 2, 1000)).toBeNull()
   })
 })

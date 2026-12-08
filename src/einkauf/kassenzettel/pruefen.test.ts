@@ -36,9 +36,9 @@ const H_LADEN = 'Gemerkt wird diesmal nichts, weil die gemerkten Zuordnungen nic
 const H_KONFLIKT = 'Zwei Zeilen mit gleichem Text sind verschieden zugeordnet und werden deshalb nicht gemerkt.'
 
 // g1 aktiv mit Kastengroesse 24, g2 aktiv mit Kastengroesse 1, g9 inaktiv.
-const G1: ZettelGetraenk = { id: 'g1', bezeichnung: 'Pils', groesse: '0,5 l', gebindeGroesse: 24, aktiv: true }
-const G2: ZettelGetraenk = { id: 'g2', bezeichnung: 'Mineralwasser still', groesse: '1,5 l', gebindeGroesse: 1, aktiv: true }
-const G9: ZettelGetraenk = { id: 'g9', bezeichnung: 'Alte Brause', groesse: null, gebindeGroesse: 12, aktiv: false }
+const G1: ZettelGetraenk = { id: 'g1', bezeichnung: 'Pils', groesse: '0,5 l', gebindeGroesse: 24, aktiv: true, glaeserJeFlasche: 1 }
+const G2: ZettelGetraenk = { id: 'g2', bezeichnung: 'Mineralwasser still', groesse: '1,5 l', gebindeGroesse: 1, aktiv: true, glaeserJeFlasche: 1 }
+const G9: ZettelGetraenk = { id: 'g9', bezeichnung: 'Alte Brause', groesse: null, gebindeGroesse: 12, aktiv: false, glaeserJeFlasche: 1 }
 const GETRAENKE: readonly ZettelGetraenk[] = [G1, G2, G9]
 const KASTENGROESSEN = new Map(GETRAENKE.map((g) => [g.id, g.gebindeGroesse]))
 
@@ -70,11 +70,12 @@ const anwenden = (
   schluessel: (string | null)[] = LIDL_SCHLUESSEL,
 ): PruefAktion => ({ art: 'zuordnungenAnwenden', lieferantId, antwort: { schluessel, zuordnungen }, getraenke: GETRAENKE })
 
-const waehle = (nr: number, artikelId: string, einheitVorgabe: Einheit = KASTEN): PruefAktion => ({
+const waehle = (nr: number, artikelId: string, einheitVorgabe: Einheit = KASTEN, eingeschenkt = false): PruefAktion => ({
   art: 'getraenkWaehlen',
   nr,
   artikelId,
   einheitVorgabe,
+  eingeschenkt,
 })
 
 const start = (z: GelesenerZettel = LIDL, lieferantId = 'l1'): PruefZustand =>
@@ -121,6 +122,7 @@ describe('startZustand', () => {
       merken: true,
       korrekturAngenommen: false,
       korrektur: null,
+      packungsvorschlag: null,
       sammelWeggelassen: false,
     })
   })
@@ -242,11 +244,81 @@ describe('zuordnungenAnwenden', () => {
     expect(fuehreAus(start(), anwenden('l1', ANTWORT_LIDL)).vonHandGeaendert).toBe(false)
   })
 
+  // Spez 3.78: Ein Kasten, gemerkt, als Goldkrone noch 6 Flaschen je Karton
+  // hatte, waere seit der Umstellung auf eingeschenkt (Kasten 1) still eine
+  // Flasche: 16 statt 96 Glaeser zum Kartonpreis je Flasche. Die Zeile nimmt
+  // dort die Vorgabe aus ihrem Text; „Merken“ schreibt die Packung darueber.
+  describe('gemerkter Kasten an einem eingeschenkten Getraenk (Spez 3.78)', () => {
+    const GK: ZettelGetraenk = { id: 'gk', bezeichnung: 'Goldkrone', groesse: '0,7 l', gebindeGroesse: 1, aktiv: true, glaeserJeFlasche: 16 }
+    const MIT_GK: readonly ZettelGetraenk[] = [...GETRAENKE, GK]
+    const ZWEI_ZEILEN = zettel('EUR', 'Goldkrone 6er Karton 59,94', 'Goldkrone 0,7l 9,99', 'Summe 69,93')
+    const mitGk = (zuordnungen: GemerkteZuordnung[]): PruefAktion => ({
+      art: 'zuordnungenAnwenden',
+      lieferantId: 'l1',
+      antwort: { schluessel: ['karton', 'flasche'], zuordnungen },
+      getraenke: MIT_GK,
+    })
+
+    it('faellt auf den Zeilentext zurueck: Packung 6 beim Karton, sonst Flasche', () => {
+      const z = fuehreAus(start(ZWEI_ZEILEN), mitGk([gemerkt('karton', 'gk', null), gemerkt('flasche', 'gk', null)]))
+      expect(z.zeilen[0]).toMatchObject({ artikelId: 'gk', herkunft: 'gemerkt', einheit: packung(6), packungText: '6', einheitVonHand: false })
+      expect(z.zeilen[1]).toMatchObject({ artikelId: 'gk', herkunft: 'gemerkt', einheit: FLASCHE })
+      expect(merkAuftrag(z, ZWEI_ZEILEN, MIT_GK, false).auftrag?.merken).toEqual([
+        { zetteltext: 'Goldkrone 6er Karton', artikelId: 'gk', gebindeGroesse: 6 },
+      ])
+    })
+
+    it('eine gemerkte Packung bleibt die gemerkte Packung', () => {
+      const z = fuehreAus(start(ZWEI_ZEILEN), mitGk([gemerkt('karton', 'gk', 4)]))
+      expect(z.zeilen[0]).toMatchObject({ artikelId: 'gk', einheit: packung(4), packungText: '4' })
+    })
+
+    it('an einem ganzen Getraenk bleibt der gemerkte Kasten Kasten', () => {
+      const z = fuehreAus(start(ZWEI_ZEILEN), mitGk([gemerkt('karton', 'g1', null)]))
+      expect(z.zeilen[0]).toMatchObject({ artikelId: 'g1', einheit: KASTEN })
+    })
+  })
+
   it('ordnet Schluessel nach Position und Aktionen nach nr (Wasser: Index 1, nr 2)', () => {
     const z = fuehreAus(start(MIT_COUPON), anwenden('l1', [gemerkt('wasser', 'g2', 1)], ['cola', 'wasser']))
     expect(z.zeilen.map((w) => [w.nr, w.schluessel, w.artikelId])).toEqual([[0, 'cola', null], [2, 'wasser', 'g2']])
     const weg = pruefReducer(z, { art: 'weglassen', nr: 2 })
     expect(weg.zeilen.map(zeilenStatus)).toEqual(['offen', 'weggelassen'])
+  })
+})
+
+// Spez 3.78: Ein Kasten von Hand weicht beim Wechsel auf ein eingeschenktes
+// Getraenk der Vorgabe aus dem Zeilentext, wie ein gemerkter Kasten. Sonst
+// erschiene er als „Flaschen“ mit denselben Zahlen (16 statt 96 Glaeser), und
+// die Wahl der Einheit fehlt dort. Flasche und Packung von Hand bleiben.
+describe('getraenkWaehlen auf ein eingeschenktes Getraenk (Spez 3.78)', () => {
+  const KARTON = zettel('EUR', 'Goldkrone 6er Karton 59,94', 'Summe 59,94')
+  const nr = start(KARTON).zeilen[0]?.nr ?? fehlt()
+  const nachHand = (einheit: Einheit) =>
+    fuehreAus(start(KARTON), waehle(nr, 'g1'), { art: 'einheitSetzen', nr, einheit })
+
+  it('ein Kasten von Hand nimmt die Vorgabe aus dem Zeilentext', () => {
+    const z = pruefReducer(nachHand(KASTEN), waehle(nr, 'gk', packung(6), true))
+    expect(z.zeilen[0]).toMatchObject({ artikelId: 'gk', einheit: packung(6), packungText: '6', einheitVonHand: false, herkunft: 'hand' })
+  })
+
+  it('eine Packung oder Flasche von Hand bleibt', () => {
+    expect(pruefReducer(nachHand(packung(4)), waehle(nr, 'gk', packung(6), true)).zeilen[0]).toMatchObject({
+      einheit: packung(4),
+      einheitVonHand: true,
+    })
+    expect(pruefReducer(nachHand(FLASCHE), waehle(nr, 'gk', packung(6), true)).zeilen[0]).toMatchObject({
+      einheit: FLASCHE,
+      einheitVonHand: true,
+    })
+  })
+
+  it('beim Wechsel auf ein ganzes Getraenk bleibt der Kasten von Hand', () => {
+    expect(pruefReducer(nachHand(KASTEN), waehle(nr, 'g2', FLASCHE, false)).zeilen[0]).toMatchObject({
+      artikelId: 'g2',
+      einheit: KASTEN,
+      einheitVonHand: true,
+    })
   })
 })
 

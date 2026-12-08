@@ -7,7 +7,7 @@ import { Warten } from '../../components/Warten'
 import { korrigiereBestand, ladeBestand } from '../../data/bestand'
 import type { BestandZeile, Bestandszaehlung } from '../../data/bestand'
 import { Seitenzweck } from '../../hilfe/Seitenzweck'
-import { ZAEHL_ERKLAERUNG } from '../../inventur/Zaehlvorlage'
+import { GlaeserZaehlhinweis, ZAEHL_ERKLAERUNG } from '../../inventur/Zaehlvorlage'
 import { Getraenkename } from '../../components/Getraenkename'
 import { zuAppError } from '../../lib/errors'
 import { leseGanzzahl } from '../../lib/ganzzahl'
@@ -317,6 +317,9 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
    */
   const sperrgrundId = useId()
   const erklaerungId = useId()
+  // Grundlage fuer die Kennung des Glas-Hinweises je Zeile (Spez 3.78): ein
+  // useId fuer die ganze Liste, die Artikelkennung macht ihn eindeutig.
+  const glasHinweisBasis = useId()
 
   const zeilen: Zaehlzeile[] = (zustand.phase === 'bereit' ? zustand.daten : [])
     .filter((zeile) => zeile.aktiv)
@@ -661,90 +664,112 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
           >
             {zeilen.map((z, platz) => {
               const abweicht = abweichung(z) !== null
+              // Spez 3.78: Bei einem eingeschenkten Getraenk ist ein Stueck
+              // ein Glas. Der Hinweis steht unter der Zeile und haengt per
+              // aria-describedby am Feld, zwischen dem Satz ueber der Liste
+              // und dem Sperrgrund. Bei ganzen Flaschen gibt es ihn nicht.
+              const eingeschenkt = z.zeile.glaeserJeFlasche > 1
+              const glasHinweisId = `${glasHinweisBasis}-${z.zeile.artikelId}`
+              const beschreibung = [
+                erklaerungId,
+                eingeschenkt ? glasHinweisId : null,
+                z.wert === null ? sperrgrundId : null,
+              ]
+                .filter((id) => id !== null)
+                .join(' ')
               return (
                 <li
                   key={z.zeile.artikelId}
-                  className="flex items-center gap-3 border-b border-rand py-2"
+                  className="flex flex-col gap-1 border-b border-rand py-2"
                 >
-                  {/* Beschriftung je Zeile, sonst hat ein Screenreader
-                      zwanzig namenlose Zahlenfelder. */}
-                  <label className="flex flex-1 items-center justify-between gap-3">
-                    <span><Getraenkename bezeichnung={z.zeile.bezeichnung} groesse={z.zeile.groesse} /></span>
-                    <input
-                      // EIN TEXTFELD mit Ziffern-Tastatur (Ruling R99): Ein
-                      // Zahlenfeld machte aus einer Zwischeneingabe wie "2."
-                      // als WERT die leere Zeichenkette, waehrend im Feld
-                      // weiter "2." stand — hier waere das eine gesperrte
-                      // Zeile ohne erkennbaren Grund. Diese Maske nutzt die
-                      // Komponente Ganzzahlfeld NICHT: Sie hat kein <form>
-                      // und ein anderes Fehlermuster (ein Sperrgrund am Knopf
-                      // statt ein Satz je Feld).
-                      type="text"
-                      inputMode="numeric"
-                      // Zwanzig gleichartige Felder untereinander: Ohne dies
-                      // schlaege ein Browser in jedem davon Mengen aus
-                      // frueheren Zaehlungen vor.
-                      autoComplete="off"
-                      enterKeyHint={platz === zeilen.length - 1 ? 'done' : 'next'}
-                      // Ruling R33 (analog): Ohne diese beiden bliebe der
-                      // gesperrte Knopf fuer eine Verwalterin am Screenreader
-                      // eine Sackgasse — sie muesste jedes Feld einzeln
-                      // abhoeren, um das eine unlesbare zu finden.
-                      aria-invalid={z.wert === null}
-                      aria-describedby={z.wert === null ? `${erklaerungId} ${sperrgrundId}` : erklaerungId}
-                      // Ruling R48: Waehrend gebucht wird, ist das Feld
-                      // gesperrt — wie `beschaeftigt` in den Dialogmasken.
-                      // Sonst waere im Flug Getipptes bei Erfolg wortlos weg:
-                      // buchen() setzt eingaben auf {} und kommentar auf ''.
-                      // Die Wache in nachEingabe() (Ruling R43) bleibt
-                      // trotzdem stehen; sie deckt jetzt nur noch, was ueber
-                      // die Oberflaeche gar nicht mehr geht. Warum die Felder
-                      // gerade grau sind, sagt seit Ruling R92 der Satz ueber
-                      // der Liste — genau wie der aus R85 das Fenster des
-                      // Nachladens erklaert.
-                      //
-                      // RULING R86 setzt das ueber das Nachladen fort. Seit
-                      // R61 steht die Liste auch danach noch, und zwar mit den
-                      // VORGEBUCHTEN Mengen: buchen() hat die Eingaben schon
-                      // geleert, der neue Bestand ist aber noch unterwegs. Wer
-                      // in diesem Fenster zaehlte, zaehlte in einen Stand
-                      // hinein, den der laufende Ladevorgang im naechsten
-                      // Moment ersetzt — die Eingabe waere wortlos weg. Der
-                      // Satz aus R85 ueber der Liste erklaert das Fenster.
-                      disabled={bucht || zustand.laedtNach}
-                      // Dieselbe Auskunft fuer das Auge: aria-invalid ist
-                      // unsichtbar, und ohne Rand saehe eine sehende Kraft
-                      // ebenfalls nur einen gesperrten Knopf und einen Satz
-                      // ueber "alle Felder". Die Farbe traegt den Unterschied
-                      // nicht allein — der Satz nennt ihn, hier steht nur, WO.
-                      className={`min-h-touch w-24 rounded-kachel border bg-flaeche px-3 text-right ${
-                        z.wert === null ? 'border-gefahr' : 'border-rand'
-                      }`}
-                      value={z.text}
-                      onChange={(e) => {
-                        const id = z.zeile.artikelId
-                        setEingaben({ ...eingaben, [id]: e.target.value })
-                        // Wer tippt, hat neu gezaehlt: Die Marke faellt.
-                        if (neuZuZaehlen.has(id)) {
-                          const rest = new Set(neuZuZaehlen)
-                          rest.delete(id)
-                          setNeuZuZaehlen(rest)
-                        }
-                        nachEingabe()
-                      }}
-                    />
-                  </label>
-                  {/* Nur an der abweichenden Zeile: Wer die Zahl ueberschrieben
-                      hat, sieht sonst nicht mehr, wovon sie abweicht — die
-                      Zahl im Satz unten haette dann keinen Bezug mehr. Nach
-                      einem Veto steht hier stattdessen die Marke; die Farbe
-                      traegt sie nicht allein, der Satz nennt sie. */}
-                  {neuZuZaehlen.has(z.zeile.artikelId) ? (
-                    <span className="w-28 text-sm font-medium text-gefahr">{SATZ_NEU_ZAEHLEN}</span>
-                  ) : (
-                    <span className="w-28 text-sm text-text-schwach">
-                      {abweicht ? `Erwartet: ${z.zeile.menge} Stück` : ''}
-                    </span>
+                  <div className="flex items-center gap-3">
+                    {/* Beschriftung je Zeile, sonst hat ein Screenreader
+                        zwanzig namenlose Zahlenfelder. */}
+                    <label className="flex flex-1 items-center justify-between gap-3">
+                      <span><Getraenkename bezeichnung={z.zeile.bezeichnung} groesse={z.zeile.groesse} /></span>
+                      <input
+                        // EIN TEXTFELD mit Ziffern-Tastatur (Ruling R99): Ein
+                        // Zahlenfeld machte aus einer Zwischeneingabe wie "2."
+                        // als WERT die leere Zeichenkette, waehrend im Feld
+                        // weiter "2." stand — hier waere das eine gesperrte
+                        // Zeile ohne erkennbaren Grund. Diese Maske nutzt die
+                        // Komponente Ganzzahlfeld NICHT: Sie hat kein <form>
+                        // und ein anderes Fehlermuster (ein Sperrgrund am Knopf
+                        // statt ein Satz je Feld).
+                        type="text"
+                        inputMode="numeric"
+                        // Zwanzig gleichartige Felder untereinander: Ohne dies
+                        // schlaege ein Browser in jedem davon Mengen aus
+                        // frueheren Zaehlungen vor.
+                        autoComplete="off"
+                        enterKeyHint={platz === zeilen.length - 1 ? 'done' : 'next'}
+                        // Ruling R33 (analog): Ohne diese beiden bliebe der
+                        // gesperrte Knopf fuer eine Verwalterin am Screenreader
+                        // eine Sackgasse — sie muesste jedes Feld einzeln
+                        // abhoeren, um das eine unlesbare zu finden.
+                        aria-invalid={z.wert === null}
+                        aria-describedby={beschreibung}
+                        // Ruling R48: Waehrend gebucht wird, ist das Feld
+                        // gesperrt — wie `beschaeftigt` in den Dialogmasken.
+                        // Sonst waere im Flug Getipptes bei Erfolg wortlos weg:
+                        // buchen() setzt eingaben auf {} und kommentar auf ''.
+                        // Die Wache in nachEingabe() (Ruling R43) bleibt
+                        // trotzdem stehen; sie deckt jetzt nur noch, was ueber
+                        // die Oberflaeche gar nicht mehr geht. Warum die Felder
+                        // gerade grau sind, sagt seit Ruling R92 der Satz ueber
+                        // der Liste — genau wie der aus R85 das Fenster des
+                        // Nachladens erklaert.
+                        //
+                        // RULING R86 setzt das ueber das Nachladen fort. Seit
+                        // R61 steht die Liste auch danach noch, und zwar mit den
+                        // VORGEBUCHTEN Mengen: buchen() hat die Eingaben schon
+                        // geleert, der neue Bestand ist aber noch unterwegs. Wer
+                        // in diesem Fenster zaehlte, zaehlte in einen Stand
+                        // hinein, den der laufende Ladevorgang im naechsten
+                        // Moment ersetzt — die Eingabe waere wortlos weg. Der
+                        // Satz aus R85 ueber der Liste erklaert das Fenster.
+                        disabled={bucht || zustand.laedtNach}
+                        // Dieselbe Auskunft fuer das Auge: aria-invalid ist
+                        // unsichtbar, und ohne Rand saehe eine sehende Kraft
+                        // ebenfalls nur einen gesperrten Knopf und einen Satz
+                        // ueber "alle Felder". Die Farbe traegt den Unterschied
+                        // nicht allein — der Satz nennt ihn, hier steht nur, WO.
+                        className={`min-h-touch w-24 rounded-kachel border bg-flaeche px-3 text-right ${
+                          z.wert === null ? 'border-gefahr' : 'border-rand'
+                        }`}
+                        value={z.text}
+                        onChange={(e) => {
+                          const id = z.zeile.artikelId
+                          setEingaben({ ...eingaben, [id]: e.target.value })
+                          // Wer tippt, hat neu gezaehlt: Die Marke faellt.
+                          if (neuZuZaehlen.has(id)) {
+                            const rest = new Set(neuZuZaehlen)
+                            rest.delete(id)
+                            setNeuZuZaehlen(rest)
+                          }
+                          nachEingabe()
+                        }}
+                      />
+                    </label>
+                    {/* Nur an der abweichenden Zeile: Wer die Zahl ueberschrieben
+                        hat, sieht sonst nicht mehr, wovon sie abweicht — die
+                        Zahl im Satz unten haette dann keinen Bezug mehr. Nach
+                        einem Veto steht hier stattdessen die Marke; die Farbe
+                        traegt sie nicht allein, der Satz nennt sie. */}
+                    {neuZuZaehlen.has(z.zeile.artikelId) ? (
+                      <span className="w-28 text-sm font-medium text-gefahr">{SATZ_NEU_ZAEHLEN}</span>
+                    ) : (
+                      <span className="w-28 text-sm text-text-schwach">
+                        {abweicht ? `Erwartet: ${z.zeile.menge} Stück` : ''}
+                      </span>
+                    )}
+                  </div>
+                  {/* Ausserhalb der <label>: darin gehoerte der Satz zum
+                      Namen des Feldes. */}
+                  {eingeschenkt && (
+                    <p id={glasHinweisId} className="text-sm text-text-schwach">
+                      <GlaeserZaehlhinweis glaeserJeFlasche={z.zeile.glaeserJeFlasche} />
+                    </p>
                   )}
                 </li>
               )

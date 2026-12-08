@@ -32,6 +32,7 @@ export async function ladeZaehlvorlage(client: Kassenclient): Promise<InventurAr
       groesse: z.groesse,
       kategorieName: z.kategorieName,
       sollMenge: z.menge,
+      glaeserJeFlasche: z.glaeserJeFlasche,
     }))
 }
 
