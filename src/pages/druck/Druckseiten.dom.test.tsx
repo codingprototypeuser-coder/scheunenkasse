@@ -361,8 +361,17 @@ describe('DruckWochenuebersicht', () => {
       ohneZweckCent: 0, trinkgeldCent: 700, zwischenuebergabeCent: 10000,
       pauschaleCent: 7000,
     },
-    einkaeufe: [{ id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 12345 }],
+    // Spez 3.79: ein Einkauf von vor 3.79, Pfand, Leergut und „Bezahlt aus“
+    // nicht eingetragen; die Summen passen dazu.
+    einkaeufe: [{
+      id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 12345,
+      pfandCent: null, pfandUnvollstaendig: true, leergutCent: null, bezahltCent: null, bezahltAus: null,
+    }],
     einkaeufeSummeCent: 12345,
+    einkaeufeSummen: {
+      anzahl: 1, wareCent: 12345, pfandCent: null, pfandUnvollstaendig: 1, leergutCent: null, leergutFehlt: 1,
+      bezahltCent: null, bezahltUnbekannt: 1, bezahltKasseCent: 0, bezahltTresorCent: 0, ohneBezahltAus: 1,
+    },
     laufendOffen: true,
   }
 
@@ -407,9 +416,35 @@ describe('DruckWochenuebersicht', () => {
     // Auf dem Blatt in voller Schriftfarbe, auch eingerueckt.
     expect(within(geld).getByText('Feier').className).not.toContain('text-text-schwach')
 
-    expect(screen.getByRole('heading', { name: 'Einkäufe (nicht Geld aus der Kasse)' })).toBeDefined()
+    // Spez 3.79: nur noch „Einkäufe“, sieben Spalten wie am Bildschirm.
+    const einkaufBlock = screen.getByRole('heading', { name: 'Einkäufe' }).closest('section') as HTMLElement
+    expect(within(einkaufBlock).queryByText(/nicht Geld aus der Kasse|Bar bezahlte Einkäufe/)).toBeNull()
     const einkaeufe = screen.getByRole('table', { name: 'Einkäufe' })
-    expect(within(einkaeufe).getByText('Getränke Huber')).toBeDefined()
+    expect(within(einkaeufe).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Einkaufstag', 'Geschäft', 'Warenwert', 'Pfand', 'Leergut', 'Bezahlt', 'Bezahlt aus',
+    ])
+    const zeile = within(einkaeufe).getByText('Getränke Huber').closest('tr') as HTMLElement
+    // Sieben Spalten passen auf A4 hoch erst in kleinerer Schrift und mit
+    // Trennung im Namen (gemessen am 08.12.2026: 710 px Mindestbreite in der
+    // Grundschrift, 590 px so, nutzbar 632 px).
+    expect(einkaeufe.classList.contains('text-sm')).toBe(true)
+    expect(zeile.querySelectorAll('td')[1]?.classList.contains('hyphens-auto')).toBe(true)
+    expect(Array.from(zeile.querySelectorAll('td')).map((td) => td.textContent)).toEqual([
+      'Mi 18.11.2026', 'Getränke Huber', formatCent(12345), 'nicht eingetragen', 'nicht eingetragen', 'unbekannt',
+      'nicht eingetragen',
+    ])
+    const fuss = einkaeufe.querySelector('tfoot tr') as HTMLElement
+    expect(Array.from(fuss.querySelectorAll('td')).map((td) => td.textContent)).toEqual([
+      'Summe', formatCent(12345), 'unvollständig', 'unvollständig', 'unbekannt', '',
+    ])
+    // Kein Einkauf traegt „Bezahlt aus“, deshalb ohne „Davon aus der Kasse …“.
+    expect(Array.from(einkaufBlock.querySelectorAll('p')).map((p) => p.textContent)).toEqual([
+      '„Bezahlt“ ist Warenwert plus Pfand minus Leergut.',
+      `Als „Entnommen · Einkauf“ gebucht: ${formatCent(1500)}.`,
+      'Bei 1 Einkauf fehlt, woher das Geld kam.',
+      'Bei 1 Einkauf fehlt Pfand oder Leergut; dort lässt sich „Bezahlt“ nicht ausrechnen.',
+    ])
+    expect(document.querySelectorAll('[data-label]')).toHaveLength(0)
 
     // Zurueck zu genau diesem Zeitraum, nicht in die Vorbelegung (M2).
     expect(screen.getByRole('link', { name: 'Zurück zur Wochenübersicht' }).getAttribute('href')).toBe(
@@ -422,14 +457,73 @@ describe('DruckWochenuebersicht', () => {
   it('zeigt „Ohne Zweck (alt)“ nur bei einem Betrag und Leersätze ohne Zeilen', async () => {
     vi.mocked(ladeWochenuebersicht).mockResolvedValue({
       ...WOCHE, abende: [], abendSummen: { ...WOCHE.abendSummen, anzahl: 0 }, einkaeufe: [], einkaeufeSummeCent: 0,
+      einkaeufeSummen: {
+        anzahl: 0, wareCent: 0, pfandCent: 0, pfandUnvollstaendig: 0, leergutCent: 0, leergutFehlt: 0,
+        bezahltCent: 0, bezahltUnbekannt: 0, bezahltKasseCent: 0, bezahltTresorCent: 0, ohneBezahltAus: 0,
+      },
       laufendOffen: false, geld: { ...WOCHE.geld, ohneZweckCent: 250 },
     })
     zeigen('?von=2026-11-16&bis=2026-11-22')
 
     expect(await screen.findByText('In diesem Zeitraum wurde nicht abgerechnet.')).toBeDefined()
-    expect(screen.getByText('In diesem Zeitraum gab es keine Einkäufe.')).toBeDefined()
+    // Ohne Einkaufszeile keine Saetze zur Aufteilung, aber die gebuchten
+    // 15,00 unter „Entnommen · Einkauf“ und ihre Abweichung vom Kassenanteil 0.
+    const einkaufBlock = screen.getByRole('heading', { name: 'Einkäufe' }).closest('section') as HTMLElement
+    expect(within(einkaufBlock).queryByRole('table')).toBeNull()
+    expect(Array.from(einkaufBlock.querySelectorAll('p')).map((p) => p.textContent)).toEqual([
+      'In diesem Zeitraum gab es keine Einkäufe.',
+      `Als „Entnommen · Einkauf“ gebucht: ${formatCent(1500)}.`,
+      `Aus der Kasse bezahlt und „Entnommen · Einkauf“ weichen um ${formatCent(1500)} voneinander ab. ` +
+        'Vielleicht fehlt ein Einkauf oder ein Eintrag unter „Geld ein- oder austragen“, oder einer liegt in einem anderen Zeitraum.',
+    ])
     expect(screen.getByText('Ohne Zweck (alt)')).toBeDefined()
     expect(screen.queryByText('Die laufende Abrechnung erscheint hier, sobald sie abgerechnet ist.')).toBeNull()
+  })
+
+  it('druckt Kasse, Tresor und die Abweichung zur gebuchten Entnahme in voller Schriftfarbe (Spez 3.79)', async () => {
+    vi.mocked(ladeWochenuebersicht).mockResolvedValue({
+      ...WOCHE,
+      einkaeufe: [
+        {
+          id: 'e2', lieferdatum: '2026-11-19', lieferant: 'Brauerei Huber', summeCent: 10000,
+          pfandCent: 360, pfandUnvollstaendig: false, leergutCent: 150, bezahltCent: 10210, bezahltAus: 'kasse',
+        },
+        {
+          id: 'e3', lieferdatum: '2026-11-20', lieferant: 'Getränke Meier', summeCent: 5000,
+          pfandCent: 0, pfandUnvollstaendig: false, leergutCent: 0, bezahltCent: 5000, bezahltAus: 'tresor',
+        },
+      ],
+      einkaeufeSummeCent: 15000,
+      einkaeufeSummen: {
+        anzahl: 2, wareCent: 15000, pfandCent: 360, pfandUnvollstaendig: 0, leergutCent: 150, leergutFehlt: 0,
+        bezahltCent: 15210, bezahltUnbekannt: 0, bezahltKasseCent: 10210, bezahltTresorCent: 5000, ohneBezahltAus: 0,
+      },
+    })
+    zeigen('?von=2026-11-16&bis=2026-11-22')
+
+    const einkaeufe = await screen.findByRole('table', { name: 'Einkäufe' })
+    const zeilen = Array.from(einkaeufe.querySelectorAll('tbody tr')).map((tr) =>
+      Array.from(tr.querySelectorAll('td')).map((td) => td.textContent),
+    )
+    expect(zeilen).toEqual([
+      ['Do 19.11.2026', 'Brauerei Huber', formatCent(10000), formatCent(360), formatCent(150), formatCent(10210), 'Kasse'],
+      ['Fr 20.11.2026', 'Getränke Meier', formatCent(5000), formatCent(0), formatCent(0), formatCent(5000), 'Tresor'],
+    ])
+    const fuss = einkaeufe.querySelector('tfoot tr') as HTMLElement
+    expect(Array.from(fuss.querySelectorAll('td')).map((td) => td.textContent)).toEqual([
+      'Summe', formatCent(15000), formatCent(360), formatCent(150), formatCent(15210), '',
+    ])
+    const block = screen.getByRole('heading', { name: 'Einkäufe' }).closest('section') as HTMLElement
+    const absaetze = Array.from(block.querySelectorAll('p'))
+    // WOCHE bucht 15,00 unter „Entnommen · Einkauf“, aus der Kasse kamen 102,10.
+    expect(absaetze.map((p) => p.textContent)).toEqual([
+      '„Bezahlt“ ist Warenwert plus Pfand minus Leergut.',
+      `Davon aus der Kasse ${formatCent(10210)}, aus dem Tresor ${formatCent(5000)}.`,
+      `Als „Entnommen · Einkauf“ gebucht: ${formatCent(1500)}.`,
+      `Aus der Kasse bezahlt und „Entnommen · Einkauf“ weichen um ${formatCent(8710)} voneinander ab. ` +
+        'Vielleicht fehlt ein Einkauf oder ein Eintrag unter „Geld ein- oder austragen“, oder einer liegt in einem anderen Zeitraum.',
+    ])
+    expect(absaetze[0]?.className ?? '').not.toContain('text-text-schwach')
   })
 
   it.each(['', '?von=abc&bis=2026-11-23', '?von=2026-11-16', '?von=2026-02-31&bis=2026-03-01'])(

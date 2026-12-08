@@ -22,6 +22,7 @@ const BELEG: EinkaufBeleg = {
   pfandCent: 660,
   pfandUnvollstaendig: false,
   leergutCent: 330,
+  bezahltAus: 'kasse',
   positionen: [
     {
       artikelId: 'a1', bezeichnung: 'Radler', groesse: '0,5 l', anzahlGebinde: 2, gebindeGroesse: 20,
@@ -133,6 +134,26 @@ describe('EinkaufDetail', () => {
     const betraege = text(screen.getByText('Warenwert').closest('dl')!)
     expect(betraege).toContain('Pfand6,60 €, an einigen Positionen nicht eingetragen')
     expect(betraege).toContain('Bezahltlässt sich nicht ausrechnen')
+  })
+
+  // Spez 3.79: woher das Geld kam, direkt nach „Bezahlt“. Einkaeufe von vor
+  // 3.79 tragen keine Angabe.
+  it.each([
+    ['kasse', 'Kasse'],
+    ['tresor', 'Tresor'],
+    [null, 'nicht eingetragen'],
+  ] as const)('nennt „Bezahlt aus“ für %s als „%s“', async (bezahltAus, erwartet) => {
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue({ ...BELEG, bezahltAus })
+    baue()
+
+    await screen.findByRole('heading', { name: 'Einkauf vom 28.11.2026' })
+    const liste = screen.getByText('Warenwert').closest('dl')!
+    const begriffe = Array.from(liste.querySelectorAll('dt')).map(text)
+    expect(begriffe).toEqual(['Warenwert', 'Pfand', 'Leergut zurück', 'Bezahlt', 'Bezahlt aus'])
+    const dt = screen.getByText('Bezahlt aus')
+    expect(dt.tagName).toBe('DT')
+    expect(dt.nextElementSibling?.tagName).toBe('DD')
+    expect(text(dt.nextElementSibling as HTMLElement)).toBe(erwartet)
   })
 
   it('sagt „gibt es nicht“ fuer eine unbekannte Kennung', async () => {

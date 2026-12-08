@@ -407,8 +407,12 @@ describe('HILFE und GLOSSAR zum Zweck und zur Kommentarpflicht', () => {
     expect(abrechnung).toContain('der Tresor braucht keinen')
   })
 
-  it('fuehrt „Zweck“ im Glossar mit Einkauf fuer bar bezahlte Getraenke', () => {
-    expect(zweck()).toContain('„Einkauf“ ist für Getränke, die bar bezahlt wurden')
+  it('fuehrt „Zweck“ im Glossar mit Einkauf fuer Getraenke aus der Kasse (3.79)', () => {
+    // Bis 3.78 hiess es „bar bezahlt“. Seit 3.79 kann ein Einkauf auch aus dem
+    // Tresor bezahlt sein, und das ist ebenfalls bar, gehoert aber nicht als
+    // „Geld entnommen“ in die Kasse.
+    expect(zweck()).toContain('„Einkauf“ ist für Getränke, die aus der Kasse bezahlt wurden')
+    expect(zweck()).not.toContain('bar bezahlt')
     expect(zweck()).toContain('nur bei „Geld entnommen“')
   })
 
@@ -854,5 +858,88 @@ describe('HILFE und GLOSSAR zu eingeschenkten Getraenken (3.78)', () => {
     expect(eintragText('Einkaufsliste')).toContain(
       'mit der Zahl der Kästen oder Kartons zum Kaufen, bei einem eingeschenkten Getränk der Flaschen.',
     )
+  })
+})
+
+/**
+ * Spezifikation 3.79 (Pfand am Getraenk, „Bezahlt aus“): Die Getraenkekarte
+ * nennt die beiden Gruppen, die Einkaufskarte die Pflichtwahl samt Eintrag
+ * unter „Geld ein- oder austragen“ und das vorgerechnete Pfand, die
+ * Wochenuebersicht die neuen Spalten. Das Glossar erklaert Pfand, Leergut,
+ * Warenwert und Bezahlt. Gemessen wird die ganze Karte, damit ein Satz
+ * zwischen den Feldern wandern darf.
+ */
+describe('HILFE und GLOSSAR zu Pfand und „Bezahlt aus“ (3.79)', () => {
+  const karte = (abschnitt: Hilfeabschnitt) =>
+    [abschnitt.wozu, abschnitt.werZusatz, abschnitt.soGehtEs, abschnitt.beispiel, abschnitt.gutZuWissen].map(textAus).join(' ')
+  const eintragText = (name: string) => {
+    const eintrag = GLOSSAR.find((e) => e.begriff === name)
+    if (eintrag === undefined) throw new Error(`Kein Glossareintrag "${name}"`)
+    return textAus(eintrag.erklaerung)
+  }
+
+  it('nennt auf der Getraenkekarte beide Gruppen und die Vorrechnung im Einkauf', () => {
+    const getraenke = karte(HILFE.artikel)
+
+    expect(getraenke).toContain('„Pfand je Flasche“')
+    expect(getraenke).toContain('„Pfand je Kasten oder Karton“')
+    expect(getraenke).toContain('rechnet „Einkauf erfassen“ das Pfand je Zeile vor')
+  })
+
+  it('nennt auf der Einkaufskarte die Pflichtwahl mit ihren beiden Antworten', () => {
+    const einkauf = karte(HILFE.einkauf)
+
+    expect(einkauf).toContain('bei „Bezahlt aus“ „Kasse“ oder „Tresor“ wählen')
+  })
+
+  it('sagt auf der Einkaufskarte, dass Geld aus der Kasse zusaetzlich als „Geld entnommen“ einzutragen ist', () => {
+    // Ein Einkauf bucht keine Entnahme (Spez 3.79, Entwurf „Wege“); ohne den
+    // Eintrag fehlt das Geld am Abend als Unterschied.
+    expect(karte(HILFE.einkauf)).toContain(
+      'Bei „Kasse“ das Geld auch unter „Geld ein- oder austragen“ als „Geld entnommen“ mit dem Zweck „Einkauf“ eintragen.',
+    )
+  })
+
+  it('sagt auf der Einkaufskarte, woher das Pfand je Zeile kommt', () => {
+    expect(karte(HILFE.einkauf)).toContain(
+      'Das Pfand je Zeile wird aus dem Getränk vorgerechnet, der Betrag vom Kassenzettel hat Vorrang.',
+    )
+  })
+
+  it('nennt auf der Wochenkarte „Bezahlt“, „Bezahlt aus“ und den Abgleich mit „Entnommen · Einkauf“', () => {
+    const wochen = karte(HILFE.wochenuebersicht)
+
+    expect(wochen).toContain('„Bezahlt“')
+    expect(wochen).toContain('„Bezahlt aus“')
+    expect(wochen).toContain('„Entnommen · Einkauf“')
+  })
+
+  it('erklaert im Glossar Pfand am Getraenk, je Flasche, die Vorrechnung und das Leergut ohne Bestand', () => {
+    const pfand = eintragText('Pfand und Leergut')
+
+    expect(pfand).toContain('„Pfand je Flasche“')
+    expect(pfand).toContain('„Pfand je Kasten oder Karton“')
+    expect(pfand).toContain('Auch bei einem eingeschenkten Getränk zählt es je Flasche, nie je Glas.')
+    // Ein Karton oder eine Steige hat kein Pfand (Getraenkeseite); der
+    // Leergut-Satz nennt deshalb keinen Behaelter.
+    expect(pfand).not.toContain('Kartons abgezogen')
+    expect(pfand).toContain('„Leergut zurück“')
+    expect(pfand).toContain('Einen Leergutbestand führt die App nicht.')
+  })
+
+  it('erklaert im Glossar Warenwert, Bezahlt und „Bezahlt aus“', () => {
+    const bezahlt = eintragText('Warenwert und Bezahlt')
+
+    expect(bezahlt).toContain('„Bezahlt“ ist Warenwert plus Pfand minus Leergut')
+    expect(bezahlt).toContain('wenn Pfand und Leergut eingetragen sind')
+    expect(bezahlt).toContain('ob das Geld aus der Kasse oder aus dem Tresor kam')
+  })
+
+  it('stellt die neuen Begriffe hinter „Kassenzettel“, ausserhalb der festen Nachbarschaften', () => {
+    const begriffe = GLOSSAR.map((eintrag) => eintrag.begriff)
+    const zettel = begriffe.indexOf('Kassenzettel')
+
+    expect(zettel).toBeGreaterThanOrEqual(0)
+    expect(begriffe.slice(zettel + 1, zettel + 3)).toEqual(['Pfand und Leergut', 'Warenwert und Bezahlt'])
   })
 })

@@ -13,11 +13,13 @@ import { NavigationssperreKontext } from '../../components/navigationssperreKont
 import type { Navigationssperre } from '../../components/navigationssperreKontext'
 import type { KassenzettelErfassung } from '../../einkauf/kassenzettel/KassenzettelErfassung'
 import type { GetraenkNeuEingabe, ZettelGetraenk, ZettelLieferant } from '../../einkauf/kassenzettel/typen'
+import { uebernimm } from '../../einkauf/kassenzettel/uebernahme'
 import type { Uebernahme, ZettelErgebnis } from '../../einkauf/kassenzettel/uebernahme'
 import type { ErfassungsPosition } from '../../einkauf/typen'
 import { zeilentextFuer } from '../../einkauf/zeilentext'
 import type { Zeilentext } from '../../einkauf/zeilentext'
 import { AppError } from '../../lib/errors'
+import { formatCent } from '../../lib/money'
 import type { Kassenclient } from '../../lib/supabase'
 import { EinkaufNeu } from './EinkaufNeu'
 
@@ -87,13 +89,16 @@ beforeEach(() => {
   vi.mocked(ladeArtikel).mockResolvedValue([
     { id: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieId: 'k1',
       kategorieName: 'Bier',
-      gebindeGroesse: 24, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1 },
+      gebindeGroesse: 24, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1,
+      pfandFlascheCent: null, pfandKastenCent: null },
     { id: 'a9', bezeichnung: 'Ausgelistet', groesse: null, kategorieId: 'k1',
       kategorieName: 'Bier',
-      gebindeGroesse: 20, mindestbestand: 0, zielbestand: 0, aktiv: false, glaeserJeFlasche: 1 },
+      gebindeGroesse: 20, mindestbestand: 0, zielbestand: 0, aktiv: false, glaeserJeFlasche: 1,
+      pfandFlascheCent: null, pfandKastenCent: null },
     { id: 'a2', bezeichnung: 'Wasser', groesse: null, kategorieId: 'k1',
       kategorieName: 'Wasser',
-      gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1 },
+      gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1,
+      pfandFlascheCent: null, pfandKastenCent: null },
   ])
   vi.mocked(bucheWareneingang).mockResolvedValue({
     wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1,
@@ -132,6 +137,15 @@ async function baueMitSperre() {
   return { ...ergebnis, sperre }
 }
 
+/**
+ * Spez 3.79: „Bezahlt aus“ ist Pflicht und ohne Vorwahl. Jeder Fall, der
+ * speichert, waehlt hier; fuelleEineZeile() tut es am Ende selbst.
+ */
+function waehleBezahltAus(quelle: 'Kasse' | 'Tresor' = 'Kasse') {
+  fireEvent.click(screen.getByRole('radio', { name: quelle }))
+}
+
+/** Geschaeft, eine Zeile Pils (2 Kaesten zu 10,00) und „Bezahlt aus: Kasse“. */
 function fuelleEineZeile() {
   fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
   fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
@@ -148,6 +162,7 @@ function fuelleEineZeile() {
   const preis = screen.getAllByLabelText(/preis je kasten oder karton/i)[0]!
   fireEvent.change(preis, { target: { value: '10,00' } })
   fireEvent.blur(preis)
+  waehleBezahltAus()
 }
 
 /**
@@ -221,6 +236,7 @@ describe('EinkaufNeu', () => {
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '2' } })
     fireEvent.change(screen.getAllByLabelText(/preis je kasten oder karton/i)[0]!, { target: { value: '10,00' } })
+    waehleBezahltAus()
     // Bewusst KEIN blur: Geldfeld.tsx:onChange ruft onWert bei JEDEM
     // Tastendruck auf, und EinkaufNeu.tsx:onWert parst den Rohtext sofort
     // ueber lesePreis() in Cent — der Knopf muss also schon jetzt entsperrt
@@ -333,6 +349,8 @@ describe('EinkaufNeu', () => {
     fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '2' } })
+    // Spez 3.79: gewaehlt, damit der Sperrgrund allein vom Preis spricht.
+    waehleBezahltAus()
 
     // Das LEERE Preisfeld ausdruecklich verlassen, und genau darin steckt der
     // Fall: leseGeldfeld('') ist { ok: true, cent: null }, verlassen() ruft
@@ -468,6 +486,516 @@ describe('EinkaufNeu: Pfand, Nummer und Leergut (Spez 3.31)', () => {
   })
 })
 
+// Spez 3.79: Das Pfand der Zeile kommt aus dem Getraenk, vom Kassenzettel
+// oder von Hand; Fehlendes zaehlt nie als 0; „Bezahlt aus“ ist Pflicht.
+// Betraege werden ueber formatCent gebildet, nie als Literal (U+00A0).
+describe('EinkaufNeu: Pfand am Getränk und „Bezahlt aus“ (Spez 3.79)', () => {
+  // b1 Bier im 20er-Kasten (0,08 je Flasche, 1,50 je Kasten), b2 Wasser einzeln
+  // (0,25), b3 Goldkrone eingeschenkt (kein Pfand), b4 Cola ohne eingetragenes Pfand.
+  beforeEach(() => {
+    vi.mocked(ladeArtikel).mockResolvedValue([
+      { id: 'b1', bezeichnung: 'Bier', groesse: '0,5 l', kategorieId: 'k1', kategorieName: 'Bier',
+        gebindeGroesse: 20, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1,
+        pfandFlascheCent: 8, pfandKastenCent: 150 },
+      { id: 'b2', bezeichnung: 'Wasser', groesse: '0,7 l', kategorieId: 'k1', kategorieName: 'Wasser',
+        gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1,
+        pfandFlascheCent: 25, pfandKastenCent: 0 },
+      { id: 'b3', bezeichnung: 'Goldkrone', groesse: '0,7 l', kategorieId: 'k2', kategorieName: 'Schnaps',
+        gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 16,
+        pfandFlascheCent: 0, pfandKastenCent: 0 },
+      { id: 'b4', bezeichnung: 'Cola', groesse: '1 l', kategorieId: 'k1', kategorieName: 'Alkoholfrei',
+        gebindeGroesse: 12, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1,
+        pfandFlascheCent: null, pfandKastenCent: null },
+    ])
+    vi.mocked(merkeZuordnungen).mockResolvedValue({ gemerkt: 0, vergessen: 0 })
+  })
+
+  const SATZ_GERECHNET = 'Aus dem Getränk gerechnet.'
+  const SATZ_AM_GETRAENK_FEHLT = 'Das Pfand dieses Getränks ist unter „Getränke“ noch nicht eingetragen.'
+  const SATZ_VOM_ZETTEL = 'Vom Kassenzettel.'
+  const SATZ_BEZAHLT_AUS = 'Bitte wählen, ob aus der Kasse oder aus dem Tresor bezahlt wurde.'
+  const SATZ_KASSE =
+    'Das Geld bitte auch unter „Geld ein- oder austragen“ als „Geld entnommen“ mit dem Zweck „Einkauf“ eintragen.'
+  const SATZ_LEERGUT_NULL =
+    'Kein Leergut zurückgegeben? Dann bei „Leergut zurück“ 0 eintragen, sonst lässt sich nicht ausrechnen, was bezahlt wurde.'
+  const abgleichSatz = (cent: number) => `Aus dem Getränk gerechnet wären es ${formatCent(cent)}.`
+
+  const pfandFeld = () => screen.getAllByLabelText('Pfand für diese Zeile (freiwillig)')[0] as HTMLInputElement
+  const leergutFeld = () => screen.getByLabelText('Leergut zurück (freiwillig)')
+  const nimmKnopf = () => screen.queryByRole('button', { name: 'Gerechneten Betrag nehmen' })
+  const radio = (name: string) => screen.getByRole('radio', { name }) as HTMLInputElement
+
+  /** Der Text aller Elemente, auf die aria-describedby zeigt, von Hand aufgeloest (kein jest-dom). */
+  function beschreibung(feld: HTMLElement): string {
+    return (feld.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .filter((id) => id !== '')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ')
+  }
+
+  /** Geschaeft und eine Zeile mit Getraenk, Anzahl und Preis (Einheit wie vorgewaehlt). */
+  function zeile(getraenk: string, anzahl: string, preis = '15,99') {
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: getraenk } })
+    fireEvent.change(screen.getByLabelText(/^Anzahl /), { target: { value: anzahl } })
+    fireEvent.change(screen.getByLabelText(/^Preis je /), { target: { value: preis } })
+  }
+
+  async function speichereUndLies() {
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
+    await waitFor(() => {
+      expect(bucheWareneingang).toHaveBeenCalledTimes(1)
+    })
+    return vi.mocked(bucheWareneingang).mock.calls[0]![1]
+  }
+
+  /** Ein Kassenzettel mit einer Zeile Bier, 3 Kaesten zu 15,99, ueber die Attrappe uebernommen. */
+  function uebernimmBier(pfandCent: number, pfandHerkunft: 'kassenzettel' | 'zusammengefasst' = 'kassenzettel') {
+    fireEvent.change(screen.getByLabelText('Scannen'), { target: { files: [new File(['f'], 'z.jpg', { type: 'image/jpeg' })] } })
+    const position: ErfassungsPosition = {
+      zeilenId: 'z2', artikelId: 'b1', anzahlGebinde: 3, preisJeGebindeCent: 1599, einheit: { art: 'kasten' }, pfandCent,
+    }
+    attrappe.ergebnis = {
+      uebernahme: {
+        positionen: [position],
+        texte: { z2: zeilentextFuer({ art: 'kasten' }, 20, 3, 1599, { pfandCent, nummern: [], pfandHerkunft }) },
+        naechsteZeile: 3,
+        zusammenfassungen: [],
+        sperren: [],
+        uebernommenCent: 4797,
+        uebernommenPfandCent: pfandCent,
+      },
+      lieferantId: 'l1',
+      lieferdatum: '2026-12-07',
+      merken: null,
+      leergutCent: 0,
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
+  }
+
+  describe('Pfand je Zeile', () => {
+    it('rechnet das Pfand aus dem Getränk in Flaschen vor, folgt Anzahl und Einheit und schickt es mit', async () => {
+      await baue()
+      zeile('b1', '3')
+      // 3 x (20 x 8 + 150)
+      expect(pfandFeld().value).toBe('9,30')
+      expect(beschreibung(pfandFeld())).toBe(SATZ_GERECHNET)
+      expect(nimmKnopf()).toBeNull()
+
+      fireEvent.change(screen.getByLabelText('Anzahl Kästen oder Kartons'), { target: { value: '2' } })
+      expect(pfandFeld().value).toBe('6,20')
+
+      fireEvent.click(radio('Flaschen'))
+      expect(pfandFeld().value).toBe('0,16')
+      fireEvent.click(radio('Packung'))
+      fireEvent.change(screen.getByLabelText('Flaschen je Packung'), { target: { value: '6' } })
+      expect(pfandFeld().value).toBe('0,96')
+      fireEvent.click(radio('Kästen oder Kartons'))
+
+      waehleBezahltAus()
+      const auftrag = await speichereUndLies()
+      expect(auftrag.positionen).toEqual([
+        { artikelId: 'b1', anzahlGebinde: 2, preisJeGebindeCent: 1599, gebindeGroesse: null, pfandCent: 620, artikelnummern: [] },
+      ])
+    })
+
+    // Die Vorgabe 'kasten' bei Kastengroesse 1 zeigt sich als „Flaschen“ und
+    // bekommt kein Kastenpfand; ein eingeschenktes Getraenk rechnet je Flasche.
+    it('rechnet bei Kastengröße 1 je Flasche und bei einem eingeschenkten Getränk mit 0/0 eine 0', async () => {
+      await baue()
+      zeile('b2', '6', '0,89')
+      expect(pfandFeld().value).toBe('1,50')
+
+      fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'b3' } })
+      expect(pfandFeld().value).toBe('0,00')
+      expect(beschreibung(pfandFeld())).toBe(SATZ_GERECHNET)
+
+      waehleBezahltAus()
+      expect((await speichereUndLies()).positionen[0]?.pfandCent).toBe(0)
+    })
+
+    it('sagt, wenn das Pfand am Getränk fehlt, und schickt dann „nicht eingetragen“', async () => {
+      await baue()
+      // Ohne Getraenk steht kein Satz da.
+      expect(pfandFeld().getAttribute('aria-describedby')).toBeNull()
+      zeile('b4', '2')
+      expect(pfandFeld().value).toBe('')
+      expect(beschreibung(pfandFeld())).toBe(SATZ_AM_GETRAENK_FEHLT)
+
+      waehleBezahltAus()
+      expect((await speichereUndLies()).positionen[0]?.pfandCent).toBeNull()
+    })
+
+    // Geldfeld ruft onWert auch beim Verlassen auf. Ohne die Wache waere das
+    // gerechnete Pfand danach ein getipptes: Es rechnete nicht mehr mit, und
+    // die Zeile ginge mit einem Wert in die Kassenzettel-Uebernahme.
+    it('ändert die Herkunft beim bloßen Durchtabben nicht', async () => {
+      await baue()
+      zeile('b1', '3')
+      fireEvent.focus(pfandFeld())
+      fireEvent.blur(pfandFeld())
+      expect(beschreibung(pfandFeld())).toBe(SATZ_GERECHNET)
+
+      fireEvent.change(screen.getByLabelText('Anzahl Kästen oder Kartons'), { target: { value: '1' } })
+      expect(pfandFeld().value).toBe('3,10')
+
+      fireEvent.change(screen.getByLabelText('Scannen'), { target: { files: [new File(['f'], 'z.jpg', { type: 'image/jpeg' })] } })
+      const formular = attrappe.props?.formular
+      expect(formular?.positionen[0]?.pfandCent).toBeNull()
+      expect(formular?.texte['z1']?.pfand ?? '').toBe('')
+    })
+
+    it('hält ein getipptes Pfand gegen Änderungen fest und bietet den gerechneten Betrag an', async () => {
+      await baue()
+      zeile('b1', '3')
+      fireEvent.change(pfandFeld(), { target: { value: '5,00' } })
+      fireEvent.blur(pfandFeld())
+      expect(pfandFeld().value).toBe('5,00')
+      expect(beschreibung(pfandFeld())).toBe(abgleichSatz(930))
+      expect(screen.getByText(/^Aus dem Getränk gerechnet wären es/).textContent).toBe(abgleichSatz(930))
+
+      fireEvent.change(screen.getByLabelText('Anzahl Kästen oder Kartons'), { target: { value: '2' } })
+      expect(pfandFeld().value).toBe('5,00')
+      expect(screen.getByText(/^Aus dem Getränk gerechnet wären es/).textContent).toBe(abgleichSatz(620))
+
+      const knopf = nimmKnopf()!
+      expect(knopf.getAttribute('type')).toBe('button')
+      expect(beschreibung(knopf)).toBe(abgleichSatz(620))
+      fireEvent.click(knopf)
+      expect(pfandFeld().value).toBe('6,20')
+      expect(beschreibung(pfandFeld())).toBe(SATZ_GERECHNET)
+      expect(nimmKnopf()).toBeNull()
+
+      waehleBezahltAus()
+      expect((await speichereUndLies()).positionen[0]?.pfandCent).toBe(620)
+    })
+
+    // Befund gegenleser-logik 2: Belegt war das Festhalten nur fuer die Anzahl.
+    // Fixtures: Flaschen 3 x 8 = 24, Wasser einzeln 3 x 25 = 75.
+    it('hält ein getipptes Pfand auch bei Wechsel der Einheit und des Getränks fest', async () => {
+      await baue()
+      zeile('b1', '3')
+      fireEvent.change(pfandFeld(), { target: { value: '5,00' } })
+      fireEvent.blur(pfandFeld())
+
+      fireEvent.click(radio('Flaschen'))
+      expect(pfandFeld().value).toBe('5,00')
+      expect(beschreibung(pfandFeld())).toBe(abgleichSatz(24))
+
+      fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'b2' } })
+      expect(pfandFeld().value).toBe('5,00')
+      expect(beschreibung(pfandFeld())).toBe(abgleichSatz(75))
+
+      waehleBezahltAus()
+      expect((await speichereUndLies()).positionen[0]?.pfandCent).toBe(500)
+    })
+
+    it('hält ein Pfand vom Kassenzettel auch bei Wechsel der Einheit und des Getränks fest', async () => {
+      await baue()
+      // 930 passt zu 3 Kaesten Bier: noch kein Abgleich.
+      uebernimmBier(930)
+      expect(beschreibung(pfandFeld())).toBe(SATZ_VOM_ZETTEL)
+
+      fireEvent.click(radio('Flaschen'))
+      expect(pfandFeld().value).toBe('9,30')
+      expect(beschreibung(pfandFeld())).toBe(`${SATZ_VOM_ZETTEL} ${abgleichSatz(24)}`)
+
+      // Goldkrone ist eingeschenkt und hat „kein Pfand“ (0/0).
+      fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'b3' } })
+      expect(pfandFeld().value).toBe('9,30')
+      expect(beschreibung(pfandFeld())).toBe(`${SATZ_VOM_ZETTEL} ${abgleichSatz(0)}`)
+
+      waehleBezahltAus()
+      expect((await speichereUndLies()).positionen[0]?.pfandCent).toBe(930)
+    })
+
+    // Befund gegenleser-logik 1: Das gerechnete Pfand steht nicht in der
+    // Position (Herkunft 'getraenk'). Die Seite gibt der Uebernahme deshalb
+    // den Rueckruf mit; hier rechnet das echte uebernimm mit dem Formular,
+    // das die Seite der Erfassung reicht.
+    it('zählt das gerechnete Pfand mit, wenn die Zeile mit dem Kassenzettel zusammengefasst wird', async () => {
+      await baue()
+      zeile('b1', '2')
+      // 2 x (20 x 8 + 150)
+      expect(pfandFeld().value).toBe('6,20')
+
+      fireEvent.change(screen.getByLabelText('Scannen'), { target: { files: [new File(['f'], 'z.jpg', { type: 'image/jpeg' })] } })
+      const formular = attrappe.props!.formular
+      const uebernahme = uebernimm(
+        formular,
+        [{ artikelId: 'b1', einheit: { art: 'kasten' }, anzahl: 3, preisCent: 1599, rabattCent: 0, pfandCent: 930, artikelnummer: null }],
+        new Map([['b1', 20]]),
+      )
+      attrappe.ergebnis = { uebernahme, lieferantId: 'l1', lieferdatum: '2026-12-07', merken: null, leergutCent: 0 }
+      fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
+
+      expect(pfandFeld().value).toBe('15,50')
+      expect(beschreibung(pfandFeld())).toBe(SATZ_VOM_ZETTEL)
+      waehleBezahltAus()
+      expect((await speichereUndLies()).positionen).toEqual([
+        { artikelId: 'b1', anzahlGebinde: 5, preisJeGebindeCent: 1599, gebindeGroesse: null, pfandCent: 1550, artikelnummern: [] },
+      ])
+    })
+
+    it('nimmt ein geleertes Feld als bewusst „nicht eingetragen“, der Knopf führt zurück', async () => {
+      await baue()
+      zeile('b1', '3')
+      fireEvent.change(pfandFeld(), { target: { value: '' } })
+      fireEvent.blur(pfandFeld())
+      expect(pfandFeld().value).toBe('')
+      expect(screen.getByText(/^Aus dem Getränk gerechnet wären es/).textContent).toBe(abgleichSatz(930))
+      expect(screen.getByText(/^Pfand:/).textContent).toMatch(/^Pfand: nicht eingetragen,/)
+
+      waehleBezahltAus()
+      expect((await speichereUndLies()).positionen[0]?.pfandCent).toBeNull()
+    })
+
+    it('gibt dem Kassenzettel Vorrang und zeigt bei 0 ohne Pfandzeile die Lücke', async () => {
+      await baue()
+      uebernimmBier(0)
+      expect(pfandFeld().value).toBe('0,00')
+      // Eine Zeile unter dem Feld: Herkunft und Abgleich.
+      expect(beschreibung(pfandFeld())).toBe(`${SATZ_VOM_ZETTEL} ${abgleichSatz(930)}`)
+      expect(screen.getByText(/^Aus dem Getränk gerechnet wären es/).textContent).toBe(abgleichSatz(930))
+
+      // Eine Aenderung der Anzahl rechnet ein Pfand vom Kassenzettel nicht neu.
+      fireEvent.change(screen.getByLabelText('Anzahl Kästen oder Kartons'), { target: { value: '4' } })
+      expect(pfandFeld().value).toBe('0,00')
+      fireEvent.change(screen.getByLabelText('Anzahl Kästen oder Kartons'), { target: { value: '3' } })
+
+      waehleBezahltAus()
+      expect((await speichereUndLies()).positionen[0]?.pfandCent).toBe(0)
+    })
+
+    it('zeigt keinen Abgleich, wenn das Pfand vom Kassenzettel zum Getränk passt', async () => {
+      await baue()
+      uebernimmBier(930)
+      expect(pfandFeld().value).toBe('9,30')
+      expect(beschreibung(pfandFeld())).toBe(SATZ_VOM_ZETTEL)
+      expect(nimmKnopf()).toBeNull()
+    })
+
+    it('nimmt auch statt des Pfands vom Kassenzettel den gerechneten Betrag', async () => {
+      await baue()
+      uebernimmBier(0)
+      fireEvent.click(nimmKnopf()!)
+      expect(pfandFeld().value).toBe('9,30')
+      expect(beschreibung(pfandFeld())).toBe(SATZ_GERECHNET)
+      waehleBezahltAus()
+      expect((await speichereUndLies()).positionen[0]?.pfandCent).toBe(930)
+    })
+
+    // Zusammengefasst laesst sich das Kastenpfand nicht nachrechnen.
+    it('bietet bei einer Zusammenfassung keinen Abgleich an', async () => {
+      await baue()
+      uebernimmBier(0, 'zusammengefasst')
+      expect(beschreibung(pfandFeld())).toBe(SATZ_VOM_ZETTEL)
+      expect(screen.queryByText(/^Aus dem Getränk gerechnet wären es/)).toBeNull()
+      expect(nimmKnopf()).toBeNull()
+    })
+
+    it('macht aus einer Änderung am Pfand vom Kassenzettel ein getipptes', async () => {
+      await baue()
+      uebernimmBier(0)
+      fireEvent.blur(pfandFeld())
+      expect(beschreibung(pfandFeld())).toBe(`${SATZ_VOM_ZETTEL} ${abgleichSatz(930)}`)
+      fireEvent.change(pfandFeld(), { target: { value: '9' } })
+      // Von Hand steht kein Satz zur Herkunft da, nur der Abgleich.
+      expect(beschreibung(pfandFeld())).toBe(abgleichSatz(930))
+      fireEvent.blur(pfandFeld())
+      expect(pfandFeld().value).toBe('9,00')
+      expect(screen.getByText(/^Aus dem Getränk gerechnet wären es/).textContent).toBe(abgleichSatz(930))
+    })
+  })
+
+  describe('Summenzeile', () => {
+    it('steht erst mit einer fertigen Position da', async () => {
+      await baue()
+      expect(screen.queryByText(/^Pfand:/)).toBeNull()
+      zeile('b1', '3')
+      expect(screen.getByText(/^Pfand:/)).toBeDefined()
+    })
+
+    it('zählt fehlendes Pfand und Leergut nicht als 0', async () => {
+      await baue()
+      zeile('b4', '2')
+      expect(screen.getByText(/^Pfand:/).textContent).toBe(
+        'Pfand: nicht eingetragen, Leergut: nicht eingetragen, bezahlt: lässt sich nicht ausrechnen',
+      )
+      // Der Hinweis zum Leergut steht nur, wenn allein das Leergut fehlt.
+      expect(screen.queryByText(SATZ_LEERGUT_NULL)).toBeNull()
+      expect(leergutFeld().getAttribute('aria-describedby')).toBeNull()
+
+      fireEvent.change(leergutFeld(), { target: { value: '0' } })
+      expect(screen.getByText(/^Pfand:/).textContent).toBe(
+        `Pfand: nicht eingetragen, Leergut: ${formatCent(0)}, bezahlt: lässt sich nicht ausrechnen`,
+      )
+    })
+
+    // Wie auf der Einkaufsseite (EinkaufDetail, Betraege). Die Teilsumme ist
+    // nur Anzeige: „bezahlt“ rechnet erst mit dem Pfand aller Positionen.
+    it('unterscheidet beim Pfand keine, einige und alle Positionen', async () => {
+      await baue()
+      zeile('b4', '2')
+      fireEvent.change(leergutFeld(), { target: { value: '0' } })
+      expect(screen.getByText(/^Pfand:/).textContent).toBe(
+        `Pfand: nicht eingetragen, Leergut: ${formatCent(0)}, bezahlt: lässt sich nicht ausrechnen`,
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'Position hinzufügen' }))
+      fireEvent.change(screen.getAllByLabelText(/getränk/i)[1]!, { target: { value: 'b1' } })
+      fireEvent.change(screen.getAllByLabelText(/^Anzahl /)[1]!, { target: { value: '3' } })
+      fireEvent.change(screen.getAllByLabelText(/^Preis je /)[1]!, { target: { value: '15,99' } })
+      expect(screen.getByText(/^Pfand:/).textContent).toBe(
+        `Pfand: ${formatCent(930)}, an einigen Positionen nicht eingetragen, Leergut: ${formatCent(0)}, ` +
+          'bezahlt: lässt sich nicht ausrechnen',
+      )
+
+      // Ware 5 x 15,99 = 79,95, Pfand 1,00 von Hand plus 9,30 gerechnet.
+      fireEvent.change(pfandFeld(), { target: { value: '1,00' } })
+      expect(screen.getByText(/^Pfand:/).textContent).toBe(
+        `Pfand: ${formatCent(1030)}, Leergut: ${formatCent(0)}, bezahlt: ${formatCent(9025)}`,
+      )
+    })
+
+    it('rechnet „bezahlt“ erst mit eingetragenem Leergut und sagt, wie es dazu kommt', async () => {
+      await baue()
+      zeile('b1', '3')
+      // Ware 3 x 15,99 = 47,97, Pfand 9,30
+      expect(screen.getByText(/^Pfand:/).textContent).toBe(
+        `Pfand: ${formatCent(930)}, Leergut: nicht eingetragen, bezahlt: lässt sich nicht ausrechnen`,
+      )
+      // Der Hinweis haengt als Erklaerung am Feld, auf das er sich bezieht,
+      // und steht nur einmal da; die Eingabetaste schliesst dort weiter nur
+      // die Tastatur.
+      expect(beschreibung(leergutFeld())).toBe(SATZ_LEERGUT_NULL)
+      expect(screen.getAllByText(SATZ_LEERGUT_NULL)).toHaveLength(1)
+      expect(leergutFeld().getAttribute('enterkeyhint')).toBe('done')
+
+      fireEvent.change(leergutFeld(), { target: { value: '0' } })
+      expect(screen.getByText(/^Pfand:/).textContent).toBe(
+        `Pfand: ${formatCent(930)}, Leergut: ${formatCent(0)}, bezahlt: ${formatCent(5727)}`,
+      )
+      expect(screen.queryByText(SATZ_LEERGUT_NULL)).toBeNull()
+      expect(leergutFeld().getAttribute('aria-describedby')).toBeNull()
+
+      // Mehr Leergut zurueck als gekauft: „bezahlt“ darf negativ sein.
+      fireEvent.change(leergutFeld(), { target: { value: '60,00' } })
+      expect(screen.getByText(/^Pfand:/).textContent).toBe(
+        `Pfand: ${formatCent(930)}, Leergut: ${formatCent(6000)}, bezahlt: ${formatCent(-273)}`,
+      )
+    })
+
+    it('zählt eine Zeile ohne Pfand nur, wenn sie fertig ist', async () => {
+      await baue()
+      zeile('b1', '3')
+      fireEvent.click(screen.getByRole('button', { name: 'Position hinzufügen' }))
+      fireEvent.change(screen.getAllByLabelText(/getränk/i)[1]!, { target: { value: 'b4' } })
+      // Die zweite Zeile ist unfertig (keine Anzahl) und zaehlt nicht mit.
+      expect(screen.getByText(/^Pfand:/).textContent).toMatch(new RegExp(`^Pfand: ${formatCent(930)},`))
+    })
+  })
+
+  describe('Bezahlt aus', () => {
+    it('steht ohne Vorwahl da und nennt den Sperrgrund als letzten', async () => {
+      await baue()
+      const gruppe = screen.getByRole('group', { name: 'Bezahlt aus' })
+      expect(within(gruppe).getAllByRole('radio').map((r) => (r as HTMLInputElement).checked)).toEqual([false, false])
+      expect(within(gruppe).getAllByRole('radio').map((r) => r.getAttribute('name'))).toEqual(['bezahlt-aus', 'bezahlt-aus'])
+      expect(within(gruppe).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['Kasse', 'Tresor'])
+
+      const knopf = screen.getByRole('button', { name: 'Einkauf speichern' })
+      expect(document.getElementById(knopf.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+        `Bitte ein Geschäft wählen. Bitte in jeder Position ein Getränk wählen. ${SATZ_BEZAHLT_AUS}`,
+      )
+      // Auch hinter den Saetzen zu Pfand und Leergut steht er als letzter.
+      fireEvent.change(pfandFeld(), { target: { value: 'x' } })
+      fireEvent.change(leergutFeld(), { target: { value: 'x' } })
+      expect(document.getElementById(knopf.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+        'Bitte ein Geschäft wählen. Bitte in jeder Position ein Getränk wählen. ' +
+          'Bitte jedes Pfand als Betrag eintragen oder das Feld leeren. ' +
+          `Bitte das Leergut als Betrag eintragen oder das Feld leeren. ${SATZ_BEZAHLT_AUS}`,
+      )
+      fireEvent.change(pfandFeld(), { target: { value: '' } })
+      fireEvent.change(leergutFeld(), { target: { value: '' } })
+      expect(document.getElementById(gruppe.getAttribute('aria-describedby') ?? '')?.textContent).toContain(SATZ_BEZAHLT_AUS)
+
+      zeile('b1', '3')
+      expect(document.getElementById(gruppe.getAttribute('aria-describedby') ?? '')?.textContent).toBe(SATZ_BEZAHLT_AUS)
+      fireEvent.click(knopf)
+      expect(bucheWareneingang).not.toHaveBeenCalled()
+    })
+
+    it('nennt bei „Kasse“ die Buchung unter „Geld ein- oder austragen“, bei „Tresor“ nicht', async () => {
+      await baue()
+      const gruppe = screen.getByRole('group', { name: 'Bezahlt aus' })
+      waehleBezahltAus('Kasse')
+      expect(screen.getByText(SATZ_KASSE)).toBeDefined()
+      expect(beschreibung(gruppe)).toBe(SATZ_KASSE)
+      waehleBezahltAus('Tresor')
+      expect(screen.queryByText(SATZ_KASSE)).toBeNull()
+      expect(gruppe.getAttribute('aria-describedby')).toBeNull()
+      expect(screen.queryByText(SATZ_BEZAHLT_AUS)).toBeNull()
+    })
+
+    it('schickt die Wahl mit und setzt sie nach dem Speichern zurück, das Geschäft bleibt', async () => {
+      await baue()
+      zeile('b1', '3')
+      waehleBezahltAus('Tresor')
+      const auftrag = await speichereUndLies()
+      expect(auftrag.bezahltAus).toBe('tresor')
+      await screen.findByText(/Einkauf gespeichert:/)
+      expect(radio('Kasse').checked).toBe(false)
+      expect(radio('Tresor').checked).toBe(false)
+      expect((screen.getByLabelText(/geschäft/i) as HTMLSelectElement).value).toBe('l1')
+    })
+
+    it('behält die Wahl nach einem Fehler beim Speichern', async () => {
+      vi.mocked(bucheWareneingang).mockRejectedValueOnce(new AppError('Keine Verbindung zum Server.', { klasse: 'netz' }))
+      await baue()
+      zeile('b1', '3')
+      waehleBezahltAus('Tresor')
+      fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
+      await screen.findByRole('heading', { name: 'Der Einkauf wurde nicht gespeichert' })
+      expect(radio('Tresor').checked).toBe(true)
+    })
+
+    it('sperrt die Wahl, solange gespeichert wird', async () => {
+      vi.mocked(bucheWareneingang).mockReturnValue(new Promise(() => undefined))
+      await baue()
+      zeile('b1', '3')
+      waehleBezahltAus('Kasse')
+      fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
+      expect(radio('Kasse').disabled).toBe(true)
+      expect(radio('Tresor').disabled).toBe(true)
+    })
+
+    // Wie Geschaeft und Datum ist die Wahl allein kein Einkauf, der beim
+    // Verlassen verloren ginge.
+    it('zählt nicht als erfasster Einkauf für die Navigationssperre', async () => {
+      const { sperre } = await baueMitSperre()
+      waehleBezahltAus('Kasse')
+      expect(sperre.setzeSperrsatz).not.toHaveBeenCalled()
+    })
+
+    it('übersteht Scannen mit Übernehmen und Verwerfen', async () => {
+      await baue()
+      waehleBezahltAus('Tresor')
+      uebernimmBier(930)
+      expect(radio('Tresor').checked).toBe(true)
+
+      fireEvent.change(screen.getByLabelText('Scannen'), { target: { files: [new File(['f'], 'z.jpg', { type: 'image/jpeg' })] } })
+      fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
+      expect(radio('Tresor').checked).toBe(true)
+
+      const auftrag = await speichereUndLies()
+      expect(auftrag.bezahltAus).toBe('tresor')
+      expect(auftrag.positionen[0]?.pfandCent).toBe(930)
+    })
+  })
+})
+
 describe('EinkaufNeu: Einheit je Position', () => {
   function radio(name: string) {
     return screen.getByRole('radio', { name }) as HTMLInputElement
@@ -525,6 +1053,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     if (packung !== null) fireEvent.change(screen.getByLabelText('Flaschen je Packung'), { target: { value: packung } })
     fireEvent.change(screen.getByLabelText(/^Anzahl /), { target: { value: '1' } })
     fireEvent.change(screen.getByLabelText(/^Preis je /), { target: { value: '1,00' } })
+    waehleBezahltAus()
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledWith(CLIENT, expect.objectContaining({
@@ -545,6 +1074,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     expect(radio('Flaschen').checked).toBe(true)
     fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '1' } })
     fireEvent.change(screen.getByLabelText('Preis je Flasche'), { target: { value: '1,00' } })
+    waehleBezahltAus()
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
@@ -574,6 +1104,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     fireEvent.change(screen.getByLabelText('Flaschen je Packung'), { target: { value: '6' } })
     fireEvent.change(screen.getByLabelText('Anzahl Packungen'), { target: { value: '2' } })
     fireEvent.change(screen.getByLabelText('Preis je Packung'), { target: { value: '4,99' } })
+    waehleBezahltAus()
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await screen.findByText(/Einkauf gespeichert:/)
     expect(radio('Kästen oder Kartons').checked).toBe(true)
@@ -602,6 +1133,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     expect((screen.getByLabelText('Anzahl Flaschen') as HTMLInputElement).value).toBe('6')
     expect(screen.getByText('Einzeln gekauft. In den Bestand kommen 6 Stück.')).toBeDefined()
 
+    waehleBezahltAus()
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
@@ -626,6 +1158,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     expect(radio('Flaschen').checked).toBe(true)
 
+    waehleBezahltAus()
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
@@ -650,6 +1183,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
 
     fireEvent.change(screen.getByLabelText('Anzahl Kästen oder Kartons'), { target: { value: '3' } })
     fireEvent.change(screen.getByLabelText('Preis je Kasten oder Karton'), { target: { value: '15,99' } })
+    waehleBezahltAus()
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
@@ -682,6 +1216,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     expect(radio('Kästen oder Kartons').checked).toBe(true)
     expect((screen.getByLabelText('Anzahl Kästen oder Kartons') as HTMLInputElement).value).toBe('3')
 
+    waehleBezahltAus()
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
@@ -708,6 +1243,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     expect(radio('Kästen oder Kartons').checked).toBe(true)
 
+    waehleBezahltAus()
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
@@ -754,6 +1290,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
     expect(radio('Kästen oder Kartons').checked).toBe(true)
 
     fireEvent.change(screen.getByLabelText('Preis je Kasten oder Karton'), { target: { value: '15,99' } })
+    waehleBezahltAus()
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
@@ -802,6 +1339,7 @@ describe('EinkaufNeu: Einheit je Position', () => {
 
     fireEvent.change(screen.getByLabelText('Anzahl Flaschen'), { target: { value: '6' } })
     fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
+    waehleBezahltAus()
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
@@ -875,13 +1413,17 @@ describe('EinkaufNeu: aus der Flasche eingeschenkt (Spez 3.78)', () => {
   beforeEach(() => {
     vi.mocked(ladeArtikel).mockResolvedValue([
       { id: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieId: 'k1', kategorieName: 'Bier',
-        gebindeGroesse: 24, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1 },
+        gebindeGroesse: 24, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1,
+        pfandFlascheCent: null, pfandKastenCent: null },
       { id: 'a2', bezeichnung: 'Wasser', groesse: null, kategorieId: 'k1', kategorieName: 'Wasser',
-        gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1 },
+        gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1,
+        pfandFlascheCent: null, pfandKastenCent: null },
       { id: 'a3', bezeichnung: 'Goldkrone', groesse: '0,7 l', kategorieId: 'k2', kategorieName: 'Schnaps',
-        gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 16 },
+        gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 16,
+        pfandFlascheCent: null, pfandKastenCent: null },
       { id: 'a4', bezeichnung: 'Korn', groesse: '0,7 l', kategorieId: 'k2', kategorieName: 'Schnaps',
-        gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 20 },
+        gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 20,
+        pfandFlascheCent: null, pfandKastenCent: null },
     ])
   })
 
@@ -893,6 +1435,7 @@ describe('EinkaufNeu: aus der Flasche eingeschenkt (Spez 3.78)', () => {
   const radio = (nr: number, name: string) => position(nr).getByRole('radio', { name }) as HTMLInputElement
 
   async function speichereUndLies() {
+    waehleBezahltAus()
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
@@ -1163,6 +1706,7 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
   const MATE = {
     id: 'n1', bezeichnung: 'Mate', groesse: null, kategorieId: 'k1', kategorieName: 'Bier',
     gebindeGroesse: 20, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1,
+    pfandFlascheCent: null, pfandKastenCent: null,
   }
   const NEU = { id: 'l2', name: 'Neu', kontakt: null, aktiv: true }
 
@@ -1445,6 +1989,9 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
       // Spez 3.78: Der Dialog aus dem Kassenzettel legt immer eine ganze
       // Flasche an; eingeschenkt wird unter „Getränke“ eingerichtet.
       glaeserJeFlasche: 1,
+      // Spez 3.79: Der Dialog fragt kein Pfand; das neue Getraenk ist "nicht eingetragen".
+      pfandFlascheCent: null,
+      pfandKastenCent: null,
     })
     expect(ladeEinArtikel).toHaveBeenCalledWith(CLIENT, 'n1')
     // Erst speichern, dann nachladen.
@@ -1482,6 +2029,7 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
     expect(radio('Kästen oder Kartons').checked).toBe(false)
     expect(feldwert('Anzahl Flaschen')).toBe('2')
 
+    waehleBezahltAus()
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
@@ -1503,9 +2051,11 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
   it('F8g: zeigt und schickt eine übernommene Packung eines eingeschenkten Getränks, wie sie ist', async () => {
     vi.mocked(ladeArtikel).mockResolvedValue([
       { id: 'a3', bezeichnung: 'Goldkrone', groesse: '0,7 l', kategorieId: 'k2', kategorieName: 'Schnaps',
-        gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 16 },
+        gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 16,
+        pfandFlascheCent: null, pfandKastenCent: null },
       { id: 'a4', bezeichnung: 'Korn', groesse: '0,7 l', kategorieId: 'k2', kategorieName: 'Schnaps',
-        gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 20 },
+        gebindeGroesse: 1, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 20,
+        pfandFlascheCent: null, pfandKastenCent: null },
     ])
     await baue()
     waehleFoto()
@@ -1533,6 +2083,7 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
     expect(feldwert('Flaschen je Packung')).toBe('2')
     expect(zeile.getByText('Aus der Flasche eingeschenkt, 20 Gläser je Flasche. In den Bestand kommen 40 Stück.')).toBeDefined()
 
+    waehleBezahltAus()
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await waitFor(() => {
       expect(bucheWareneingang).toHaveBeenCalledTimes(1)
@@ -1587,6 +2138,7 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
     await screen.findByRole('heading', { name: 'Gemerkt wurde nichts' })
 
+    waehleBezahltAus()
     fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     await screen.findByText(/Einkauf gespeichert:/)
     expect(screen.queryByRole('heading', { name: 'Gemerkt wurde nichts' })).toBeNull()
@@ -1669,6 +2221,7 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
       expect((screen.getAllByLabelText(/getränk/i)[0] as HTMLSelectElement).value).toBe('n1')
       expect(screen.getByText(vorschau)).toBeDefined()
 
+      waehleBezahltAus()
       fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
       await waitFor(() => {
         expect(bucheWareneingang).toHaveBeenCalledTimes(1)
@@ -1883,5 +2436,25 @@ describe('EinkaufNeu: Eingabetaste (Spezifikation 3.50)', () => {
     expect(fireEvent.keyDown(leergut, { key: 'Enter' })).toBe(false)
     expect(document.activeElement).not.toBe(leergut)
     expect(bucheWareneingang).not.toHaveBeenCalled()
+  })
+})
+
+// Spez 3.79: Pfand- und Leergutfeld haben eine feste Breite (w-full max-w-xs).
+// Ohne w-full richtete sich die Huelle in der Flex-Spalte nach dem Satz
+// darunter: Das Feld war je Zeile verschieden breit und sprang beim Tippen,
+// sobald der Satz zur Herkunft wechselte (gemessen am 08.12.2026 bei 360 px:
+// 232 gegen 320 px). jsdom misst keine Breiten; festgehalten wird die Klasse.
+describe('EinkaufNeu: feste Breite der Geldfelder mit Satz (Spezifikation 3.79)', () => {
+  it('Pfand- und Leergutfeld stehen in einer Huelle mit w-full und max-w-xs', async () => {
+    await baue()
+    fuelleEineZeile()
+    for (const feld of [
+      screen.getAllByLabelText(/^Pfand für diese Zeile/)[0]!,
+      screen.getByLabelText('Leergut zurück (freiwillig)'),
+    ]) {
+      const huelle = feld.closest('div.max-w-xs')
+      expect(huelle).not.toBeNull()
+      expect(huelle!.classList.contains('w-full')).toBe(true)
+    }
   })
 })

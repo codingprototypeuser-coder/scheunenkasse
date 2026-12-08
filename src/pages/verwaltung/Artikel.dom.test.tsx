@@ -68,6 +68,8 @@ const PILS: Artikelsatz = {
   zielbestand: 40,
   aktiv: true,
   glaeserJeFlasche: 1,
+  pfandFlascheCent: null,
+  pfandKastenCent: null,
 }
 
 /**
@@ -86,6 +88,8 @@ const RIESLING: Artikelsatz = {
   zielbestand: 12,
   aktiv: false,
   glaeserJeFlasche: 1,
+  pfandFlascheCent: null,
+  pfandKastenCent: null,
 }
 
 const LEERZUSTAND = /Noch kein Getränk angelegt/
@@ -347,7 +351,8 @@ describe('Artikel — Liste', () => {
 
     expect(zeilenTexte('Pils')).toEqual([
       'Pils',
-      '0,5 l',
+      // Spez 3.79: das Pfand als zweite Zeile in der Zelle „Größe“.
+      '0,5 l Pfand nicht eingetragen',
       'Bier',
       formatCent(350),
       formatCent(80),
@@ -366,7 +371,7 @@ describe('Artikel — Liste', () => {
 
     expect(zeilenTexte('Riesling')).toEqual([
       'Riesling',
-      '0,2 l',
+      '0,2 l Pfand nicht eingetragen',
       'Wein',
       'kein Preis',
       'unbekannt',
@@ -939,6 +944,10 @@ describe('Artikel — Anlegen und Aendern', () => {
       // Spez 3.78: „Ganze Flasche“ ist die Vorgabe, und das Formular schickt
       // die Wahl ausdruecklich als 1 und nicht als null ("nicht anfassen").
       glaeserJeFlasche: 1,
+      // Spez 3.79: In keiner der beiden Pfandgruppen ist etwas gewaehlt, also
+      // null/null = "nicht eingetragen" (beim Anlegen bleibt es so).
+      pfandFlascheCent: null,
+      pfandKastenCent: null,
     })
     // Eine Wahrheit, nicht zwei: die Liste kommt vom Server zurueck.
     await waitFor(() => expect(ladeArtikel).toHaveBeenCalledTimes(2))
@@ -1017,6 +1026,10 @@ describe('Artikel — Anlegen und Aendern', () => {
       // Spez 3.78: Pils ist eine ganze Flasche, und die Wahl im Formular
       // („Ganze Flasche“, vorbelegt) geht als 1 hinaus.
       glaeserJeFlasche: 1,
+      // Spez 3.79: Pils hat kein Pfand eingetragen, die Gruppen stehen also
+      // ohne Vorauswahl, und null/null heisst "nicht anfassen".
+      pfandFlascheCent: null,
+      pfandKastenCent: null,
     })
   })
 
@@ -1438,6 +1451,8 @@ describe('Artikel — der Fokus nach dem Speichern (Befund N9, Ruling R61)', () 
       zielbestand: 0,
       aktiv: true,
       glaeserJeFlasche: 1,
+      pfandFlascheCent: null,
+      pfandKastenCent: null,
     }
 
     await baueMitListe([PILS], new Map([['a-pils', 350]]), new Map([['a-pils', 80]]))
@@ -1955,7 +1970,7 @@ describe('Artikel — Loeschen', () => {
   it('schreibt "keine Angabe" in die Zelle Groesse, wenn es keine gibt (Spezifikation 3.8)', async () => {
     await baueMitListe([{ ...PILS, groesse: null }])
 
-    expect(zeilenTexte('Pils')[1]).toBe('keine Angabe')
+    expect(zeilenTexte('Pils')[1]).toBe('keine Angabe Pfand nicht eingetragen')
   })
 
   it('nennt in der Rueckfrage nur die Bezeichnung, wenn es keine Groesse gibt', async () => {
@@ -2334,6 +2349,29 @@ describe('Artikel — ein neues Formular kommt ohne die Fehler des alten (Fixrun
     expect(screen.getByRole('button', { name: 'Speichern' }).hasAttribute('disabled')).toBe(false)
   })
 
+  it('traegt den Satz zur halben Pfandwahl von A nicht in Bs Formular (Spez 3.79)', async () => {
+    // Derselbe synchrone Weg wie oben, mit dem Feldfehler, den 3.79 dazubringt:
+    // In A ist nur das Flaschenpfand gewaehlt, Speichern setzt den Satz.
+    const { loeseHistorieB } = await bsHistorieHaengt()
+    const HALB =
+      'Bitte bei „Pfand je Flasche“ und bei „Pfand je Kasten oder Karton“ je eine Angabe wählen.'
+
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Pfand je Flasche' })).getByRole('radio', {
+        name: 'Kein Pfand',
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(HALB)
+    expect(speichereArtikel).not.toHaveBeenCalled()
+
+    loeseHistorieB()
+    await warteAufB()
+
+    expect(screen.queryByText(HALB)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Speichern' }).hasAttribute('disabled')).toBe(false)
+  })
+
   it('traegt keinen Speicherfehler von A in Bs Formular', async () => {
     // Der asynchrone Weg derselben Wurzel: As Speichern scheitert, WAEHREND
     // Bs Historie noch unterwegs ist. Der Vergleich aus Ruling R79 greift
@@ -2479,6 +2517,8 @@ describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
     zielbestand: 48,
     aktiv: true,
     glaeserJeFlasche: 16,
+    pfandFlascheCent: null,
+    pfandKastenCent: null,
   }
 
   const BEREICH_SATZ = 'Bitte eine ganze Zahl von 2 bis 1000 eingeben.'
@@ -2613,6 +2653,8 @@ describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
       bearbeitung: false,
       preisCent: 250,
       glaeserJeFlasche: 16,
+      pfandFlascheCent: null,
+      pfandKastenCent: null,
     })
   })
 
@@ -2714,6 +2756,8 @@ describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
       bearbeitung: true,
       preisCent: null,
       glaeserJeFlasche: 16,
+      pfandFlascheCent: null,
+      pfandKastenCent: null,
     })
   })
 
@@ -2856,11 +2900,12 @@ describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
     const KORN: Artikelsatz = { ...GOLDKRONE, id: 'a-korn', bezeichnung: 'Korn', groesse: null }
     await baueMitListe([PILS, GOLDKRONE, KORN])
 
-    expect(zeilenTexte('Goldkrone')[1]).toBe('4 cl · 16 Gläser je Flasche')
+    // Die zweite Zeile ist das Pfand (Spez 3.79); hier ist keins eingetragen.
+    expect(zeilenTexte('Goldkrone')[1]).toBe('4 cl · 16 Gläser je Flasche Pfand nicht eingetragen')
     // Ohne Groesse nur die Glaeser, nicht „keine Angabe · …“.
-    expect(zeilenTexte('Korn')[1]).toBe('16 Gläser je Flasche')
+    expect(zeilenTexte('Korn')[1]).toBe('16 Gläser je Flasche Pfand nicht eingetragen')
     // Eine ganze Flasche bleibt, wie sie war.
-    expect(zeilenTexte('Pils')[1]).toBe('0,5 l')
+    expect(zeilenTexte('Pils')[1]).toBe('0,5 l Pfand nicht eingetragen')
   })
 
   it('Enter überspringt die Auswahl und springt von „Größe“ in „Gläser je Flasche“ (Spezifikation 3.50)', async () => {
@@ -2879,5 +2924,470 @@ describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
       'next', 'next', 'next', 'next', 'next', 'next', 'go',
     ])
     expect(felder[6]).toBe(screen.getByLabelText('Einkaufspreis je Glas'))
+  })
+})
+
+/**
+ * Spez 3.79: Am Getraenk steht, welches Pfand es traegt, je Flasche (0, 8, 15
+ * oder 25 Cent) und je Kasten oder Karton (0 oder 150 Cent). Beide gewaehlt
+ * oder keins: null heisst "nicht eingetragen" und bei artikel_speichern
+ * "nicht anfassen", 0 heisst "kein Pfand". Die beiden duerfen nie ineinander
+ * uebergehen, deshalb stehen hier Faelle mit 0 neben Faellen mit null.
+ *
+ * Die Optionsnamen kommen ueber formatCent, nie als Literal (U+00A0, U+202F).
+ * Jede Suche nach einem Radio geht ueber within(Gruppe): „Kein Pfand“ steht in
+ * beiden Gruppen.
+ */
+describe('Artikel — Pfand am Getränk (Spezifikation 3.79)', () => {
+  const FLASCHE = 'Pfand je Flasche'
+  const KASTEN = 'Pfand je Kasten oder Karton'
+  const NICHT_EINGETRAGEN = 'Noch nicht eingetragen.'
+  const KARTON_SATZ = 'Ein Karton oder eine Steige hat kein Pfand.'
+  const HALB_SATZ =
+    'Bitte bei „Pfand je Flasche“ und bei „Pfand je Kasten oder Karton“ je eine Angabe wählen.'
+
+  type Gruppe = typeof FLASCHE | typeof KASTEN
+
+  function gruppe(name: Gruppe): HTMLElement {
+    return screen.getByRole('group', { name })
+  }
+
+  function pfandRadio(name: Gruppe, option: string): HTMLInputElement {
+    return within(gruppe(name)).getByRole('radio', { name: option }) as HTMLInputElement
+  }
+
+  /** Die Optionen einer Gruppe in ihrer Reihenfolge, mit dem Haken. */
+  function optionen(name: Gruppe): [string, boolean][] {
+    return within(gruppe(name))
+      .getAllByRole('radio')
+      .map((r) => [r.closest('label')?.textContent ?? '', (r as HTMLInputElement).checked])
+  }
+
+  function verkauftAls(name: 'Ganze Flasche' | 'Aus der Flasche eingeschenkt'): HTMLInputElement {
+    return within(screen.getByRole('group', { name: 'Verkauft als' })).getByRole('radio', {
+      name,
+    }) as HTMLInputElement
+  }
+
+  function speichernKnopf(): HTMLButtonElement {
+    return screen.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement
+  }
+
+  /** Was beim ersten Aufruf an speichereArtikel als Pfand hinausging. */
+  function gespeichertesPfand() {
+    const werte = gespeicherteWerte()
+    return [werte?.pfandFlascheCent, werte?.pfandKastenCent]
+  }
+
+  it('bietet beim Anlegen beide Gruppen ohne Vorauswahl an und sagt, dass noch nichts eingetragen ist', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    expect(optionen(FLASCHE)).toEqual([
+      ['Kein Pfand', false],
+      [formatCent(8), false],
+      [formatCent(15), false],
+      [formatCent(25), false],
+    ])
+    expect(optionen(KASTEN)).toEqual([
+      ['Kein Pfand', false],
+      [formatCent(150), false],
+    ])
+    // Ein Satz, an beiden Gruppen angebunden; an der Kastengruppe dazu die
+    // Erklaerung zu Karton und Steige.
+    expect(screen.getAllByText(NICHT_EINGETRAGEN)).toHaveLength(1)
+    expect(beschreibung(gruppe(FLASCHE))).toBe(NICHT_EINGETRAGEN)
+    expect(beschreibung(gruppe(KASTEN))).toBe(`${NICHT_EINGETRAGEN} ${KARTON_SATZ}`)
+    // Ein Hinweis, kein Fehler: kein alert, „Speichern“ frei, sobald eine
+    // Bezeichnung dasteht (ohne sie ist der Knopf ohnehin gesperrt).
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    expect(speichernKnopf().disabled).toBe(false)
+    // „Nicht eingetragen“ ist keine waehlbare Option: Zurueck dorthin fuehrt
+    // kein Weg, denn null hiesse beim Speichern "nicht anfassen".
+    expect(screen.queryByRole('radio', { name: /eingetragen/ })).toBeNull()
+  })
+
+  it('nimmt den Satz „Noch nicht eingetragen.“ bei der ersten Wahl weg, in jeder der beiden Gruppen', async () => {
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.click(pfandRadio(KASTEN, formatCent(150)))
+    expect(screen.queryByText(NICHT_EINGETRAGEN)).toBeNull()
+    expect(beschreibung(gruppe(FLASCHE))).toBe('')
+    expect(beschreibung(gruppe(KASTEN))).toBe(KARTON_SATZ)
+  })
+
+  it('haelt die beiden Gruppen auseinander: „Kein Pfand“ in der einen hebt die andere nicht auf', async () => {
+    // Ein gemeinsames name-Attribut machte aus beiden EINE Gruppe, und die
+    // zweite Wahl loeschte die erste.
+    baue()
+    await oeffneAnlegen()
+
+    fireEvent.click(pfandRadio(FLASCHE, 'Kein Pfand'))
+    fireEvent.click(pfandRadio(KASTEN, 'Kein Pfand'))
+
+    expect(pfandRadio(FLASCHE, 'Kein Pfand').checked).toBe(true)
+    expect(pfandRadio(KASTEN, 'Kein Pfand').checked).toBe(true)
+  })
+
+  it('speichert ein Bier mit 0,08 je Flasche und 1,50 je Kasten oder Karton', async () => {
+    baue()
+    await oeffneAnlegen()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+
+    fireEvent.click(pfandRadio(FLASCHE, formatCent(8)))
+    fireEvent.click(pfandRadio(KASTEN, formatCent(150)))
+    fireEvent.click(speichernKnopf())
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeichertesPfand()).toEqual([8, 150])
+  })
+
+  it('speichert „Kein Pfand“ in beiden Gruppen als 0 und 0, nicht als null', async () => {
+    baue()
+    await oeffneAnlegen()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Sekt' } })
+
+    fireEvent.click(pfandRadio(FLASCHE, 'Kein Pfand'))
+    fireEvent.click(pfandRadio(KASTEN, 'Kein Pfand'))
+    fireEvent.click(speichernKnopf())
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeichertesPfand()).toEqual([0, 0])
+  })
+
+  it('sperrt das Speichern mit einem Satz, solange nur das Flaschenpfand gewählt ist, auch bei „Kein Pfand“', async () => {
+    baue()
+    await oeffneAnlegen()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Sekt' } })
+
+    // 0 ist eine Wahl: Auch „Kein Pfand“ allein ist eine halbe.
+    fireEvent.click(pfandRadio(FLASCHE, 'Kein Pfand'))
+    fireEvent.click(speichernKnopf())
+
+    expect((await screen.findByRole('alert')).textContent).toBe(HALB_SATZ)
+    expect(speichereArtikel).not.toHaveBeenCalled()
+    expect(speichernKnopf().disabled).toBe(true)
+    // Der Satz haengt an beiden Gruppen, vor allem anderen.
+    expect(beschreibung(gruppe(FLASCHE))).toBe(HALB_SATZ)
+    expect(beschreibung(gruppe(KASTEN))).toBe(`${HALB_SATZ} ${KARTON_SATZ}`)
+
+    // Die fehlende Angabe nimmt den Satz weg und gibt „Speichern“ frei.
+    fireEvent.click(pfandRadio(KASTEN, 'Kein Pfand'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(speichernKnopf().disabled).toBe(false)
+
+    fireEvent.click(speichernKnopf())
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeichertesPfand()).toEqual([0, 0])
+  })
+
+  it('sperrt auch, wenn nur das Pfand je Kasten oder Karton gewählt ist', async () => {
+    baue()
+    await oeffneAnlegen()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+
+    fireEvent.click(pfandRadio(KASTEN, formatCent(150)))
+    fireEvent.click(speichernKnopf())
+
+    expect((await screen.findByRole('alert')).textContent).toBe(HALB_SATZ)
+    expect(speichereArtikel).not.toHaveBeenCalled()
+
+    fireEvent.click(pfandRadio(FLASCHE, formatCent(8)))
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(speichernKnopf())
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeichertesPfand()).toEqual([8, 150])
+  })
+
+  it('belegt beim Bearbeiten das gespeicherte Pfand vor und schickt es unverändert zurück', async () => {
+    await baueMitListe([{ ...PILS, pfandFlascheCent: 8, pfandKastenCent: 150 }])
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    expect(optionen(FLASCHE)).toEqual([
+      ['Kein Pfand', false],
+      [formatCent(8), true],
+      [formatCent(15), false],
+      [formatCent(25), false],
+    ])
+    expect(optionen(KASTEN)).toEqual([
+      ['Kein Pfand', false],
+      [formatCent(150), true],
+    ])
+    expect(screen.queryByText(NICHT_EINGETRAGEN)).toBeNull()
+
+    fireEvent.click(speichernKnopf())
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeichertesPfand()).toEqual([8, 150])
+  })
+
+  it('schickt beim Bearbeiten die geänderte Wahl', async () => {
+    await baueMitListe([{ ...PILS, pfandFlascheCent: 8, pfandKastenCent: 150 }])
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    fireEvent.click(pfandRadio(FLASCHE, formatCent(25)))
+    fireEvent.click(pfandRadio(KASTEN, 'Kein Pfand'))
+    fireEvent.click(speichernKnopf())
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeichertesPfand()).toEqual([25, 0])
+  })
+
+  it('belegt „Kein Pfand“ (0 und 0) beim Bearbeiten als Wahl vor und nicht als „nicht eingetragen“', async () => {
+    await baueMitListe([{ ...PILS, pfandFlascheCent: 0, pfandKastenCent: 0 }])
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    expect(pfandRadio(FLASCHE, 'Kein Pfand').checked).toBe(true)
+    expect(pfandRadio(KASTEN, 'Kein Pfand').checked).toBe(true)
+    expect(screen.queryByText(NICHT_EINGETRAGEN)).toBeNull()
+
+    fireEvent.click(speichernKnopf())
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeichertesPfand()).toEqual([0, 0])
+  })
+
+  it('lässt ein Getränk ohne eingetragenes Pfand beim Bearbeiten ohne Vorauswahl und schickt null und null', async () => {
+    await baueMitListe([PILS])
+    await oeffneBearbeiten('Pils 0,5 l')
+
+    expect(optionen(FLASCHE).every(([, angehakt]) => !angehakt)).toBe(true)
+    expect(optionen(KASTEN).every(([, angehakt]) => !angehakt)).toBe(true)
+    expect(screen.getByText(NICHT_EINGETRAGEN)).toBeDefined()
+
+    fireEvent.click(speichernKnopf())
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeichertesPfand()).toEqual([null, null])
+  })
+
+  it('zeigt bei einem eingeschenkten Getränk nur das Flaschenpfand und speichert den Kasten als 0', async () => {
+    baue()
+    await oeffneAnlegen()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Goldkrone' } })
+    fireEvent.click(verkauftAls('Aus der Flasche eingeschenkt'))
+    fireEvent.change(screen.getByLabelText('Gläser je Flasche'), { target: { value: '16' } })
+
+    // Wie „Flaschen je Kasten oder Karton“ entfaellt die Kastengruppe.
+    expect(screen.queryByRole('group', { name: KASTEN })).toBeNull()
+    expect(screen.queryByText(KARTON_SATZ)).toBeNull()
+    expect(beschreibung(gruppe(FLASCHE))).toBe(NICHT_EINGETRAGEN)
+
+    fireEvent.click(pfandRadio(FLASCHE, formatCent(15)))
+    expect(screen.queryByText(NICHT_EINGETRAGEN)).toBeNull()
+    fireEvent.click(speichernKnopf())
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    // Das Pfand gilt je Flasche, nie je Glas: 15, nicht 15 mal 16.
+    expect(gespeichertesPfand()).toEqual([15, 0])
+  })
+
+  it('speichert ein eingeschenktes Getränk mit „Kein Pfand“ als 0 und 0', async () => {
+    baue()
+    await oeffneAnlegen()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Goldkrone' } })
+    fireEvent.click(verkauftAls('Aus der Flasche eingeschenkt'))
+    fireEvent.change(screen.getByLabelText('Gläser je Flasche'), { target: { value: '16' } })
+
+    fireEvent.click(pfandRadio(FLASCHE, 'Kein Pfand'))
+    fireEvent.click(speichernKnopf())
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeichertesPfand()).toEqual([0, 0])
+  })
+
+  it('schickt bei einem eingeschenkten Getränk ohne Flaschenpfand null und null, auch wenn vorher ein Kastenpfand gewählt war', async () => {
+    baue()
+    await oeffneAnlegen()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Goldkrone' } })
+
+    fireEvent.click(pfandRadio(KASTEN, formatCent(150)))
+    fireEvent.click(verkauftAls('Aus der Flasche eingeschenkt'))
+    fireEvent.change(screen.getByLabelText('Gläser je Flasche'), { target: { value: '16' } })
+
+    // Die versteckte Kastenwahl zaehlt nicht: Fuer das, was hinausgeht, ist
+    // noch nichts eingetragen, und genau das sagt der Satz.
+    expect(beschreibung(gruppe(FLASCHE))).toBe(NICHT_EINGETRAGEN)
+    fireEvent.click(speichernKnopf())
+
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeichertesPfand()).toEqual([null, null])
+  })
+
+  it('räumt den Satz zur halben Wahl beim Umschalten auf eingeschenkt weg und findet die Kastenwahl beim Zurück wieder', async () => {
+    baue()
+    await oeffneAnlegen()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Goldkrone' } })
+
+    fireEvent.click(pfandRadio(KASTEN, formatCent(150)))
+    fireEvent.click(speichernKnopf())
+    expect((await screen.findByRole('alert')).textContent).toBe(HALB_SATZ)
+    expect(speichernKnopf().disabled).toBe(true)
+
+    // Ohne die Kastengruppe gibt es keine halbe Wahl; bliebe der Satz,
+    // waere „Speichern“ ohne sichtbaren Grund gesperrt.
+    fireEvent.click(verkauftAls('Aus der Flasche eingeschenkt'))
+    expect(screen.queryByText(HALB_SATZ)).toBeNull()
+    expect(speichernKnopf().disabled).toBe(false)
+
+    // Wer sich verklickt, findet beim Zurueck seine Wahl wieder.
+    fireEvent.click(verkauftAls('Ganze Flasche'))
+    expect(pfandRadio(KASTEN, formatCent(150)).checked).toBe(true)
+    expect(screen.queryByText(HALB_SATZ)).toBeNull()
+  })
+
+  it('nimmt den Satz zur halben Wahl nicht ins nächste Formular mit', async () => {
+    baue()
+    await oeffneAnlegen()
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.click(pfandRadio(FLASCHE, formatCent(8)))
+    fireEvent.click(speichernKnopf())
+    expect((await screen.findByRole('alert')).textContent).toBe(HALB_SATZ)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await oeffneAnlegen()
+
+    expect(screen.queryByText(HALB_SATZ)).toBeNull()
+    expect(optionen(FLASCHE).every(([, angehakt]) => !angehakt)).toBe(true)
+    expect(screen.getByText(NICHT_EINGETRAGEN)).toBeDefined()
+  })
+
+  it('belegt bei einem eingeschenkten Getränk das gespeicherte Flaschenpfand vor', async () => {
+    const GOLDKRONE: Artikelsatz = {
+      ...PILS,
+      id: 'a-goldkrone',
+      bezeichnung: 'Goldkrone',
+      groesse: '4 cl',
+      gebindeGroesse: 1,
+      glaeserJeFlasche: 16,
+      pfandFlascheCent: 15,
+      pfandKastenCent: 0,
+    }
+    await baueMitListe([GOLDKRONE])
+    await oeffneBearbeiten('Goldkrone 4 cl')
+
+    expect(pfandRadio(FLASCHE, formatCent(15)).checked).toBe(true)
+    expect(screen.queryByRole('group', { name: KASTEN })).toBeNull()
+
+    fireEvent.click(speichernKnopf())
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeichertesPfand()).toEqual([15, 0])
+  })
+
+  /**
+   * Ein gespeichertes eingeschenktes Getraenk mit Flaschenpfand. Die 0 beim
+   * Kasten hat niemand gewaehlt: lesePfand schickt sie bei eingeschenkt mit
+   * jedem Flaschenpfand mit.
+   */
+  const GOLDKRONE_MIT_PFAND: Artikelsatz = {
+    ...PILS,
+    id: 'a-goldkrone',
+    bezeichnung: 'Goldkrone',
+    groesse: '4 cl',
+    gebindeGroesse: 1,
+    glaeserJeFlasche: 16,
+    pfandFlascheCent: 15,
+    pfandKastenCent: 0,
+  }
+
+  it('wählt beim Umstellen eines gespeicherten eingeschenkten Getränks auf „Ganze Flasche“ beim Kasten nichts vor und verlangt eine Wahl', async () => {
+    await baueMitListe([GOLDKRONE_MIT_PFAND])
+    await oeffneBearbeiten('Goldkrone 4 cl')
+
+    fireEvent.click(verkauftAls('Ganze Flasche'))
+
+    // Vorgewaehlt ginge die stille 0 ohne Hinsehen als „Kein Pfand“ durch,
+    // und das Getraenk hat jetzt einen Kasten.
+    expect(optionen(KASTEN)).toEqual([
+      ['Kein Pfand', false],
+      [formatCent(150), false],
+    ])
+    expect(pfandRadio(FLASCHE, formatCent(15)).checked).toBe(true)
+    // ENTSCHIEDEN: „Noch nicht eingetragen.“ steht hier NICHT. Das
+    // Flaschenpfand ist eingetragen, und der Satz sagte, es fehle alles. Was
+    // fehlt, sagt beim Speichern der Satz zur halben Wahl, wie bei jeder
+    // halben Wahl erst dann und nicht vorher.
+    expect(screen.queryByText(NICHT_EINGETRAGEN)).toBeNull()
+    expect(beschreibung(gruppe(KASTEN))).toBe(KARTON_SATZ)
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    fireEvent.click(speichernKnopf())
+    expect((await screen.findByRole('alert')).textContent).toBe(HALB_SATZ)
+    expect(speichereArtikel).not.toHaveBeenCalled()
+
+    fireEvent.click(pfandRadio(KASTEN, formatCent(150)))
+    fireEvent.click(speichernKnopf())
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(gespeichertesPfand()).toEqual([15, 150])
+  })
+
+  it('behält beim Bearbeiten eines eingeschenkten Getränks die eigene Kastenwahl über den Rückweg, auch „Kein Pfand“', async () => {
+    await baueMitListe([GOLDKRONE_MIT_PFAND])
+    await oeffneBearbeiten('Goldkrone 4 cl')
+
+    fireEvent.click(verkauftAls('Ganze Flasche'))
+    fireEvent.click(pfandRadio(KASTEN, 'Kein Pfand'))
+    // Verklickt, hin und zurueck. Die gewaehlte 0 gleicht der gespeicherten
+    // und ist trotzdem eine Wahl: Sie bleibt, und ohne Satz geht sie hinaus.
+    fireEvent.click(verkauftAls('Aus der Flasche eingeschenkt'))
+    fireEvent.click(verkauftAls('Ganze Flasche'))
+    expect(pfandRadio(KASTEN, 'Kein Pfand').checked).toBe(true)
+
+    fireEvent.click(speichernKnopf())
+    await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+    expect(screen.queryByText(HALB_SATZ)).toBeNull()
+    expect(gespeichertesPfand()).toEqual([15, 0])
+  })
+
+  describe('in der Liste', () => {
+    const GETRAENKE: Artikelsatz[] = [
+      { ...PILS, id: 'a-1', bezeichnung: 'Pils', pfandFlascheCent: 8, pfandKastenCent: 150 },
+      { ...PILS, id: 'a-2', bezeichnung: 'Sekt', groesse: '0,75 l', pfandFlascheCent: 25, pfandKastenCent: 0 },
+      { ...PILS, id: 'a-3', bezeichnung: 'Saft', pfandFlascheCent: 0, pfandKastenCent: 150 },
+      { ...PILS, id: 'a-4', bezeichnung: 'Korn', groesse: null, pfandFlascheCent: 0, pfandKastenCent: 0 },
+      { ...PILS, id: 'a-5', bezeichnung: 'Cola', pfandFlascheCent: null, pfandKastenCent: null },
+    ]
+
+    it.each([
+      ['Pils', `0,5 l Pfand ${formatCent(8)} je Flasche, ${formatCent(150)} je Kasten oder Karton`],
+      ['Sekt', `0,75 l Pfand ${formatCent(25)} je Flasche`],
+      ['Saft', `0,5 l Pfand ${formatCent(150)} je Kasten oder Karton`],
+      ['Korn', 'keine Angabe kein Pfand'],
+      ['Cola', '0,5 l Pfand nicht eingetragen'],
+    ])('nennt bei „%s“ das Pfand als zweite Zeile unter der Größe', async (name, erwartet) => {
+      await baueMitListe(GETRAENKE)
+
+      expect(zeilenTexte(name)[1]).toBe(erwartet)
+    })
+
+    it('fasst Größe und Pfand in EIN Element, damit die Kartenform sie nicht auseinanderzieht', async () => {
+      // Unter 48rem ist die Zelle `display: flex; justify-content:
+      // space-between` (index.css): Zwei Kinder stuenden an den beiden
+      // Raendern. Gemessen wird die Struktur, weil jsdom kein Layout rechnet.
+      await baueMitListe(GETRAENKE)
+
+      for (const name of ['Pils', 'Sekt', 'Saft', 'Korn', 'Cola']) {
+        const zeile = screen.getByRole('cell', { name }).closest('tr')
+        const zelle = zeile?.querySelectorAll('td')[1]
+        expect(zelle?.getAttribute('data-label')).toBe('Größe')
+        expect(zelle?.childNodes).toHaveLength(1)
+        expect(zelle?.firstElementChild?.children).toHaveLength(2)
+      }
+    })
+
+    it('trennt die Pfandzeile in der Tabelle nach Silben und richtet sie in der Karte rechts aus', async () => {
+      // BEIDES TRAGEND UND IN JSDOM UNSICHTBAR, wie `kartenliste` oben.
+      // Ohne `md:hyphens-auto` verbreitert „eingetragen“ (79 px in text-sm)
+      // die Spalte „Größe“: gemessen am 08.12.2026 bei 768 px 758,4 statt
+      // 737,9 px Mindestbreite, also Ueberlauf bei 736 px Inhalt. Ohne
+      // `text-right` stuende der Wert als einziger der Karte links.
+      await baueMitListe(GETRAENKE)
+
+      const zelle = screen.getByRole('cell', { name: 'Cola' }).closest('tr')?.querySelectorAll('td')[1]
+      const huelle = zelle?.firstElementChild
+      expect(huelle?.classList.contains('text-right')).toBe(true)
+      expect(huelle?.classList.contains('md:text-left')).toBe(true)
+      expect(huelle?.children[1]?.classList.contains('md:hyphens-auto')).toBe(true)
+    })
   })
 })

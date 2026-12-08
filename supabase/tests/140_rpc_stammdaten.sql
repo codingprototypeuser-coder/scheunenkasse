@@ -109,8 +109,8 @@ grant insert, select on einstand_admin to authenticated;
 
 insert into tap (zeile) select has_function('public', 'artikel_speichern',
   array['uuid', 'text', 'uuid', 'boolean', 'text', 'integer', 'integer',
-        'integer', 'integer', 'boolean', 'integer', 'integer'],
-  'public.artikel_speichern existiert mit der geplanten Signatur — zwoelf Parameter (seit 3.78 p_glaeser_je_flasche), p_bearbeitung an vierter Stelle');
+        'integer', 'integer', 'boolean', 'integer', 'integer', 'integer', 'integer'],
+  'public.artikel_speichern existiert mit der geplanten Signatur — vierzehn Parameter (seit 3.78 p_glaeser_je_flasche, seit 3.79 p_pfand_flasche_cent und p_pfand_kasten_cent), p_bearbeitung an vierter Stelle');
 
 insert into tap (zeile) select has_function('public', 'einkaufspreise',
   array[]::text[],
@@ -187,13 +187,13 @@ insert into tap (zeile) select ok(
 
 insert into tap (zeile) select ok(
   has_function_privilege('authenticated',
-    'public.artikel_speichern(uuid,text,uuid,boolean,text,integer,integer,integer,integer,boolean,integer,integer)',
+    'public.artikel_speichern(uuid,text,uuid,boolean,text,integer,integer,integer,integer,boolean,integer,integer,integer,integer)',
     'EXECUTE'),
   'authenticated darf artikel_speichern aufrufen');
 
 insert into tap (zeile) select ok(
   not has_function_privilege('anon',
-    'public.artikel_speichern(uuid,text,uuid,boolean,text,integer,integer,integer,integer,boolean,integer,integer)',
+    'public.artikel_speichern(uuid,text,uuid,boolean,text,integer,integer,integer,integer,boolean,integer,integer,integer,integer)',
     'EXECUTE'),
   'anon nicht — Postgres vergibt execute per Vorgabe an PUBLIC, das revoke ist Pflicht');
 

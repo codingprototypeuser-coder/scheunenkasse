@@ -908,6 +908,36 @@ von `mail-versand` oder `kassenzettel-lesen`. Nicht während eines Fests
 deployen: `alter table … drop not null` nimmt kurz ACCESS EXCLUSIVE auf
 `preisliste_position`, und jedes Kassieren liest dort.
 
+**Pfand am Getränk und „Bezahlt aus“ (Spez 3.79): Reihenfolge für diesen
+Merge.** Die Migrationen `20261208100000`, `20261208100100` und
+`20261208100200` ersetzen `artikel_speichern` und `wareneingang_buchen` durch
+Fassungen mit neuen letzten Parametern und verlangen beim Buchen eines neuen
+Einkaufs „Bezahlt aus“. Eine Seite mit altem Stand schickt den Wert nicht und
+bekommt beim Speichern eines Einkaufs SK159: „Bitte wählen, ob der Einkauf aus
+der Kasse oder aus dem Tresor bezahlt wurde. Fehlt die Auswahl, bitte die Seite
+neu laden.“ Das ist laut, nicht still, und gebucht wird dann nichts; ein schon
+gebuchter Einkauf, dessen Antwort verloren ging, kommt weiter als bereits
+gebucht zurück. Die alte Getränkeseite speichert weiter: Sie schickt kein Pfand,
+und NULL heißt dort „nicht anfassen“. Deshalb, in prod nur auf ausdrückliches
+Wort des Projektinhabers:
+
+1. **`db push` nach prod** nach „Eine Etappe nach prod bringen“ (oben), mit
+   den Versionen `20261208100000 20261208100100 20261208100200` in einem Push.
+   Nicht während eines Fests: Die `alter table … add column … add constraint`
+   auf `artikel` und `wareneingang` nehmen kurz ACCESS EXCLUSIVE, und die Kasse
+   liest `artikel`.
+2. **Direkt danach der Merge.** Dazwischen bekommt jeder offene Tab beim
+   Speichern eines Einkaufs SK159; nach dem Netlify-Deploy und dem Neuladen ist
+   das behoben. Einkäufe also erst nach dem Neuladen wieder erfassen.
+3. **Kein Redeploy** einer Edge Function: Kein geteiltes Modul von
+   `mail-versand` ändert sich, `src/lib/kassenzettelki.ts` auch nicht.
+4. **Danach** trägt ein Verwalter in prod unter „Getränke“ das Pfand ein; wo in
+   der Liste noch „Pfand nicht eingetragen“ steht, fehlt es. Vorschlag aus der Spezifikation (vom
+   Projektinhaber korrigierbar): Bier und Alkoholfreies 0,5 l im Kasten
+   0,08 € je Flasche und 1,50 € je Kasten, Schnaps, Sekt und Kaffee kein
+   Pfand. Alte Einkäufe bleiben bei „Bezahlt aus“ „nicht eingetragen“;
+   `wareneingang` ist unveränderlich.
+
 #### Strukturabgleich — die Abnahme des Deployments
 
 „Lief durch" ist beim Push nach prod nicht genug. Nachzuweisen ist, dass die
@@ -1229,7 +1259,8 @@ nie in prod:
 - Die Kopfzeilen wie oben.
 - iPhone, Safari, drei echte Kassenzettel: je Zettel die Zeit bis
   „Kassenzettel prüfen“, die Probe und die Zahl der offenen Zeilen notieren.
-- Einen Zettel übernehmen und mit „Lieferung speichern“ buchen; danach unter
+- Einen Zettel übernehmen, bei „Bezahlt aus“ wählen (seit Spez 3.79 Pflicht)
+  und mit „Einkauf speichern“ buchen; danach unter
   „Bestand“ den Zugang in Stück und unter „Getränke“ den Einkaufspreis
   prüfen.
 - Einen zweiten Zettel desselben Markts lesen: Die Zeilen tragen

@@ -3,7 +3,7 @@ import { leseGeldfeld } from '../components/geldwert'
 import { leseGanzzahl } from '../lib/ganzzahl'
 import { LEERE_POSITIONEN } from './positionenReducer'
 import type { ErfassungsPosition } from './typen'
-import { LEERER_TEXT, luecke, nummernAusText, traegtEingaben, zeilentextFuer } from './zeilentext'
+import { LEERER_TEXT, luecke, nummernAusText, pfandHerkunftVon, traegtEingaben, zeilentextFuer } from './zeilentext'
 
 const LEERE_ZEILE = LEERE_POSITIONEN.positionen[0]!
 
@@ -18,6 +18,7 @@ describe('zeilentextFuer', () => {
       preisUnter: 'packung',
       pfand: '',
       pfandFehler: null,
+      pfandHerkunft: 'getraenk',
       nummern: '',
     })
   })
@@ -32,6 +33,7 @@ describe('zeilentextFuer', () => {
       preisUnter: 'kasten',
       pfand: '',
       pfandFehler: null,
+      pfandHerkunft: 'getraenk',
       nummern: '',
     })
   })
@@ -119,5 +121,46 @@ describe('Pfand und Nummern (Spez 3.31)', () => {
     const text = zeilentextFuer({ art: 'kasten' }, 24, 1, 1599, { pfandCent: 330, nummern: ['24224', '24225'] })
     expect(text.pfand).toBe('3,30')
     expect(text.nummern).toBe('24224, 24225')
+  })
+})
+
+describe('Herkunft des Pfands (Spez 3.79)', () => {
+  const VOLL: ErfassungsPosition = {
+    zeilenId: 'z1', artikelId: 'a1', anzahlGebinde: 3, preisJeGebindeCent: 1599, einheit: { art: 'kasten' }, pfandCent: null,
+  }
+
+  it('beginnt jede Zeile mit „aus dem Getränk“', () => {
+    expect(LEERER_TEXT.pfandHerkunft).toBe('getraenk')
+    expect(pfandHerkunftVon(LEERE_ZEILE, LEERER_TEXT)).toBe('getraenk')
+    expect(zeilentextFuer({ art: 'kasten' }, 24, 1, 1599).pfandHerkunft).toBe('getraenk')
+  })
+
+  it('traegt die mitgegebene Herkunft einer uebernommenen Zeile', () => {
+    const text = zeilentextFuer({ art: 'kasten' }, 24, 1, 1599, { pfandCent: 0, nummern: [], pfandHerkunft: 'kassenzettel' })
+    expect(text.pfandHerkunft).toBe('kassenzettel')
+    expect(pfandHerkunftVon({ ...VOLL, pfandCent: 0 }, text)).toBe('kassenzettel')
+  })
+
+  it('macht ein mitgegebenes Pfand ohne Herkunft zu einem stehenden Wert', () => {
+    expect(zeilentextFuer({ art: 'kasten' }, 24, 1, 1599, { pfandCent: 330, nummern: [] }).pfandHerkunft).toBe('hand')
+  })
+
+  // Ein Wert in einer der Ablagen bei „aus dem Getränk“ haelt die Invariante
+  // nicht, etwa eine Zeile ohne Rohtext mit einem vor 3.79 getippten Pfand.
+  // Er wird nie still durch einen gerechneten ersetzt.
+  it('liest einen stehenden Wert bei „aus dem Getränk“ als von Hand', () => {
+    expect(pfandHerkunftVon({ ...VOLL, pfandCent: 500 }, LEERER_TEXT)).toBe('hand')
+    expect(pfandHerkunftVon(VOLL, { ...LEERER_TEXT, pfand: '5,00' })).toBe('hand')
+    expect(pfandHerkunftVon(VOLL, { ...LEERER_TEXT, pfand: 'x' })).toBe('hand')
+  })
+
+  it('laesst ein geleertes Feld von Hand stehen, ohne zum Getraenk zurueckzufallen', () => {
+    expect(pfandHerkunftVon(VOLL, { ...LEERER_TEXT, pfandHerkunft: 'hand' })).toBe('hand')
+  })
+
+  // Die Herkunft allein ist keine Eingabe: Eine Zeile ohne Getraenk und ohne
+  // Zeichen geht weiter ohne Rueckfrage.
+  it('zaehlt die Herkunft nicht als Eingabe', () => {
+    expect(traegtEingaben(LEERE_ZEILE, { ...LEERER_TEXT, pfandHerkunft: 'hand' })).toBe(false)
   })
 })

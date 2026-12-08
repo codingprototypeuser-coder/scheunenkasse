@@ -56,8 +56,8 @@ update public.lieferant set aktiv = false
 -- ---------------------------------------------------------------------------
 
 insert into tap (zeile) select has_function(
-  'public', 'wareneingang_buchen', array['uuid','uuid','date','jsonb','integer'],
-  'public.wareneingang_buchen existiert');
+  'public', 'wareneingang_buchen', array['uuid','uuid','date','jsonb','integer','text'],
+  'public.wareneingang_buchen existiert (seit 3.79 mit p_bezahlt_aus)');
 
 insert into tap (zeile) select is(
   (select p.prosecdef from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -72,12 +72,12 @@ insert into tap (zeile) select ok(
 
 insert into tap (zeile) select ok(
   has_function_privilege('authenticated',
-    'public.wareneingang_buchen(uuid,uuid,date,jsonb,integer)', 'EXECUTE'),
+    'public.wareneingang_buchen(uuid,uuid,date,jsonb,integer,text)', 'EXECUTE'),
   'authenticated darf sie aufrufen');
 
 insert into tap (zeile) select ok(
   not has_function_privilege('anon',
-    'public.wareneingang_buchen(uuid,uuid,date,jsonb,integer)', 'EXECUTE'),
+    'public.wareneingang_buchen(uuid,uuid,date,jsonb,integer,text)', 'EXECUTE'),
   'anon nicht — Postgres vergibt execute per Vorgabe an PUBLIC');
 
 -- N-13, verneinend und spaltengenau. has_table_privilege meldet bei den
@@ -109,7 +109,7 @@ begin
       '99999999-9999-4999-8999-000000000901'::uuid,
       '33333333-3333-4333-8333-000000000901'::uuid,
       (now() at time zone 'Europe/Berlin')::date,
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":2400}]'::jsonb);
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":2400}]'::jsonb, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -139,7 +139,7 @@ begin
       '99999999-9999-4999-8999-000000000902'::uuid,
       '33333333-3333-4333-8333-000000000901'::uuid,
       (now() at time zone 'Europe/Berlin')::date,
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":2400}]'::jsonb);
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":2400}]'::jsonb, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -177,7 +177,7 @@ begin
     '33333333-3333-4333-8333-000000000901'::uuid,
     ((now() at time zone 'Europe/Berlin')::date - 1),
     '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":2,"preis_je_gebinde_cent":1000},
-      {"artikel_id":"22222222-2222-4222-8222-000000000902","anzahl_gebinde":3,"preis_je_gebinde_cent":1200}]'::jsonb));
+      {"artikel_id":"22222222-2222-4222-8222-000000000902","anzahl_gebinde":3,"preis_je_gebinde_cent":1200}]'::jsonb, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;
@@ -276,7 +276,7 @@ begin
     '33333333-3333-4333-8333-000000000901'::uuid,
     ((now() at time zone 'Europe/Berlin')::date - 1),
     '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":2,"preis_je_gebinde_cent":1000},
-      {"artikel_id":"22222222-2222-4222-8222-000000000902","anzahl_gebinde":3,"preis_je_gebinde_cent":1200}]'::jsonb));
+      {"artikel_id":"22222222-2222-4222-8222-000000000902","anzahl_gebinde":3,"preis_je_gebinde_cent":1200}]'::jsonb, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;
@@ -302,7 +302,7 @@ begin
     '99999999-9999-4999-8999-000000000910'::uuid,
     '33333333-3333-4333-8333-000000000901'::uuid,
     ((now() at time zone 'Europe/Berlin')::date - 1),
-    '[{"artikel_id":"22222222-2222-4222-8222-000000000902","anzahl_gebinde":9,"preis_je_gebinde_cent":9900}]'::jsonb));
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000902","anzahl_gebinde":9,"preis_je_gebinde_cent":9900}]'::jsonb, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;
@@ -336,7 +336,7 @@ begin
     '33333333-3333-4333-8333-000000000901'::uuid,
     ((now() at time zone 'Europe/Berlin')::date - 1),
     '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":2,"preis_je_gebinde_cent":1000},
-      {"artikel_id":"22222222-2222-4222-8222-000000000902","anzahl_gebinde":3,"preis_je_gebinde_cent":1200}]'::jsonb));
+      {"artikel_id":"22222222-2222-4222-8222-000000000902","anzahl_gebinde":3,"preis_je_gebinde_cent":1200}]'::jsonb, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;
@@ -366,7 +366,7 @@ begin
     '99999999-9999-4999-8999-000000000911'::uuid,
     '33333333-3333-4333-8333-000000000901'::uuid,
     (now() at time zone 'Europe/Berlin')::date,
-    '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":0}]'::jsonb));
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":0}]'::jsonb, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;
@@ -406,7 +406,7 @@ begin
     '99999999-9999-4999-8999-000000000912'::uuid,
     '33333333-3333-4333-8333-000000000901'::uuid,
     ((now() at time zone 'Europe/Berlin')::date - 30),
-    '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":480}]'::jsonb));
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":480}]'::jsonb, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;
@@ -443,7 +443,7 @@ begin
     '99999999-9999-4999-8999-000000000913'::uuid,
     '33333333-3333-4333-8333-000000000901'::uuid,
     (now() at time zone 'Europe/Berlin')::date,
-    '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":1200}]'::jsonb));
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":1200}]'::jsonb, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;
@@ -474,7 +474,7 @@ begin
     '99999999-9999-4999-8999-000000000914'::uuid,
     '33333333-3333-4333-8333-000000000901'::uuid,
     (now() at time zone 'Europe/Berlin')::date,
-    '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":1440}]'::jsonb));
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":1440}]'::jsonb, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;
@@ -529,7 +529,7 @@ begin
         (now() at time zone 'Europe/Berlin')::date,
         case when f[4] = 'ok'
              then '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":100}]'::jsonb
-             else f[4]::jsonb end);
+             else f[4]::jsonb end, p_bezahlt_aus => 'kasse');
       code := 'kein Fehler';
     exception when others then code := sqlstate;
     end;
@@ -577,7 +577,7 @@ begin
       '99999999-9999-4999-8999-000000000930'::uuid,
       '33333333-3333-4333-8333-000000000901'::uuid,
       (now() at time zone 'Europe/Berlin')::date,
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000903","anzahl_gebinde":1,"preis_je_gebinde_cent":100}]'::jsonb);
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000903","anzahl_gebinde":1,"preis_je_gebinde_cent":100}]'::jsonb, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -588,7 +588,7 @@ begin
       '99999999-9999-4999-8999-000000000931'::uuid,
       '33333333-3333-4333-8333-000000000901'::uuid,
       (now() at time zone 'Europe/Berlin')::date,
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000999","anzahl_gebinde":1,"preis_je_gebinde_cent":100}]'::jsonb);
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000999","anzahl_gebinde":1,"preis_je_gebinde_cent":100}]'::jsonb, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -599,7 +599,7 @@ begin
       '99999999-9999-4999-8999-000000000932'::uuid,
       '33333333-3333-4333-8333-000000000902'::uuid,
       (now() at time zone 'Europe/Berlin')::date,
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":100}]'::jsonb);
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":100}]'::jsonb, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -610,7 +610,7 @@ begin
       '99999999-9999-4999-8999-000000000933'::uuid,
       '33333333-3333-4333-8333-000000000901'::uuid,
       ((now() at time zone 'Europe/Berlin')::date + 1),
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":100}]'::jsonb);
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":100}]'::jsonb, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -621,7 +621,7 @@ begin
       '99999999-9999-4999-8999-000000000934'::uuid,
       '33333333-3333-4333-8333-000000000901'::uuid,
       ((now() at time zone 'Europe/Berlin')::date - 400),
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":100}]'::jsonb);
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":1,"preis_je_gebinde_cent":100}]'::jsonb, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -632,7 +632,7 @@ begin
       '99999999-9999-4999-8999-000000000935'::uuid,
       '33333333-3333-4333-8333-000000000901'::uuid,
       (now() at time zone 'Europe/Berlin')::date,
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":9999,"preis_je_gebinde_cent":9999999}]'::jsonb);
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000901","anzahl_gebinde":9999,"preis_je_gebinde_cent":9999999}]'::jsonb, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -702,7 +702,7 @@ begin
     '99999999-9999-4999-8999-000000000940'::uuid,
     '33333333-3333-4333-8333-000000000901'::uuid,
     ((now() at time zone 'Europe/Berlin')::date - 3),
-    '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":6,"preis_je_gebinde_cent":89,"gebinde_groesse":1}]'::jsonb));
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":6,"preis_je_gebinde_cent":89,"gebinde_groesse":1}]'::jsonb, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;
@@ -745,7 +745,7 @@ begin
     '99999999-9999-4999-8999-000000000941'::uuid,
     '33333333-3333-4333-8333-000000000901'::uuid,
     ((now() at time zone 'Europe/Berlin')::date - 2),
-    '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":2,"preis_je_gebinde_cent":499,"gebinde_groesse":6}]'::jsonb));
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":2,"preis_je_gebinde_cent":499,"gebinde_groesse":6}]'::jsonb, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;
@@ -786,7 +786,7 @@ begin
     '99999999-9999-4999-8999-000000000942'::uuid,
     '33333333-3333-4333-8333-000000000901'::uuid,
     ((now() at time zone 'Europe/Berlin')::date - 1),
-    '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":2400}]'::jsonb));
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":2400}]'::jsonb, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;
@@ -831,7 +831,7 @@ begin
       '99999999-9999-4999-8999-000000000943'::uuid,
       '33333333-3333-4333-8333-000000000901'::uuid,
       ((now() at time zone 'Europe/Berlin')::date - 1),
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":"6"}]'::jsonb);
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":"6"}]'::jsonb, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then
     code := sqlstate;
@@ -844,7 +844,7 @@ begin
       '99999999-9999-4999-8999-000000000944'::uuid,
       '33333333-3333-4333-8333-000000000901'::uuid,
       ((now() at time zone 'Europe/Berlin')::date - 1),
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":0}]'::jsonb);
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":0}]'::jsonb, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -855,7 +855,7 @@ begin
       '99999999-9999-4999-8999-000000000945'::uuid,
       '33333333-3333-4333-8333-000000000901'::uuid,
       ((now() at time zone 'Europe/Berlin')::date - 1),
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":10000}]'::jsonb);
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":10000}]'::jsonb, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -866,7 +866,7 @@ begin
       '99999999-9999-4999-8999-000000000946'::uuid,
       '33333333-3333-4333-8333-000000000901'::uuid,
       ((now() at time zone 'Europe/Berlin')::date - 1),
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":6.5}]'::jsonb);
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":6.5}]'::jsonb, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -877,7 +877,7 @@ begin
       '99999999-9999-4999-8999-000000000947'::uuid,
       '33333333-3333-4333-8333-000000000901'::uuid,
       ((now() at time zone 'Europe/Berlin')::date - 1),
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":null}]'::jsonb);
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":null}]'::jsonb, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -888,7 +888,7 @@ begin
       '99999999-9999-4999-8999-000000000948'::uuid,
       '33333333-3333-4333-8333-000000000901'::uuid,
       ((now() at time zone 'Europe/Berlin')::date - 1),
-      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":true}]'::jsonb);
+      '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":100,"gebinde_groesse":true}]'::jsonb, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;
@@ -931,7 +931,7 @@ begin
     '99999999-9999-4999-8999-000000000949'::uuid,
     '33333333-3333-4333-8333-000000000901'::uuid,
     ((now() at time zone 'Europe/Berlin')::date - 10),
-    '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":50,"gebinde_groesse":1}]'::jsonb));
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":50,"gebinde_groesse":1}]'::jsonb, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;
@@ -986,7 +986,7 @@ begin
     '99999999-9999-4999-8999-000000000950'::uuid,
     '33333333-3333-4333-8333-000000000901'::uuid,
     ((now() at time zone 'Europe/Berlin')::date - 1),
-    '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":1,"gebinde_groesse":9999}]'::jsonb));
+    '[{"artikel_id":"22222222-2222-4222-8222-000000000904","anzahl_gebinde":1,"preis_je_gebinde_cent":1,"gebinde_groesse":9999}]'::jsonb, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;

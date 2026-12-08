@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { LEERE_POSITIONEN } from '../positionenReducer'
 import type { Einheit, ErfassungsPosition } from '../typen'
 import { LEERER_TEXT, zeilentextFuer } from '../zeilentext'
@@ -40,7 +40,10 @@ describe('uebernimm', () => {
     ])
     expect(e.naechsteZeile).toBe(3)
     expect(e.texte).toEqual({
-      z2: { anzahl: '1', preis: '21,33', preisFehler: null, packung: '30', anzahlUnter: 'packung', preisUnter: 'packung', pfand: '0,00', pfandFehler: null, nummern: '' },
+      z2: {
+        anzahl: '1', preis: '21,33', preisFehler: null, packung: '30', anzahlUnter: 'packung', preisUnter: 'packung',
+        pfand: '0,00', pfandFehler: null, pfandHerkunft: 'zusammengefasst', nummern: '',
+      },
     })
     const z = einzige(e.zusammenfassungen)
     expect(z).toEqual({
@@ -126,7 +129,7 @@ describe('uebernimm', () => {
     expect(e.positionen).toEqual([
       { zeilenId: 'z1', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 1599, einheit: KASTEN, pfandCent: 0 },
     ])
-    expect(e.texte).toEqual({ z1: zeilentextFuer(KASTEN, 24, 1, 1599, { pfandCent: 0, nummern: [] }) })
+    expect(e.texte).toEqual({ z1: zeilentextFuer(KASTEN, 24, 1, 1599, { pfandCent: 0, nummern: [], pfandHerkunft: 'kassenzettel' }) })
     expect(e.naechsteZeile).toBe(2)
     expect(e.zusammenfassungen).toEqual([])
     expect(e.uebernommenCent).toBe(1599)
@@ -347,7 +350,7 @@ describe('uebernimm', () => {
     ])
     expect(e.positionen[0]).toBe(z1)
     expect(e.texte.z1).toBe(text1)
-    expect(e.texte.z2).toEqual(zeilentextFuer(FLASCHE, 24, 2, 99, { pfandCent: 0, nummern: [] }))
+    expect(e.texte.z2).toEqual(zeilentextFuer(FLASCHE, 24, 2, 99, { pfandCent: 0, nummern: [], pfandHerkunft: 'kassenzettel' }))
     expect(e.naechsteZeile).toBe(3)
     expect(e.zusammenfassungen).toEqual([])
     expect(e.uebernommenCent).toBe(198)
@@ -514,7 +517,7 @@ describe('uebernimm', () => {
       { zeilenId: 'z1', artikelId: 'A', anzahlGebinde: 1, preisJeGebindeCent: 272, einheit: packung(3), pfandCent: 0 },
     ])
     expect(e.naechsteZeile).toBe(2)
-    expect(e.texte).toEqual({ z1: zeilentextFuer(packung(3), 24, 1, 272, { pfandCent: 0, nummern: [] }) })
+    expect(e.texte).toEqual({ z1: zeilentextFuer(packung(3), 24, 1, 272, { pfandCent: 0, nummern: [], pfandHerkunft: 'zusammengefasst' }) })
     expect(einzige(e.zusammenfassungen)).toEqual({
       artikelId: 'A',
       teile: [{ einheit: FLASCHE, anzahl: 3, preisCent: 99 }],
@@ -609,6 +612,101 @@ describe('uebernimm: Pfand und Nummern (Spez 3.31)', () => {
     expect(e.texte[e.positionen[0]!.zeilenId]?.nummern).toBe('111, 222')
     // Nur die Zettelzeilen zaehlen in die Uebernahme.
     expect(e.uebernommenPfandCent).toBe(355)
+  })
+
+  // Spez 3.79: Die Herkunft sagt der Seite, ob sie das Pfand mit dem
+  // Getraenk abgleichen kann. Eine Zettelzeile allein ja, eine
+  // Zusammenfassung nicht (das Kastenpfand ging mit der Packung verloren).
+  it('nennt eine Zettelzeile allein „vom Kassenzettel“, auch mit Rabatt bei Anzahl 1', () => {
+    const e = uebernimm(LEER, [mit(zeile('A', KASTEN, 2, 1599), 0), mit(zeile('B', FLASCHE, 1, 99, 10), 25)], KG)
+    expect(e.positionen.map((p) => e.texte[p.zeilenId]?.pfandHerkunft)).toEqual(['kassenzettel', 'kassenzettel'])
+    expect(e.zusammenfassungen).toEqual([])
+  })
+
+  it('nennt zusammengefasste Zeilen „zusammengefasst“: mehrere Zettelzeilen, Formular mit Zettel, Rabatt zur Packung', () => {
+    const formular = {
+      positionen: [{ ...position('z1', 'C', KASTEN, 1, 1500), pfandCent: 310 }],
+      texte: { z1: { ...zeilentextFuer(KASTEN, 20, 1, 1500), pfand: '3,10', pfandHerkunft: 'hand' as const } },
+      naechsteZeile: 2,
+    }
+    const e = uebernimm(formular, [
+      mit(zeile('C', KASTEN, 1, 1500), 310),
+      mit(zeile('A', KASTEN, 1, 1599), 330),
+      mit(zeile('A', FLASCHE, 6, 89), 48),
+      mit(zeile('B', FLASCHE, 3, 99, 25), 75),
+    ], KG)
+    expect(e.positionen.map((p) => [p.artikelId, e.texte[p.zeilenId]?.pfandHerkunft])).toEqual([
+      ['C', 'zusammengefasst'],
+      ['A', 'zusammengefasst'],
+      ['B', 'zusammengefasst'],
+    ])
+    expect(e.zusammenfassungen).toHaveLength(3)
+  })
+
+  it('laesst einer Zeile, die bleibt, ihre Herkunft samt Rohtext', () => {
+    const text: Zeilentext = { ...zeilentextFuer(FLASCHE, 1, 2, 50), pfand: '', pfandHerkunft: 'hand' }
+    const formular = { positionen: [position('z1', 'B', FLASCHE, 2, 50)], texte: { z1: text }, naechsteZeile: 2 }
+    const e = uebernimm(formular, [zeile('A', KASTEN, 1, 1599)], KG)
+    expect(e.texte.z1).toBe(text)
+    expect(e.texte.z2?.pfandHerkunft).toBe('kassenzettel')
+  })
+
+  // Spez 3.79 (Befund gegenleser-logik 1): Das Pfand, das die Seite aus dem
+  // Getraenk rechnet, steht nicht in position.pfandCent. Ohne den Rueckruf
+  // verschwaende es beim Zusammenfassen still. C hat Kastengroesse 20; die
+  // Seite rechnet 2 x (20 x 8 + 150) = 620.
+  describe('das gerechnete Pfand einer Formularzeile', () => {
+    const formularMit = (texte: Record<string, Zeilentext>, positionen: ErfassungsPosition[], gerechnet: number | null) => {
+      const gerechnetesPfand = vi.fn((_position: ErfassungsPosition): number | null => gerechnet)
+      return { formular: { positionen, texte, naechsteZeile: 4, gerechnetesPfand }, gerechnetesPfand }
+    }
+
+    it('zaehlt beim Zusammenfassen mit: 620 gerechnet plus 930 vom Zettel ergeben 1550', () => {
+      const bier = position('z1', 'C', KASTEN, 2, 1599)
+      const { formular, gerechnetesPfand } = formularMit({ z1: zeilentextFuer(KASTEN, 20, 2, 1599) }, [bier], 620)
+      const e = uebernimm(formular, [mit(zeile('C', KASTEN, 3, 1599), 930)], KG)
+
+      expect(e.positionen).toEqual([
+        { zeilenId: 'z4', artikelId: 'C', anzahlGebinde: 5, preisJeGebindeCent: 1599, einheit: KASTEN, pfandCent: 1550 },
+      ])
+      expect(e.texte.z4?.pfand).toBe('15,50')
+      expect(e.texte.z4?.pfandHerkunft).toBe('zusammengefasst')
+      // Gefragt wird mit der Zeile selbst, und nur nach ihr.
+      expect(gerechnetesPfand.mock.calls).toEqual([[bier]])
+      // Die Uebernahme zaehlt weiter nur den Zettel.
+      expect(e.uebernommenPfandCent).toBe(930)
+    })
+
+    it('laesst den Teil weg, wenn sich nichts rechnen laesst (am Getraenk kein Pfand)', () => {
+      const { formular } = formularMit({ z1: zeilentextFuer(KASTEN, 20, 2, 1599) }, [position('z1', 'C', KASTEN, 2, 1599)], null)
+      const e = uebernimm(formular, [mit(zeile('C', KASTEN, 3, 1599), 930)], KG)
+      expect(e.positionen[0]?.pfandCent).toBe(930)
+    })
+
+    it('fragt nicht bei einem bewusst geleerten Feld (Herkunft „hand“)', () => {
+      const text: Zeilentext = { ...zeilentextFuer(KASTEN, 20, 2, 1599), pfand: '', pfandHerkunft: 'hand' }
+      const { formular, gerechnetesPfand } = formularMit({ z1: text }, [position('z1', 'C', KASTEN, 2, 1599)], 620)
+      const e = uebernimm(formular, [mit(zeile('C', KASTEN, 3, 1599), 930)], KG)
+      expect(e.positionen[0]?.pfandCent).toBe(930)
+      expect(gerechnetesPfand).not.toHaveBeenCalled()
+    })
+
+    it('fragt nicht fuer Zeilen, die bleiben: Objekt und Rohtext unveraendert', () => {
+      // z1: Getraenk B steht nicht auf dem Zettel. z3: C halb getippt (kein
+      // Preis), die Zettelzeile kommt daneben.
+      const fremd = position('z1', 'B', FLASCHE, 2, 50)
+      const halb = position('z3', 'C', KASTEN, 2, null)
+      const texte = { z1: zeilentextFuer(FLASCHE, 1, 2, 50), z3: { ...zeilentextFuer(KASTEN, 20, 2, 0), preis: '', preisUnter: null } }
+      const { formular, gerechnetesPfand } = formularMit(texte, [fremd, halb], 620)
+      const e = uebernimm(formular, [mit(zeile('C', KASTEN, 3, 1599), 930)], KG)
+
+      expect(e.positionen[0]).toBe(fremd)
+      expect(e.positionen[1]).toBe(halb)
+      expect(e.texte.z1).toBe(texte.z1)
+      expect(e.texte.z3).toBe(texte.z3)
+      expect(e.positionen[2]?.pfandCent).toBe(930)
+      expect(gerechnetesPfand).not.toHaveBeenCalled()
+    })
   })
 
   it('fuellt eine Zeile mit getipptem Pfand nicht auf, sonst ginge es verloren', () => {

@@ -744,8 +744,10 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select z from einkauf where schluessel = 'w0304' and kurz = '03'),
   '{"id": "cccccccc-cccc-4ccc-8ccc-000000029003", "lieferdatum": "2024-03-06",
-    "lieferant": "Brauerei Test", "summe_cent": 61240}'::jsonb,
-  'ein Einkauf traegt Liefertag, Lieferantennamen und Summe');
+    "lieferant": "Brauerei Test", "summe_cent": 61240,
+    "pfand_cent": null, "pfand_unvollstaendig": false, "leergut_cent": null,
+    "bezahlt_cent": null, "bezahlt_aus": null}'::jsonb,
+  'ein Einkauf traegt Liefertag, Lieferantennamen und Summe, seit 3.79 dazu Pfand, Leergut, Bezahlt und Bezahlt aus (die Fixture hat keine Positionen und kein Leergut: Bezahlt unbekannt)');
 
 insert into tap (zeile) select is(
   (select wert -> 'einkaeufe_summe_cent' from ergebnis where schluessel = 'w0304'),
@@ -779,6 +781,10 @@ insert into tap (zeile) select is(
              "ohne_zweck_cent": 0, "trinkgeld_cent": 0, "zwischenuebergabe_cent": 0},
     "einkaeufe": [],
     "einkaeufe_summe_cent": 0,
+    "einkaeufe_summen": {"anzahl": 0, "ware_cent": 0, "pfand_cent": 0, "pfand_unvollstaendig": 0,
+                         "leergut_cent": 0, "leergut_fehlt": 0, "bezahlt_cent": 0,
+                         "bezahlt_unbekannt": 0, "bezahlt_kasse_cent": 0,
+                         "bezahlt_tresor_cent": 0, "ohne_bezahlt_aus": 0},
     "laufend_offen": false}'::jsonb,
   'leerer Zeitraum: abende und einkaeufe [], jede Summe 0, laufend_offen false');
 

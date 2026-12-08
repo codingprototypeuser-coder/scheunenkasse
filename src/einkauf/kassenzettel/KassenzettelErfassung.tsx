@@ -10,8 +10,6 @@ import type { Fehlerart, Fortschritt, Leser } from '../../lib/texterkennung'
 import { formatiereTagMitWochentag, istKalendertag } from '../../lib/datetime'
 import { useAsync } from '../../lib/useAsync'
 import { istEingeschenkt, sichtbareEinheit } from '../einheit'
-import type { ErfassungsPosition } from '../typen'
-import type { Zeilentext } from '../zeilentext'
 import { GetraenkNeuDialog } from './GetraenkNeuDialog'
 import { GetraenkWahl } from './GetraenkWahl'
 import { KassenzettelPruefen } from './KassenzettelPruefen'
@@ -35,7 +33,7 @@ import type {
   ZuordnungenAntwort,
 } from './typen'
 import { uebernimm } from './uebernahme'
-import type { ZettelErgebnis } from './uebernahme'
+import type { UebernahmeFormular, ZettelErgebnis } from './uebernahme'
 import { leseZettelMitVorlagen } from './wahl'
 import { einheitsvorgabe, einzelpreisCent, KASTEN_AB_CENT, vorschlagAusZetteltext } from './zuordnung'
 
@@ -73,11 +71,16 @@ const RUECKFALL_SATZ: Readonly<Record<Rueckfall, string>> = {
   andere: 'Der KI-Dienst hat nicht geantwortet. Der Kassenzettel wird auf diesem Gerät gelesen.',
 }
 
-/** Was die Seite in „Einkauf erfassen“ gerade stehen hat; es bleibt dort. */
-interface Formular {
-  positionen: readonly ErfassungsPosition[]
-  texte: Readonly<Record<string, Zeilentext>>
-  naechsteZeile: number
+/**
+ * Was die Seite in „Einkauf erfassen“ gerade stehen hat; es bleibt dort.
+ * `gerechnetesPfand` ist hier PFLICHT, obwohl uebernimm es freiwillig nimmt
+ * (Spez 3.79): Ohne den Rueckruf verloere ein aus dem Getraenk gerechnetes
+ * Pfand beim Zusammenfassen mit einer Zettelzeile still seinen Betrag, und
+ * „bezahlt“ laege um genau diesen Betrag zu niedrig. Als Pflicht faellt ein
+ * Umbau, der das Objekt neu zusammensetzt, schon beim Uebersetzen auf.
+ */
+interface Formular extends UebernahmeFormular {
+  gerechnetesPfand: NonNullable<UebernahmeFormular['gerechnetesPfand']>
   lieferantId: string
   lieferdatum: string
 }

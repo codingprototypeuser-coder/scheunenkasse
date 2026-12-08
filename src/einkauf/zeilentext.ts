@@ -59,6 +59,9 @@ export interface Zeilentext {
   // Geldfelds, wie beim Preis. Leer heisst „nicht eingetragen“.
   pfand: string
   pfandFehler: string | null
+  // Spez 3.79: woher das Pfand der Zeile kommt (siehe PfandHerkunft). Gelesen
+  // wird es nur ueber pfandHerkunftVon, nie direkt.
+  pfandHerkunft: PfandHerkunft
   // Spez 3.31: die Nummern vom Kassenzettel, wie sie im Feld stehen, mehrere
   // mit Komma getrennt. Erst beim Speichern werden sie zerlegt
   // (nummernAusText); bis dahin bleibt ein halb getipptes Komma stehen.
@@ -74,7 +77,46 @@ export const LEERER_TEXT: Zeilentext = {
   preisUnter: null,
   pfand: '',
   pfandFehler: null,
+  pfandHerkunft: 'getraenk',
   nummern: '',
+}
+
+/**
+ * Pfand je Zeile in „Einkauf erfassen“ (Spez 3.79): Woher die Zahl im Feld
+ * „Pfand für diese Zeile“ kommt.
+ *
+ *   'getraenk'        Kein eigener Wert. Das Feld zeigt, was sich aus dem
+ *                     Pfand am Getraenk rechnen laesst (erwartetesPfandCent),
+ *                     und rechnet bei jeder Aenderung von Getraenk, Einheit
+ *                     und Anzahl neu. Die Vorgabe jeder Zeile.
+ *   'kassenzettel'    Vom Kassenzettel uebernommen, eine Zettelzeile allein.
+ *   'zusammengefasst' Vom Kassenzettel, aber aus mehreren Teilen (oder aus
+ *                     einer Zeile mit Rabatt, die zur Packung wurde); dort
+ *                     laesst sich das Kastenpfand nicht nachrechnen.
+ *   'hand'            Im Feld getippt, auch ein geleertes Feld: dann bewusst
+ *                     „nicht eingetragen“.
+ *
+ * DIE INVARIANTE: Bei 'getraenk' stehen KEINE Werte in den Ablagen
+ * (`position.pfandCent === null`, `text.pfand === ''`). Der gerechnete Wert
+ * entsteht erst beim Anzeigen und geht von dort in Auftrag und Summe. Stuende
+ * er in position.pfandCent, gaelte die Zeile ueber pfandHerkunftVon als 'hand'
+ * und ihr Pfand waere eingefroren, und zahlenfelderLeer zaehlte sie als
+ * angefangen (Regel 3 fuellte sie nicht mehr auf). Beim Zusammenfassen mit dem
+ * Kassenzettel fragt uebernimm den gerechneten Wert ueber den Rueckruf
+ * gerechnetesPfand ab (uebernahme.ts). Nur der Client kennt die Herkunft; sie
+ * geht mit dem Rohtext.
+ */
+export type PfandHerkunft = 'getraenk' | 'kassenzettel' | 'zusammengefasst' | 'hand'
+
+/**
+ * Die wirksame Herkunft des Pfands einer Zeile. Haelt eine Zeile die
+ * Invariante nicht (ein Wert in einer der Ablagen bei 'getraenk', etwa eine
+ * Zeile ohne Rohtext, deren Pfand vor 3.79 getippt wurde), gilt sie als
+ * 'hand': Ein stehender Wert wird nie still durch einen gerechneten ersetzt.
+ */
+export function pfandHerkunftVon(position: ErfassungsPosition, text: Zeilentext): PfandHerkunft {
+  if (text.pfandHerkunft !== 'getraenk') return text.pfandHerkunft
+  return position.pfandCent !== null || text.pfand !== '' ? 'hand' : 'getraenk'
 }
 
 /**
@@ -149,9 +191,15 @@ export function zeilentextFuer(
   kastengroesse: number,
   anzahl: number,
   preisCent: number,
-  zusatz: { pfandCent: number | null; nummern: readonly string[] } = { pfandCent: null, nummern: [] },
+  zusatz: { pfandCent: number | null; nummern: readonly string[]; pfandHerkunft?: PfandHerkunft } = {
+    pfandCent: null,
+    nummern: [],
+  },
 ): Zeilentext {
   const sichtbar = sichtbareEinheit(einheit, kastengroesse)
+  // Ohne Angabe 'getraenk', solange kein Pfand mitkommt; ein mitgegebenes
+  // Pfand ohne Herkunft ist ein stehender Wert (siehe pfandHerkunftVon).
+  const pfandHerkunft = zusatz.pfandHerkunft ?? (zusatz.pfandCent === null ? 'getraenk' : 'hand')
   return {
     anzahl: String(anzahl),
     preis: centAlsDezimal(preisCent),
@@ -161,6 +209,7 @@ export function zeilentextFuer(
     preisUnter: sichtbar,
     pfand: zusatz.pfandCent === null ? '' : centAlsDezimal(zusatz.pfandCent),
     pfandFehler: null,
+    pfandHerkunft,
     nummern: nummernAlsText(zusatz.nummern),
   }
 }

@@ -65,6 +65,10 @@ describe('bucheWareneingang', () => {
     leergutCent: null,
     lieferantId: 'l1',
     lieferdatum: '2026-09-10',
+    // Bewusst 'tresor': Ein in der Datenschicht fest verdrahtetes 'kasse'
+    // fiele sonst nicht auf; die Wahl trifft die Seite (Pflichtgruppe
+    // „Bezahlt aus“, Spez 3.79).
+    bezahltAus: 'tresor',
     positionen: [
       { artikelId: 'a1', anzahlGebinde: 2, preisJeGebindeCent: 1000, gebindeGroesse: null, pfandCent: null, artikelnummern: [] },
     ],
@@ -83,6 +87,7 @@ describe('bucheWareneingang', () => {
       p_lieferdatum: '2026-09-10',
       p_positionen: [{ artikel_id: 'a1', anzahl_gebinde: 2, preis_je_gebinde_cent: 1000 }],
       p_leergut_cent: null,
+      p_bezahlt_aus: 'tresor',
     })
     // Kein JSON-null: die Datenbank lehnt es mit SK042 ab, der Schluessel muss fehlen.
     const erste = (protokoll.rpcArgs!.p_positionen as object[])[0]!
@@ -154,6 +159,27 @@ describe('bucheWareneingang', () => {
     })
     await expect(bucheWareneingang(client, auftrag)).rejects.toThrow(
       'Das Geschäft ist unbekannt oder nicht mehr aktiv. Bitte ein anderes wählen.')
+  })
+
+  it('schickt „Bezahlt aus“ unveraendert als p_bezahlt_aus, auch die Kasse (Spez 3.79)', async () => {
+    const { client, protokoll } = fakeClient({
+      data: { wareneingang_id: 'w1', bereits_gebucht: false, summe_cent: 2000, positionen: 1 },
+      error: null,
+    })
+    await bucheWareneingang(client, { ...auftrag, bezahltAus: 'kasse' })
+    expect(protokoll.rpcArgs?.p_bezahlt_aus).toBe('kasse')
+  })
+
+  it('reicht SK159 mit dem Satz der Datenbank unveraendert durch (Spez 3.79)', async () => {
+    // Eine Seite mit altem App-Stand schickt kein p_bezahlt_aus; die Datenbank
+    // antwortet dann mit SK159. Der Satz geht ohne Uebersetzung an den Tresen.
+    const satz = 'Bitte wählen, ob der Einkauf aus der Kasse oder aus dem Tresor bezahlt wurde. '
+      + 'Fehlt die Auswahl, bitte die Seite neu laden.'
+    const { client } = fakeClient({ data: null, error: { code: 'SK159', message: satz }, status: 400 })
+    const fehler = await bucheWareneingang(client, auftrag).catch((f: unknown) => f)
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe(satz)
+    expect((fehler as AppError).code).toBe('SK159')
   })
 })
 
@@ -366,6 +392,7 @@ describe('ladeEinkaufBeleg (Spez 3.31)', () => {
       data: {
         id: ID, lieferdatum: '2026-11-28', erfasst_am: '2026-11-28T15:00:00+00:00', geschaeft: 'Getränkehaus',
         person: 'Brian', ware_cent: 3300, pfand_cent: 660, pfand_unvollstaendig: true, leergut_cent: null,
+        bezahlt_aus: 'tresor',
         positionen: [{
           artikel_id: 'a1', bezeichnung: 'Radler', groesse: '0,5 l', anzahl_gebinde: 2, gebinde_groesse: 20,
           preis_je_gebinde_cent: 1000, preis_je_flasche_cent: 50, glaeser_je_flasche: 1,
@@ -387,6 +414,7 @@ describe('ladeEinkaufBeleg (Spez 3.31)', () => {
     expect(beleg).toEqual({
       id: ID, lieferdatum: '2026-11-28', erfasstAm: '2026-11-28T15:00:00+00:00', geschaeft: 'Getränkehaus',
       person: 'Brian', wareCent: 3300, pfandCent: 660, pfandUnvollstaendig: true, leergutCent: null,
+      bezahltAus: 'tresor',
       positionen: [{
         artikelId: 'a1', bezeichnung: 'Radler', groesse: '0,5 l', anzahlGebinde: 2, gebindeGroesse: 20,
         preisJeGebindeCent: 1000, preisJeFlascheCent: 50, glaeserJeFlasche: 1, preisJeStueckCent: 50,
@@ -397,6 +425,25 @@ describe('ladeEinkaufBeleg (Spez 3.31)', () => {
         pfandCent: null, artikelnummern: ['4711'],
       }],
     })
+  })
+
+  // Spez 3.79: drei Zustaende, und null ("nicht eingetragen", Einkauf von vor
+  // 3.79) bleibt null, statt still zu einer der beiden Quellen zu werden.
+  it.each([
+    ['kasse', 'kasse'],
+    ['tresor', 'tresor'],
+    [null, null],
+  ] as const)('reicht bezahlt_aus %s als bezahltAus %s durch', async (roh, erwartet) => {
+    const { client } = fakeClient({
+      data: {
+        id: ID, lieferdatum: '2026-12-08', erfasst_am: '2026-12-08T15:00:00+00:00', geschaeft: 'Getränkehaus',
+        person: 'Brian', ware_cent: 1000, pfand_cent: null, pfand_unvollstaendig: false, leergut_cent: null,
+        bezahlt_aus: roh, positionen: [],
+      },
+      error: null,
+    })
+    const beleg = await ladeEinkaufBeleg(client, ID)
+    expect(beleg?.bezahltAus).toBe(erwartet)
   })
 
   it('gibt null fuer eine unbekannte Kennung', async () => {

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { ReactNode, SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { Betrag } from '../../components/Betrag'
@@ -52,6 +52,9 @@ import { Seitenzweck } from '../../hilfe/Seitenzweck'
  *   - der LOESCHKNOPF, der im Formular steht und nicht in der Zeile
  *   - die WAHL „Verkauft als“ (Spez 3.78), die das Kastenfeld gegen
  *     „Gläser je Flasche“ tauscht und die Erklaerungen darunter umstellt
+ *   - die beiden PFANDGRUPPEN (Spez 3.79), die anders als „Verkauft als“
+ *     ohne Vorauswahl beginnen koennen, weil null hier „nicht eingetragen“
+ *     heisst und keine Wahl ist
  *
  * Diese Maske ist KEINE Sicherheitsgrenze. Wer schreiben darf, entscheiden
  * die Guards in artikel_speichern und artikel_loeschen; RequireRolle blendet
@@ -103,6 +106,21 @@ interface Entwurf {
    * solange eingeschenkt gewaehlt ist.
    */
   glaeserJeFlasche: string
+  /**
+   * Spez 3.79: die Wahl in den Gruppen „Pfand je Flasche“ (0, 8, 15 oder 25
+   * Cent) und „Pfand je Kasten oder Karton“ (0 oder 150 Cent). null heisst
+   * "nichts gewaehlt", 0 heisst „Kein Pfand“; die beiden gehen nie
+   * ineinander ueber (kein `?? 0`). Vorbelegt aus dem Getraenk, also null,
+   * solange dort nichts eingetragen ist. Ausgenommen der Kasten eines
+   * gespeicherten eingeschenkten Getraenks: Er beginnt bei null, denn seine 0
+   * hat niemand gewaehlt (siehe oeffneAendern).
+   *
+   * pfandKastenCent bleibt wie gebindeGroesse stehen, wenn auf „Aus der
+   * Flasche eingeschenkt“ umgeschaltet wird und seine Gruppe verschwindet.
+   * Was dann hinausgeht, sagt lesePfand.
+   */
+  pfandFlascheCent: number | null
+  pfandKastenCent: number | null
   mindestbestand: string
   zielbestand: string
   aktiv: boolean
@@ -234,6 +252,114 @@ function groesseInDerListe(a: Artikelsatz): string {
   return a.groesse === null ? glaeser : `${a.groesse} · ${glaeser}`
 }
 
+/**
+ * Die Pfandbetraege, die das Formular anbietet (Spez 3.79), in Cent; 0 ist
+ * „Kein Pfand“. Dieselben wie in den Tabellenbedingungen
+ * artikel_pfand_flasche_betrag und artikel_pfand_kasten_betrag
+ * (20261208100000_pfand_am_getraenk.sql). Andere kann das Formular nicht
+ * schicken, deshalb gibt es fuer sie keinen eigenen Satz; was trotzdem
+ * ankaeme, wiese die Datenbank mit 23514 ab.
+ */
+const PFAND_FLASCHE_CENT = [0, 8, 15, 25] as const
+const PFAND_KASTEN_CENT = [0, 150] as const
+
+/**
+ * Die Saetze an den beiden Pfandgruppen, als Konstanten aus demselben Grund
+ * wie UMSTELLUNG_SATZ: Der Wortlaut bleibt testbar, unabhaengig von der
+ * Zeilenlaenge im JSX.
+ */
+const PFAND_OFFEN_SATZ = 'Noch nicht eingetragen.'
+const PFAND_KARTON_SATZ = 'Ein Karton oder eine Steige hat kein Pfand.'
+const PFAND_HALB_SATZ =
+  'Bitte bei „Pfand je Flasche“ und bei „Pfand je Kasten oder Karton“ je eine Angabe wählen.'
+
+type Pfandwert =
+  | { ok: true; flascheCent: number | null; kastenCent: number | null }
+  | { ok: false; satz: string }
+
+/**
+ * Das Pfand, wie es aus dem Formular hinausgeht (Spez 3.79), oder der Satz,
+ * der das verhindert. EINE Ableitung fuer das Senden, die Sperre und den Satz
+ * „Noch nicht eingetragen.“ (pfandOffen), damit die drei nie Verschiedenes
+ * sagen.
+ *
+ * BEIDE ODER KEINS. Eine halbe Wahl gaebe etwa (8, null) hinaus, und null
+ * heisst bei artikel_speichern "nicht anfassen": Ohne gespeichertes Pfand
+ * scheiterte das an artikel_pfand_beide mit dem allgemeinen 23514-Satz, der
+ * das Feld nicht nennt. Ein gespeichertes Pfand ist immer ein ganzes Paar
+ * (dieselbe Bedingung), beim Bearbeiten steht also keine halbe Wahl da, mit
+ * einer Ausnahme mit Absicht: Ein gespeichertes eingeschenktes Getraenk mit
+ * Flaschenpfand, umgestellt auf „Ganze Flasche“, hat keine Kastenwahl
+ * (oeffneAendern belegt sie nicht vor), und der Satz verlangt sie. Nichts
+ * gewaehlt geht als null/null hinaus, und ein eingetragenes Pfand wird so
+ * nie geleert.
+ *
+ * EINGESCHENKT (Spez 3.78) gibt es keinen Kasten und keine Kastengruppe: Mit
+ * Flaschenpfand geht der Kasten als 0 hinaus, wie das Kastenfeld als 1
+ * (EINS); ohne Flaschenpfand bleibt es null/null. Eine halbe Wahl gibt es
+ * dort nicht. Die versteckte Kastenwahl bleibt fuer den Rueckweg im Entwurf
+ * stehen, zaehlt aber nicht.
+ *
+ * Gefragt wird ueber `=== null`, nie ueber den Wahrheitswert: 0 ist „Kein
+ * Pfand“ und eine Wahl.
+ */
+function lesePfand(entwurf: Entwurf): Pfandwert {
+  const flasche = entwurf.pfandFlascheCent
+  if (entwurf.eingeschenkt) {
+    return flasche === null
+      ? { ok: true, flascheCent: null, kastenCent: null }
+      : { ok: true, flascheCent: flasche, kastenCent: 0 }
+  }
+  const kasten = entwurf.pfandKastenCent
+  if ((flasche === null) !== (kasten === null)) return { ok: false, satz: PFAND_HALB_SATZ }
+  return { ok: true, flascheCent: flasche, kastenCent: kasten }
+}
+
+/**
+ * Traegt noch keine sichtbare Pfandgruppe eine Wahl? Dann steht „Noch nicht
+ * eingetragen.“ an den Gruppen. Woertlich gelesen: Der Satz geht bei der
+ * ersten Wahl, auch wenn die andere Gruppe noch offen ist; was dann fehlt,
+ * sagt beim Speichern PFAND_HALB_SATZ. Aus lesePfand abgeleitet, damit der
+ * Satz genau dann steht, wenn null/null hinausginge.
+ */
+function pfandOffen(entwurf: Entwurf): boolean {
+  const pfand = lesePfand(entwurf)
+  return pfand.ok && pfand.flascheCent === null
+}
+
+/** aria-describedby aus den Kennungen, die gerade stehen; ohne eine fehlt das Attribut. */
+function beschriebenVon(...kennungen: (string | null)[]): string | undefined {
+  return kennungen.filter((k) => k !== null).join(' ') || undefined
+}
+
+/**
+ * Die zweite Zeile der Zelle „Größe“ (Spez 3.79). Eine eigene Spalte passt
+ * nicht: Mit fuenf Getraenken samt langer Namen braucht die Tabelle bei 768 px
+ * schon ohne Pfand 737,9 der 736 px Inhalt (gemessen am 08.12.2026, siehe die
+ * Zelle unten; die Koepfe allein brauchen 545 px, die Breite tragen die
+ * Daten). Gefaltet wie groesseInDerListe; die Zeile nennt das Wort Pfand selbst,
+ * damit sie unter der Beschriftung „Größe“ nicht fuer eine Groesse gehalten
+ * wird. null zuerst: 0 heisst „kein Pfand“, null „nicht eingetragen“, und so
+ * zeigt die Liste, wo das Pfand noch fehlt.
+ *
+ * „je Kasten oder Karton“ steht jeweils in EINER Zeile: Die Woertersperre
+ * (scripts/text-woerter.mjs) liest „Kasten“ nur mit dem direkt folgenden
+ * „ oder Karton“, ein Umbruch dazwischen waere ein Fund.
+ */
+function pfandInDerListe(a: Artikelsatz): ReactNode {
+  const flasche = a.pfandFlascheCent
+  const kasten = a.pfandKastenCent
+  if (flasche === null || kasten === null) return 'Pfand nicht eingetragen'
+  if (flasche === 0 && kasten === 0) return 'kein Pfand'
+  if (kasten === 0) return <>Pfand <Betrag cent={flasche} /> je Flasche</>
+  if (flasche === 0) return <>Pfand <Betrag cent={kasten} /> je Kasten oder Karton</>
+  return (
+    <>
+      Pfand <Betrag cent={flasche} /> je Flasche, <Betrag cent={kasten} /> je Kasten oder Karton
+    </>
+  )
+}
+
 export function Artikel({ client }: { client: Kassenclient }) {
   /**
    * Vier Lader in EINEM useAsync ueber Promise.all: So gibt es einen
@@ -278,6 +404,19 @@ export function Artikel({ client }: { client: Kassenclient }) {
   const [glaeserFehler, setGlaeserFehler] = useState<string | null>(null)
   const [mindestFehler, setMindestFehler] = useState<string | null>(null)
   const [zielFehler, setZielFehler] = useState<string | null>(null)
+
+  /**
+   * Spez 3.79: der Satz zur halben Pfandwahl (PFAND_HALB_SATZ), ein eigener
+   * Zustand wie die Saetze der Zahlenfelder. Gesetzt beim Speichern
+   * (lesePfand), geraeumt bei jeder Wahl in einer der beiden Gruppen, beim
+   * Umschalten auf eingeschenkt (dort gibt es keine halbe Wahl) und mit
+   * formularfehlerZuruecksetzen.
+   */
+  const [pfandFehler, setPfandFehler] = useState<string | null>(null)
+  /** Kennungen fuer aria-describedby an den beiden Pfandgruppen. */
+  const pfandOffenId = useId()
+  const pfandKartonId = useId()
+  const pfandFehlerId = useId()
 
   /** Fehler beim Laden der Historie — der Dialog ist dann noch gar nicht auf. */
   const [oeffnenFehler, setOeffnenFehler] = useState<string | null>(null)
@@ -438,7 +577,8 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
   /**
    * ALLES, WAS ZU EINEM FORMULAR GEHOERT — die beiden Schreibfehler und die
-   * sechs Feldfehler, immer gemeinsam.
+   * sieben Feldfehler (seit Spez 3.79 mit dem Satz zur halben Pfandwahl),
+   * immer gemeinsam.
    *
    * Sie gehen IMMER zusammen mit dem Entwurf: Wer ein Formular oeffnet,
    * schliesst oder ersetzt, raeumt sie mit. `oeffnenFehler` gehoert
@@ -466,6 +606,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
     setGlaeserFehler(null)
     setMindestFehler(null)
     setZielFehler(null)
+    setPfandFehler(null)
   }
 
   /**
@@ -516,6 +657,11 @@ export function Artikel({ client }: { client: Kassenclient }) {
       // 20261207100000_glaeser_je_flasche_schema.sql.
       eingeschenkt: false,
       glaeserJeFlasche: '',
+      // Spez 3.79: keine Vorauswahl. Eine vorgewaehlte Angabe gaebe ein
+      // Pfand hinaus, das niemand eingetragen hat; null/null bleibt „nicht
+      // eingetragen“, wie die Spalten ohne Vorgabe.
+      pfandFlascheCent: null,
+      pfandKastenCent: null,
       mindestbestand: '0',
       zielbestand: '0',
       aktiv: true,
@@ -600,6 +746,24 @@ export function Artikel({ client }: { client: Kassenclient }) {
         // Zahl eintragen und nicht eine vorgefundene uebernehmen.
         eingeschenkt: a.glaeserJeFlasche > 1,
         glaeserJeFlasche: a.glaeserJeFlasche > 1 ? String(a.glaeserJeFlasche) : '',
+        // Spez 3.79: aus der Zeile, null bleibt null (nie `?? 0`): 0 heisst
+        // „Kein Pfand“ und waere vorgewaehlt, null heisst „nicht
+        // eingetragen“ und laesst beide Gruppen ohne Haken.
+        //
+        // AUSSER DEM KASTEN EINES EINGESCHENKTEN GETRAENKS. Seine 0 hat
+        // niemand gewaehlt: lesePfand schickt sie mit jedem Flaschenpfand mit,
+        // weil artikel_pfand_beide ein ganzes Paar verlangt, und die Gruppe
+        // stand nie da. Vorbelegt stuende sie beim Umschalten auf „Ganze
+        // Flasche“ als „Kein Pfand“ da, und ein Speichern ohne Hinsehen
+        // schriebe (x, 0) fuer ein Getraenk, das jetzt einen Kasten hat.
+        // Mit null verlangt dort PFAND_HALB_SATZ eine Wahl. Solange
+        // eingeschenkt gewaehlt bleibt, aendert das nichts, denn lesePfand
+        // liest den Kasten dann nicht. Eine Wahl in der Gruppe nach dem
+        // Umschalten bleibt fuer den Rueckweg stehen wie jede andere: Nur
+        // hier, beim Oeffnen, wird geleert, nicht in waehleVerkauf. Dort
+        // liesse sich die gewaehlte 0 von der vorbelegten nicht unterscheiden.
+        pfandFlascheCent: a.pfandFlascheCent,
+        pfandKastenCent: a.glaeserJeFlasche > 1 ? null : a.pfandKastenCent,
         mindestbestand: String(a.mindestbestand),
         zielbestand: String(a.zielbestand),
         aktiv: a.aktiv,
@@ -747,12 +911,39 @@ export function Artikel({ client }: { client: Kassenclient }) {
    * eingeschenkt stehen, waere „Speichern“ gesperrt, und der Satz, der das
    * erklaert, haette kein Feld mehr, unter dem er steht. Die Texte beider
    * Felder bleiben im Entwurf (siehe interface Entwurf).
+   *
+   * Spez 3.79: Mit dem Kastenfeld verschwindet die Gruppe „Pfand je Kasten
+   * oder Karton“ und mit ihr die halbe Wahl, also geht auch pfandFehler.
+   * Die Kastenwahl selbst bleibt in beide Richtungen stehen. Dass ein
+   * gespeichertes eingeschenktes Getraenk beim Zurueck auf „Ganze Flasche“
+   * ohne Kastenwahl dasteht, regelt oeffneAendern, nicht diese Funktion: Hier
+   * liesse sich eine gewaehlte 0 von der vorbelegten nicht unterscheiden.
    */
   function waehleVerkauf(eingeschenkt: boolean) {
     if (entwurf === null) return
     setEntwurf({ ...entwurf, eingeschenkt })
-    if (eingeschenkt) setGebindeFehler(null)
-    else setGlaeserFehler(null)
+    if (eingeschenkt) {
+      setGebindeFehler(null)
+      setPfandFehler(null)
+    } else {
+      setGlaeserFehler(null)
+    }
+  }
+
+  /**
+   * Eine Wahl in einer der beiden Pfandgruppen (Spez 3.79). Der Satz zur
+   * halben Wahl geht dabei weg, wie der Satz eines Zahlenfeldes beim Tippen:
+   * Sonst bliebe „Speichern“ gesperrt, auch wenn die Wahl inzwischen stimmt.
+   * Ob sie stimmt, prueft speichern() noch einmal (lesePfand).
+   *
+   * Der Typ als Objekt und nicht als Pick<Entwurf, …>: Die Woertersperre
+   * liest auch Zeichenketten in Typen, und der Schluesselname des
+   * Kastenpfands ist als Zeichenkette ein Fund.
+   */
+  function waehlePfand(wahl: { pfandFlascheCent: number } | { pfandKastenCent: number }) {
+    if (entwurf === null) return
+    setEntwurf({ ...entwurf, ...wahl })
+    setPfandFehler(null)
   }
 
   function frageVorLoeschen() {
@@ -834,13 +1025,27 @@ export function Artikel({ client }: { client: Kassenclient }) {
     const glaeser = entwurf.eingeschenkt ? leseGlaeser(entwurf.glaeserJeFlasche) : EINS
     const mindest = leseZahlenfeld(entwurf.mindestbestand, 0, 0)
     const ziel = leseZahlenfeld(entwurf.zielbestand, 0, 0)
+    // Spez 3.79: das Pfand im selben Durchgang. Eine halbe Wahl haelt das
+    // Speichern auf, wie ein unlesbares Feld (lesePfand).
+    const pfand = lesePfand(entwurf)
     setPreisFehler(preis.ok ? null : GELD_SATZ)
     setEinstandFehler(einstand.ok ? null : GELD_SATZ)
     setGebindeFehler(gebinde.ok ? null : gebinde.satz)
     setGlaeserFehler(glaeser.ok ? null : glaeser.satz)
     setMindestFehler(mindest.ok ? null : mindest.satz)
     setZielFehler(ziel.ok ? null : ziel.satz)
-    if (!preis.ok || !einstand.ok || !gebinde.ok || !glaeser.ok || !mindest.ok || !ziel.ok) return
+    setPfandFehler(pfand.ok ? null : pfand.satz)
+    if (
+      !preis.ok ||
+      !einstand.ok ||
+      !gebinde.ok ||
+      !glaeser.ok ||
+      !mindest.ok ||
+      !ziel.ok ||
+      !pfand.ok
+    ) {
+      return
+    }
 
     const groesse = entwurf.groesse.trim()
 
@@ -886,6 +1091,12 @@ export function Artikel({ client }: { client: Kassenclient }) {
         // 1 bei „Ganze Flasche“ (auch als Rueckweg von eingeschenkt), sonst
         // die eingetragene Zahl.
         glaeserJeFlasche: glaeser.wert,
+        // Spez 3.79: die Wahl in den beiden Pfandgruppen, beide oder keins
+        // (lesePfand). Nichts gewaehlt geht als null/null hinaus, was
+        // artikel_speichern als "nicht anfassen" liest: beim Anlegen „nicht
+        // eingetragen“, beim Bearbeiten bleibt der gespeicherte Stand.
+        pfandFlascheCent: pfand.flascheCent,
+        pfandKastenCent: pfand.kastenCent,
       })
       if (!gehoertNochZumFormular(oeffnung)) return
       formularZuruecksetzen()
@@ -966,6 +1177,12 @@ export function Artikel({ client }: { client: Kassenclient }) {
       setLoescht(false)
     }
   }
+
+  /**
+   * Spez 3.79: Steht an den Pfandgruppen „Noch nicht eingetragen.“? Einmal
+   * hier, weil beide Gruppen den Satz ueber aria-describedby anbinden.
+   */
+  const pfandNochOffen = entwurf !== null && pfandOffen(entwurf)
 
   return (
     <div className="flex flex-col gap-6">
@@ -1090,8 +1307,10 @@ export function Artikel({ client }: { client: Kassenclient }) {
           // dem Baum der Barrierefreiheit dabei still die ganze
           // Tabellensemantik. Ausgeschrieben ueberlebt sie das.
           role="table"
-          // `kartenliste`: siehe index.css — unter 40rem wird aus jeder Zeile eine
-          // Karte, weil acht Spalten auf ein Handy nicht passen.
+          // `kartenliste`: siehe index.css — unter 48rem wird aus jeder Zeile eine
+          // Karte, weil acht Spalten auf ein Handy nicht passen. Eine neunte
+          // passt auch darueber nicht (siehe pfandInDerListe); das Pfand
+          // (Spez 3.79) steht deshalb als zweite Zeile in der Zelle „Größe“.
           className="kartenliste w-full border-collapse text-left"
         >
           <thead>
@@ -1126,7 +1345,33 @@ export function Artikel({ client }: { client: Kassenclient }) {
             {zustand.daten.artikel.map((a) => (
               <tr role="row" key={a.id} className="border-b border-rand">
                 <td role="cell" data-label="Bezeichnung" className="py-2">{a.bezeichnung}</td>
-                <td role="cell" data-label="Größe" className="py-2">{groesseInDerListe(a)}</td>
+                <td role="cell" data-label="Größe" className="py-2">
+                  {/* Spez 3.79: Groesse und Pfand in EINEM Element. Unter 48rem
+                      ist die Zelle flex mit space-between (index.css), zwei
+                      Kinder stuenden an den beiden Raendern. Das Leerzeichen
+                      haelt die Zeilen im Text der Zelle auseinander, wie in
+                      mitUmstellungssatz.
+
+                      In der Karte rechtsbuendig wie jeder andere Wert dort,
+                      in der Tabelle linksbuendig wie die Spalte.
+
+                      `md:hyphens-auto` (Silbentrennung nach lang="de" in
+                      index.html), weil die Pfandzeile sonst die Tabelle
+                      verbreitert: Ihr laengstes Wort „eingetragen“ ist in
+                      text-sm 79 px breit, der Kopf „Größe“ 47 px. Gemessen
+                      am 08.12.2026 bei 768 px (Chromium, WebKit, Firefox,
+                      gebautes CSS, fuenf Getraenke): ohne Trennung 758,4 px
+                      Mindestbreite, mit Trennung 737,9 px, genau so viel wie
+                      ganz ohne Pfandzeile. Bei 1024 px trennte keine Zeile.
+                      In der Karte drueckt keine Breite, dort bleibt es bei
+                      Umbruechen an Leerzeichen. */}
+                  <span className="block text-right md:text-left">
+                    <span className="block">{groesseInDerListe(a)}</span>{' '}
+                    <span className="block text-sm text-text-schwach md:hyphens-auto">
+                      {pfandInDerListe(a)}
+                    </span>
+                  </span>
+                </td>
                 <td role="cell" data-label="Gruppe" className="py-2">{a.kategorieName}</td>
                 <td role="cell" data-label="Normaler Preis" className="py-2">
                   {/* Kein Eintrag in der Map heisst "kein Preisstand", und
@@ -1380,6 +1625,91 @@ export function Artikel({ client }: { client: Kassenclient }) {
               />
             )}
 
+            {/* Spez 3.79: das Pfand am Getraenk. Zwei Optionsgruppen nach dem
+                Muster von „Verkauft als“, jede mit EIGENEM name-Attribut:
+                Mit einem gemeinsamen bildeten beide eine einzige Gruppe, und
+                „Kein Pfand“ in der einen hoebe die Wahl in der anderen auf.
+                Sie stehen hinter dem Kastenfeld, an dem das Kastenpfand
+                haengt, und vor den Preisen. Die Eingabetaste ueberspringt
+                sie wie alle Radios; die Kette bleibt bei sieben Textfeldern.
+
+                KEINE VORAUSWAHL, solange das Getraenk kein Pfand eingetragen
+                hat (anders als „Verkauft als“ darueber): Eine
+                vorgewaehlte Angabe gaebe beim naechsten Speichern ein Pfand
+                hinaus, das niemand eingetragen hat. Dann steht „Noch nicht
+                eingetragen.“ an beiden Gruppen, als Hinweis und nicht als
+                Fehler. Eine Option dafuer gibt es nicht: null heisst bei
+                artikel_speichern "nicht anfassen", ein Zurueck dorthin waere
+                eine Wahl, die nichts bewirkt.
+
+                Bei einem eingeschenkten Getraenk entfaellt die Kastengruppe
+                wie das Kastenfeld (lesePfand). Der Satz zur halben Wahl
+                steht deshalb in der Kastengruppe: Ohne sie gibt es keine
+                halbe Wahl, und waehleVerkauf raeumt ihn beim Umschalten. Er
+                haengt an beiden Gruppen, vor dem Hinweis, wie der Fehlersatz
+                eines Feldes vor dessen Erklaerung. */}
+            <fieldset
+              className="flex flex-col"
+              aria-describedby={beschriebenVon(
+                pfandFehler === null ? null : pfandFehlerId,
+                pfandNochOffen ? pfandOffenId : null,
+              )}
+            >
+              <legend>Pfand je Flasche</legend>
+              {pfandNochOffen && (
+                <p id={pfandOffenId} className="text-sm text-text-schwach">
+                  {PFAND_OFFEN_SATZ}
+                </p>
+              )}
+              {PFAND_FLASCHE_CENT.map((cent) => (
+                <label key={cent} className="flex min-h-touch items-center gap-2">
+                  <input
+                    type="radio"
+                    name="pfand-flasche"
+                    className="accent-primaer"
+                    checked={entwurf.pfandFlascheCent === cent}
+                    onChange={() => waehlePfand({ pfandFlascheCent: cent })}
+                  />
+                  {cent === 0 ? <span>Kein Pfand</span> : <Betrag cent={cent} />}
+                </label>
+              ))}
+            </fieldset>
+
+            {!entwurf.eingeschenkt && (
+              <fieldset
+                className="flex flex-col"
+                aria-describedby={beschriebenVon(
+                  pfandFehler === null ? null : pfandFehlerId,
+                  pfandNochOffen ? pfandOffenId : null,
+                  pfandKartonId,
+                )}
+              >
+                <legend>Pfand je Kasten oder Karton</legend>
+                <p id={pfandKartonId} className="text-sm text-text-schwach">
+                  {PFAND_KARTON_SATZ}
+                </p>
+                {PFAND_KASTEN_CENT.map((cent) => (
+                  <label key={cent} className="flex min-h-touch items-center gap-2">
+                    <input
+                      type="radio"
+                      name="pfand-kasten"
+                      className="accent-primaer"
+                      checked={entwurf.pfandKastenCent === cent}
+                      onChange={() => waehlePfand({ pfandKastenCent: cent })}
+                    />
+                    {cent === 0 ? <span>Kein Pfand</span> : <Betrag cent={cent} />}
+                  </label>
+                ))}
+                {pfandFehler !== null && (
+                  // role="alert" wie der Satz unter einem Zahlenfeld
+                  // (Ganzzahlfeld): ein Fehler, kein Hinweis-Kasten.
+                  <p id={pfandFehlerId} role="alert" className="text-sm text-gefahr">
+                    {pfandFehler}
+                  </p>
+                )}
+              </fieldset>
+            )}
+
             <Ganzzahlfeld
               beschriftung="Nachbestellen ab (Stück)"
               erklaerung={
@@ -1498,7 +1828,8 @@ export function Artikel({ client }: { client: Kassenclient }) {
                   gebindeFehler !== null ||
                   glaeserFehler !== null ||
                   mindestFehler !== null ||
-                  zielFehler !== null
+                  zielFehler !== null ||
+                  pfandFehler !== null
                 }
               >
                 Speichern

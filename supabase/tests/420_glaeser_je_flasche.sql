@@ -87,11 +87,11 @@ insert into tap (zeile) select is(
   (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname = 'artikel_speichern'),
   1::bigint,
-  'es gibt genau EINE artikel_speichern — die alte Fassung mit elf Parametern ist entfernt');
+  'es gibt genau EINE artikel_speichern — die alte Fassung mit elf Parametern ist entfernt (seit 3.79 hat sie vierzehn, 430_pfand_am_getraenk.sql)');
 insert into tap (zeile) select has_function('public', 'artikel_speichern',
   array['uuid', 'text', 'uuid', 'boolean', 'text', 'integer', 'integer',
-        'integer', 'integer', 'boolean', 'integer', 'integer'],
-  'artikel_speichern hat zwoelf Parameter, p_glaeser_je_flasche zuletzt');
+        'integer', 'integer', 'boolean', 'integer', 'integer', 'integer', 'integer'],
+  'artikel_speichern hat p_glaeser_je_flasche als zwoelften Parameter (seit 3.79 folgen die beiden Pfandbetraege)');
 insert into tap (zeile) select matches(
   (select pg_get_function_arguments(p.oid)
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -100,10 +100,10 @@ insert into tap (zeile) select matches(
   'p_glaeser_je_flasche hat die Vorgabe NULL — eine alte Pflegemaske ruft weiter');
 insert into tap (zeile) select ok(
   has_function_privilege('authenticated',
-    'public.artikel_speichern(uuid,text,uuid,boolean,text,integer,integer,integer,integer,boolean,integer,integer)',
+    'public.artikel_speichern(uuid,text,uuid,boolean,text,integer,integer,integer,integer,boolean,integer,integer,integer,integer)',
     'EXECUTE')
   and not has_function_privilege('anon',
-    'public.artikel_speichern(uuid,text,uuid,boolean,text,integer,integer,integer,integer,boolean,integer,integer)',
+    'public.artikel_speichern(uuid,text,uuid,boolean,text,integer,integer,integer,integer,boolean,integer,integer,integer,integer)',
     'EXECUTE'),
   'authenticated darf artikel_speichern aufrufen, anon nicht');
 
@@ -319,7 +319,7 @@ begin
     p_lieferant_id    => '33333333-3333-4333-8333-000000004201'::uuid,
     p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 3),
     p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004201","anzahl_gebinde":2,"preis_je_gebinde_cent":960,"gebinde_groesse":1},
-                           {"artikel_id":"22222222-2222-4222-8222-000000004202","anzahl_gebinde":1,"preis_je_gebinde_cent":600,"gebinde_groesse":6}]'::jsonb));
+                           {"artikel_id":"22222222-2222-4222-8222-000000004202","anzahl_gebinde":1,"preis_je_gebinde_cent":600,"gebinde_groesse":6}]'::jsonb, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;
@@ -362,7 +362,7 @@ begin
     p_wareneingang_id => '99999999-9999-4999-8999-000000004202'::uuid,
     p_lieferant_id    => '33333333-3333-4333-8333-000000004201'::uuid,
     p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 2),
-    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004201","anzahl_gebinde":1,"preis_je_gebinde_cent":960}]'::jsonb);
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004201","anzahl_gebinde":1,"preis_je_gebinde_cent":960}]'::jsonb, p_bezahlt_aus => 'kasse');
   reset role;
 exception when others then
   reset role;
@@ -382,7 +382,7 @@ begin
     p_wareneingang_id => '99999999-9999-4999-8999-000000004203'::uuid,
     p_lieferant_id    => '33333333-3333-4333-8333-000000004201'::uuid,
     p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 1),
-    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004201","anzahl_gebinde":1,"preis_je_gebinde_cent":7,"gebinde_groesse":1}]'::jsonb);
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004201","anzahl_gebinde":1,"preis_je_gebinde_cent":7,"gebinde_groesse":1}]'::jsonb, p_bezahlt_aus => 'kasse');
   reset role;
 exception when others then
   reset role;
@@ -407,7 +407,7 @@ begin
       p_wareneingang_id => '99999999-9999-4999-8999-000000004204'::uuid,
       p_lieferant_id    => '33333333-3333-4333-8333-000000004201'::uuid,
       p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 1),
-      p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004201","anzahl_gebinde":9999,"preis_je_gebinde_cent":1,"gebinde_groesse":9999}]'::jsonb);
+      p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004201","anzahl_gebinde":9999,"preis_je_gebinde_cent":1,"gebinde_groesse":9999}]'::jsonb, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then code := sqlstate || ' ' || sqlerrm;
   end;
@@ -493,7 +493,7 @@ begin
     p_wareneingang_id => '99999999-9999-4999-8999-000000004205'::uuid,
     p_lieferant_id    => '33333333-3333-4333-8333-000000004201'::uuid,
     p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 1),
-    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004206","anzahl_gebinde":1,"preis_je_gebinde_cent":5994,"gebinde_groesse":6}]'::jsonb);
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004206","anzahl_gebinde":1,"preis_je_gebinde_cent":5994,"gebinde_groesse":6}]'::jsonb, p_bezahlt_aus => 'kasse');
   reset role;
 exception when others then
   reset role;

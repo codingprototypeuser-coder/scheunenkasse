@@ -66,6 +66,8 @@ const EIN_ARTIKEL = {
   zielbestand: 40,
   aktiv: true,
   glaeserJeFlasche: 1,
+  pfandFlascheCent: null,
+  pfandKastenCent: null,
 }
 
 /** Der zweite Zweig von `artikelName()`: ohne Groesse bleibt es bei „Kaffee“. */

@@ -58,8 +58,14 @@ export function wochenTeiltext(
   }
   if (zwischen.length > 0) zeilen.push(zwischen.join(' · '))
 
-  if (d.einkaeufeSummeCent !== 0) {
-    zeilen.push(`Einkäufe laut Kassenzettel ${formatCent(d.einkaeufeSummeCent)}`)
+  // Spez 3.79: Warenwert und Bezahlt (Ware + Pfand - Leergut) aus den Summen
+  // der Datenbank, nie aus der Liste gerechnet. Ein Einkauf zaehlt auch mit
+  // dem Warenwert 0 (nur Leergut zurueck); deshalb haengt die Zeile an der
+  // Zahl der Einkaeufe, nicht mehr am Betrag.
+  const einkauf = d.einkaeufeSummen
+  if (einkauf.anzahl > 0) {
+    const bezahlt = einkauf.bezahltCent === null ? 'unbekannt' : formatCent(einkauf.bezahltCent)
+    zeilen.push(`Einkäufe: Warenwert ${formatCent(einkauf.wareCent)}, bezahlt ${bezahlt}`)
   }
   if (d.laufendOffen) zeilen.push('Die laufende Abrechnung fehlt noch.')
   return zeilen.join('\n')

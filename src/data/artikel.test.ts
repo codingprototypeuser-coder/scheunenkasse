@@ -25,6 +25,9 @@ const ARTIKEL_ZEILE = {
   zielbestand: 40,
   aktiv: true,
   glaeser_je_flasche: 1,
+  // Spez 3.79: zwei verschiedene Betraege, damit ein vertauschtes Paar auffiele.
+  pfand_flasche_cent: 8,
+  pfand_kasten_cent: 150,
   kategorie: { bezeichnung: 'Bier' },
 }
 
@@ -48,12 +51,15 @@ const ZWEITE_ARTIKEL_ZEILE = {
   zielbestand: 12,
   aktiv: false,
   glaeser_je_flasche: 16,
+  // Spez 3.79: "nicht eingetragen" muss als null ankommen, nie als 0.
+  pfand_flasche_cent: null,
+  pfand_kasten_cent: null,
   kategorie: { bezeichnung: 'Wein' },
 }
 
 /** Exakte Spaltenliste aus dem Auftrag — ein select('*') faellt hier sofort auf. */
 const SPALTEN =
-  'id,bezeichnung,groesse,kategorie_id,gebinde_groesse,mindestbestand,zielbestand,aktiv,glaeser_je_flasche,kategorie(bezeichnung)'
+  'id,bezeichnung,groesse,kategorie_id,gebinde_groesse,mindestbestand,zielbestand,aktiv,glaeser_je_flasche,pfand_flasche_cent,pfand_kasten_cent,kategorie(bezeichnung)'
 
 interface Antwort {
   data: unknown
@@ -140,6 +146,8 @@ describe('ladeEinArtikel', () => {
       zielbestand: 40,
       aktiv: true,
       glaeserJeFlasche: 1,
+      pfandFlascheCent: 8,
+      pfandKastenCent: 150,
     })
     expect(protokoll.tabelle).toBe('artikel')
     expect(protokoll.selectSpalten).toBe(SPALTEN)
@@ -207,6 +215,8 @@ describe('ladeArtikel', () => {
         zielbestand: 40,
         aktiv: true,
         glaeserJeFlasche: 1,
+        pfandFlascheCent: 8,
+        pfandKastenCent: 150,
       },
       {
         id: ZWEITE_ARTIKEL_ZEILE.id,
@@ -219,6 +229,8 @@ describe('ladeArtikel', () => {
         zielbestand: 12,
         aktiv: false,
         glaeserJeFlasche: 16,
+        pfandFlascheCent: null,
+        pfandKastenCent: null,
       },
     ])
 
@@ -241,6 +253,26 @@ describe('ladeArtikel', () => {
     const ergebnis = await ladeArtikel(client)
 
     expect(ergebnis[0]?.kategorieName).toBe('')
+  })
+
+  it('haelt kein Pfand (0) und nicht eingetragen (null) auseinander (Spez 3.79)', async () => {
+    const { client } = fakeClient({
+      data: [
+        { ...ARTIKEL_ZEILE, pfand_flasche_cent: 0, pfand_kasten_cent: 0 },
+        { ...ZWEITE_ARTIKEL_ZEILE, pfand_flasche_cent: null, pfand_kasten_cent: null },
+      ],
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeArtikel(client)
+
+    // toBe statt toBeFalsy: Ein `?? 0` oder `|| null` in zuArtikel machte
+    // aus dem einen das andere, und beide sind falsy.
+    expect(ergebnis[0]?.pfandFlascheCent).toBe(0)
+    expect(ergebnis[0]?.pfandKastenCent).toBe(0)
+    expect(ergebnis[1]?.pfandFlascheCent).toBeNull()
+    expect(ergebnis[1]?.pfandKastenCent).toBeNull()
   })
 
   it('liefert eine leere Liste ohne zu werfen, wenn kein Artikel existiert', async () => {
@@ -642,6 +674,10 @@ describe('speichereArtikel', () => {
     // Bewusst nicht 1: Eine fest verdrahtete 1 oder ein vergessenes Feld
     // fiele sonst nicht auf.
     glaeserJeFlasche: 16,
+    // Spez 3.79: zwei verschiedene erlaubte Betraege, damit ein vertauschtes
+    // Paar oder ein fest verdrahteter Wert auffiele.
+    pfandFlascheCent: 25,
+    pfandKastenCent: 150,
     // Pflichtfeld ohne Vorgabe: Jeder Aufrufer sagt, was er tut. Die Vorlage
     // hier ist der Anlegefall; der Bearbeitungsfall setzt sie ausdruecklich
     // um (eigener Test weiter unten).
@@ -673,8 +709,26 @@ describe('speichereArtikel', () => {
       p_aktiv: false,
       p_preis_cent: 350,
       p_glaeser_je_flasche: 16,
+      p_pfand_flasche_cent: 25,
+      p_pfand_kasten_cent: 150,
       p_bearbeitung: false,
     })
+  })
+
+  it('schickt kein Pfand als 0 und nicht als null (Spez 3.79)', async () => {
+    const { client, protokoll } = fakeClient({
+      data: { artikel_id: ARTIKEL_ID, preis_angehaengt: false },
+      error: null,
+      status: 200,
+    })
+
+    await speichereArtikel(client, { ...EINGABE_VOLLSTAENDIG, pfandFlascheCent: 0, pfandKastenCent: 0 })
+
+    // 0 heisst "kein Pfand", null hiesse "nicht anfassen": Ein `|| null`
+    // liesse ein gespeichertes Pfand still stehen.
+    const args = protokoll.rpcArgs as Record<string, unknown>
+    expect(args.p_pfand_flasche_cent).toBe(0)
+    expect(args.p_pfand_kasten_cent).toBe(0)
   })
 
   it('meldet den Bearbeitungsmodus als p_bearbeitung: true weiter', async () => {
@@ -694,7 +748,7 @@ describe('speichereArtikel', () => {
     expect((protokoll.rpcArgs as Record<string, unknown>).p_bearbeitung).toBe(true)
   })
 
-  it('schickt fuer Groesse, Einkaufspreis, Preis und Glaeser je Flasche ausdruecklich null statt die Felder wegzulassen', async () => {
+  it('schickt fuer Groesse, Einkaufspreis, Preis, Glaeser je Flasche und beide Pfandfelder ausdruecklich null statt die Felder wegzulassen', async () => {
     const { client, protokoll } = fakeClient({
       data: { artikel_id: ARTIKEL_ID, preis_angehaengt: false },
       error: null,
@@ -707,6 +761,8 @@ describe('speichereArtikel', () => {
       einkaufspreisCent: null,
       preisCent: null,
       glaeserJeFlasche: null,
+      pfandFlascheCent: null,
+      pfandKastenCent: null,
     })
 
     const args = protokoll.rpcArgs as Record<string, unknown>
@@ -720,8 +776,12 @@ describe('speichereArtikel', () => {
     // das der stille Verlust eines vorhandenen Einstandspreises.
     // p_glaeser_je_flasche => null heisst "nicht anfassen" (Spez 3.78). Auch
     // er geht ausdruecklich hinaus: der volle Satz, nie eine Teilmenge
-    // (Kopfkommentar von speichereArtikel).
-    for (const feld of ['p_groesse', 'p_einkaufspreis_cent', 'p_preis_cent', 'p_glaeser_je_flasche']) {
+    // (Kopfkommentar von speichereArtikel). Ebenso die beiden Pfandfelder
+    // (Spez 3.79), null heisst auch dort "nicht anfassen".
+    for (const feld of [
+      'p_groesse', 'p_einkaufspreis_cent', 'p_preis_cent', 'p_glaeser_je_flasche',
+      'p_pfand_flasche_cent', 'p_pfand_kasten_cent',
+    ]) {
       expect(Object.prototype.hasOwnProperty.call(args, feld)).toBe(true)
       expect(args[feld]).toBeNull()
     }
@@ -737,6 +797,8 @@ describe('speichereArtikel', () => {
       p_aktiv: false,
       p_preis_cent: null,
       p_glaeser_je_flasche: null,
+      p_pfand_flasche_cent: null,
+      p_pfand_kasten_cent: null,
       p_bearbeitung: false,
     })
   })
@@ -857,8 +919,12 @@ describe('speichereArtikel', () => {
   // Den Satz fuer den Tresen liefert artikel_speichern selbst als SK158
   // (naechster Test); die Bedingungen sind nur noch das Netz dahinter. Der
   // Test haelt fest, dass niemand die Verzweigung ueber den Namen
-  // zurueckholt.
-  it.each(['artikel_glaeser_je_flasche_bereich', 'artikel_eingeschenkt_ohne_kasten'])(
+  // zurueckholt. Die drei Pfandbedingungen aus Spez 3.79 haben keinen
+  // eigenen SK-Code (Entwurf 2026-12-07) und bekommen denselben Satz.
+  it.each([
+    'artikel_glaeser_je_flasche_bereich', 'artikel_eingeschenkt_ohne_kasten',
+    'artikel_pfand_flasche_betrag', 'artikel_pfand_kasten_betrag', 'artikel_pfand_beide',
+  ])(
     'gibt 23514 aus %s den allgemeinen Satz, ohne den Namen in der Meldung auszuwerten',
     async (bedingung) => {
       const { client } = fakeClient({

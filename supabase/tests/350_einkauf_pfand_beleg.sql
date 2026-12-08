@@ -159,9 +159,34 @@ select set_config('request.jwt.claims',
 
 -- ---------------------------------------------------------------------------
 -- Die alte Aufrufform: vier benannte Argumente, keine neuen Schluessel. So
--- ruft eine Seite, die noch vor dieser Migration geladen wurde. Sie muss
--- weiter buchen, und alles Neue steht dann auf NULL.
+-- ruft eine Seite, die vor 3.31 geladen wurde. Bis 3.78 buchte sie weiter;
+-- seit 3.79 ist "Bezahlt aus" Pflicht, und ein NEUER Beleg ohne Angabe
+-- scheitert laut mit SK159 (432_bezahlt_aus.sql). Danach derselbe Beleg mit
+-- Angabe, aber ohne die Schluessel von 3.31: Alles von 3.31 steht auf NULL.
 -- ---------------------------------------------------------------------------
+
+do $alt_ohne$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.wareneingang_buchen(
+      p_wareneingang_id => '99999999-9999-4999-8999-000000000951'::uuid,
+      p_lieferant_id    => '33333333-3333-4333-8333-000000000951'::uuid,
+      p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 2),
+      p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000000951","anzahl_gebinde":1,"preis_je_gebinde_cent":1000}]'::jsonb);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate || ' ' || sqlerrm;
+  end;
+  reset role;
+  insert into befund values ('alt_ohne', code);
+end;
+$alt_ohne$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'alt_ohne'),
+  'SK159 Bitte wählen, ob der Einkauf aus der Kasse oder aus dem Tresor bezahlt wurde. Fehlt die Auswahl, bitte die Seite neu laden.',
+  'die alte Aufrufform mit vier Argumenten bucht seit 3.79 nicht mehr, sondern meldet SK159');
 
 do $alt$
 begin
@@ -170,7 +195,7 @@ begin
     p_wareneingang_id => '99999999-9999-4999-8999-000000000951'::uuid,
     p_lieferant_id    => '33333333-3333-4333-8333-000000000951'::uuid,
     p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 2),
-    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000000951","anzahl_gebinde":1,"preis_je_gebinde_cent":1000}]'::jsonb));
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000000951","anzahl_gebinde":1,"preis_je_gebinde_cent":1000}]'::jsonb, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;
@@ -180,7 +205,7 @@ $alt$;
 
 insert into tap (zeile) select is(
   (select code from befund where schluessel = 'alt'), null,
-  'die alte Aufrufform mit vier Argumenten bucht weiter');
+  'mit Bezahlt aus, aber ohne die Schluessel von 3.31 bucht sie');
 
 insert into tap (zeile) select ok(
   (select w.leergut_cent is null from public.wareneingang w
@@ -208,7 +233,7 @@ begin
                             "pfand_cent":660,"artikelnummern":[" 123456 ","#77"]},
                            {"artikel_id":"22222222-2222-4222-8222-000000000952","anzahl_gebinde":1,"preis_je_gebinde_cent":1300,
                             "pfand_cent":0}]'::jsonb,
-    p_leergut_cent    => 330));
+    p_leergut_cent    => 330, p_bezahlt_aus => 'kasse'));
   reset role;
 exception when others then
   reset role;
@@ -263,7 +288,7 @@ begin
     p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 1),
     p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000000951","anzahl_gebinde":1,"preis_je_gebinde_cent":1000,
                             "artikelnummern":[]}]'::jsonb,
-    p_leergut_cent    => 0);
+    p_leergut_cent    => 0, p_bezahlt_aus => 'kasse');
   reset role;
 exception when others then
   reset role;
@@ -310,7 +335,7 @@ begin
         p_lieferant_id    => '33333333-3333-4333-8333-000000000951'::uuid,
         p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 1),
         p_positionen      => fall.positionen::jsonb,
-        p_leergut_cent    => fall.leergut);
+        p_leergut_cent    => fall.leergut, p_bezahlt_aus => 'kasse');
       code := 'kein Fehler';
     exception when others then code := sqlstate;
     end;
@@ -349,7 +374,7 @@ begin
                               'artikel_id', a.id, 'anzahl_gebinde', 1,
                               'preis_je_gebinde_cent', 0, 'pfand_cent', 9999999))
                               from public.artikel a where a.bezeichnung like 'zzz-test-P-Viel-%'),
-      p_leergut_cent    => 0);
+      p_leergut_cent    => 0, p_bezahlt_aus => 'kasse');
     code := 'kein Fehler';
   exception when others then code := sqlstate;
   end;

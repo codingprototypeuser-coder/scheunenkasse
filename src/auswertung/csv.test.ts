@@ -246,8 +246,17 @@ const WOCHE: Wochenuebersicht = {
     jeZweck: { feier: 0, baumaterial: 0, einkauf: 0, sonstiges: 0 },
     ohneZweckCent: 0, trinkgeldCent: 0, zwischenuebergabeCent: 0, pauschaleCent: 0,
   },
-  einkaeufe: [{ id: 'w1', lieferdatum: '2026-11-18', lieferant: 'Getränke Meier', summeCent: 2000 }],
+  // Spez 3.79: ein Einkauf von vor 3.79, Pfand, Leergut und „Bezahlt aus“
+  // nicht eingetragen; die Summen passen dazu.
+  einkaeufe: [{
+    id: 'w1', lieferdatum: '2026-11-18', lieferant: 'Getränke Meier', summeCent: 2000,
+    pfandCent: null, pfandUnvollstaendig: true, leergutCent: null, bezahltCent: null, bezahltAus: null,
+  }],
   einkaeufeSummeCent: 2000,
+  einkaeufeSummen: {
+    anzahl: 1, wareCent: 2000, pfandCent: null, pfandUnvollstaendig: 1, leergutCent: null, leergutFehlt: 1,
+    bezahltCent: null, bezahltUnbekannt: 1, bezahltKasseCent: 0, bezahltTresorCent: 0, ohneBezahltAus: 1,
+  },
   laufendOffen: false,
 }
 
@@ -269,13 +278,51 @@ describe('wochenAbendeCsv', () => {
 })
 
 describe('wochenEinkaeufeCsv', () => {
-  it('schreibt Einkaufstag, Geschäft und Summe', () => {
+  const KOPF = 'Einkaufstag;Geschäft;Warenwert;Pfand;Pfand unvollständig;Leergut;Bezahlt;Bezahlt aus'
+  const EINKAUF = WOCHE.einkaeufe[0]!
+
+  it('schreibt Einkaufstag, Geschäft, Warenwert, Pfand samt Kennzeichen, Leergut, Bezahlt und „Bezahlt aus“ (Spez 3.79)', () => {
+    const z = zeilen(wochenEinkaeufeCsv({
+      ...WOCHE,
+      einkaeufe: [
+        { ...EINKAUF, pfandCent: 360, pfandUnvollstaendig: false, leergutCent: 150, bezahltCent: 2210, bezahltAus: 'kasse' },
+        {
+          ...EINKAUF, id: 'w2', lieferdatum: '2026-11-19', lieferant: 'Brauerei Huber', summeCent: 500,
+          pfandCent: 0, pfandUnvollstaendig: false, leergutCent: 0, bezahltCent: 500, bezahltAus: 'tresor',
+        },
+      ],
+    }))
+    expect(z).toEqual([
+      KOPF,
+      '18.11.2026;Getränke Meier;20,00;3,60;nein;1,50;22,10;Kasse',
+      // Eingetragenes „kein Pfand“ und „kein Leergut“ sind 0,00, nicht leer.
+      '19.11.2026;Brauerei Huber;5,00;0,00;nein;0,00;5,00;Tresor',
+    ])
+  })
+
+  it('laesst bei einem Einkauf von vor 3.79 Pfand, Leergut, Bezahlt und „Bezahlt aus“ leer und nennt das Pfand unvollständig', () => {
     const z = zeilen(wochenEinkaeufeCsv(WOCHE))
-    expect(z[0]).toBe('Einkaufstag;Geschäft;Summe')
-    expect(z[1]).toBe('18.11.2026;Getränke Meier;20,00')
+    expect(z[0]).toBe(KOPF)
+    expect(z[1]).toBe('18.11.2026;Getränke Meier;20,00;;ja;;;')
+  })
+
+  it('schreibt ein unvollstaendiges Pfand als bekannte Teilsumme und kennzeichnet es wie den Verdienst', () => {
+    const z = zeilen(wochenEinkaeufeCsv({
+      ...WOCHE,
+      einkaeufe: [{ ...EINKAUF, pfandCent: 360, pfandUnvollstaendig: true, leergutCent: 150, bezahltCent: null, bezahltAus: 'kasse' }],
+    }))
+    expect(z[1]).toBe('18.11.2026;Getränke Meier;20,00;3,60;ja;1,50;;Kasse')
+  })
+
+  it('schreibt ein negatives Bezahlt als Zahl, wenn mehr Leergut zurueckging', () => {
+    const z = zeilen(wochenEinkaeufeCsv({
+      ...WOCHE,
+      einkaeufe: [{ ...EINKAUF, summeCent: 500, pfandCent: 0, pfandUnvollstaendig: false, leergutCent: 1500, bezahltCent: -1000, bezahltAus: 'tresor' }],
+    }))
+    expect(z[1]).toBe('18.11.2026;Getränke Meier;5,00;0,00;nein;15,00;-10,00;Tresor')
   })
 
   it('schreibt bei leerer Einkaufsliste nur die Kopfzeile', () => {
-    expect(zeilen(wochenEinkaeufeCsv({ ...WOCHE, einkaeufe: [] }))).toEqual(['Einkaufstag;Geschäft;Summe'])
+    expect(zeilen(wochenEinkaeufeCsv({ ...WOCHE, einkaeufe: [] }))).toEqual([KOPF])
   })
 })

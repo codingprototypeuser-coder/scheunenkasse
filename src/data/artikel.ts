@@ -57,6 +57,15 @@ export interface Artikel {
    * gebindeGroesse ist 1 (Bedingung artikel_eingeschenkt_ohne_kasten).
    */
   glaeserJeFlasche: number
+  /**
+   * Pfand je Flasche in Cent (Spez 3.79): 0, 8, 15 oder 25. Gilt je FLASCHE,
+   * auch bei einem eingeschenkten Getraenk (nie je Glas). null heisst "nicht
+   * eingetragen" und ist nie dasselbe wie 0 ("kein Pfand"). Beide Pfandfelder
+   * sind zusammen gesetzt oder zusammen null (artikel_pfand_beide).
+   */
+  pfandFlascheCent: number | null
+  /** Pfand je leerem Kasten oder Karton in Cent (Spez 3.79): 0 oder 150; null wie oben. */
+  pfandKastenCent: number | null
 }
 
 /** Ein einzelner Preisstand aus der Historie (F-44: angehaengt, nie ueberschrieben). */
@@ -84,6 +93,8 @@ interface ArtikelZeile {
   zielbestand: number
   aktiv: boolean
   glaeser_je_flasche: number
+  pfand_flasche_cent: number | null
+  pfand_kasten_cent: number | null
   kategorie: { bezeichnung: string } | null
 }
 
@@ -97,9 +108,13 @@ interface ArtikelZeile {
  * (grant select in 20261207100000_glaeser_je_flasche_schema.sql): Die Grants
  * auf public.artikel sind spaltenweise, ohne diese Zeile scheiterte die ganze
  * Abfrage mit 42501.
+ *
+ * pfand_flasche_cent und pfand_kasten_cent kamen mit Spez 3.79 dazu, mit
+ * eigenem grant select in 20261208100000_pfand_am_getraenk.sql; dieselbe
+ * Falle. Die Liste steht ein zweites Mal als SPALTEN in artikel.test.ts.
  */
 const ARTIKEL_SPALTEN =
-  'id,bezeichnung,groesse,kategorie_id,gebinde_groesse,mindestbestand,zielbestand,aktiv,glaeser_je_flasche,kategorie(bezeichnung)'
+  'id,bezeichnung,groesse,kategorie_id,gebinde_groesse,mindestbestand,zielbestand,aktiv,glaeser_je_flasche,pfand_flasche_cent,pfand_kasten_cent,kategorie(bezeichnung)'
 
 function zuArtikel(zeile: ArtikelZeile): Artikel {
   return {
@@ -117,6 +132,9 @@ function zuArtikel(zeile: ArtikelZeile): Artikel {
     zielbestand: zeile.zielbestand,
     aktiv: zeile.aktiv,
     glaeserJeFlasche: zeile.glaeser_je_flasche,
+    // Ohne `?? 0`: null heisst "nicht eingetragen", 0 heisst "kein Pfand".
+    pfandFlascheCent: zeile.pfand_flasche_cent,
+    pfandKastenCent: zeile.pfand_kasten_cent,
   }
 }
 
@@ -369,15 +387,17 @@ export async function ladeStandardverkaufspreise(client: Kassenclient): Promise<
 
 /**
  * Der erzeugte Args-Typ von artikel_speichern (ArtikelSpeichernArgsGeneriert
- * unten) kennt bei p_groesse, p_einkaufspreis_cent, p_preis_cent und
- * p_glaeser_je_flasche nur `T | undefined` — obwohl alle vier `default null`
- * tragen (20260904040000_rpc_stammdaten.sql,
- * 20261207100100_glaeser_je_flasche_funktionen.sql) und die Funktion ein
- * ausdrueckliches NULL fachlich auswertet: bei p_preis_cent und
- * p_glaeser_je_flasche heisst NULL "nicht anfassen", bei
- * p_einkaufspreis_cent heisst NULL "Einstandspreis auf unbekannt setzen"
- * (siehe speichereArtikel unten). Derselbe Mangel wie beim Rueckgabetyp von
- * einkaufspreise(): der Typgenerator leitet Nullbarkeit aus
+ * unten) kennt bei p_groesse, p_einkaufspreis_cent, p_preis_cent,
+ * p_glaeser_je_flasche, p_pfand_flasche_cent und p_pfand_kasten_cent nur
+ * `T | undefined` — obwohl alle sechs `default null` tragen
+ * (20260904040000_rpc_stammdaten.sql,
+ * 20261207100100_glaeser_je_flasche_funktionen.sql,
+ * 20261208100000_pfand_am_getraenk.sql) und die Funktion ein
+ * ausdrueckliches NULL fachlich auswertet: bei p_preis_cent,
+ * p_glaeser_je_flasche und den beiden Pfandparametern heisst NULL "nicht
+ * anfassen", bei p_einkaufspreis_cent heisst NULL "Einstandspreis auf
+ * unbekannt setzen" (siehe speichereArtikel unten). Derselbe Mangel wie beim
+ * Rueckgabetyp von einkaufspreise(): der Typgenerator leitet Nullbarkeit aus
  * SQL-Parameterdeklarationen nicht ab.
  *
  * DAS OBJEKTLITERAL IN speichereArtikel PRUEFT DESHALB ZWEI GETRENNTE DINGE,
@@ -385,11 +405,11 @@ export async function ladeStandardverkaufspreise(client: Kassenclient): Promise<
  *
  * 1. `satisfies Record<keyof ArtikelSpeichernArgsGeneriert, unknown>` am
  *    Objektliteral prueft die SCHLUESSELMENGE gegen den generierten Typ —
- *    exakt diese zwoelf Namen, keiner fehlt, keiner zusaetzlich. Eine
+ *    exakt diese vierzehn Namen, keiner fehlt, keiner zusaetzlich. Eine
  *    kuenftige Migration, die einen Parameter umbenennt, faellt damit beim
  *    Uebersetzen auf statt erst zur Laufzeit mit PGRST202.
  * 2. Der anschliessende `as unknown as ArtikelSpeichernArgsGeneriert`-Cast
- *    beim RPC-Aufruf ueberbrueckt NUR NOCH die Nullbarkeit der vier oben
+ *    beim RPC-Aufruf ueberbrueckt NUR NOCH die Nullbarkeit der sechs oben
  *    genannten Felder. Ein `?? undefined` an der Aufrufstelle haette hier
  *    zwar ebenfalls typgecheckt (der SQL-Default ist ohnehin NULL), haette
  *    aber den fachlichen Unterschied zwischen "Feld nicht angegeben" und
@@ -442,6 +462,16 @@ function fehlerMitSatz(basis: AppError, satz: string): AppError {
  *     Goldkrone buchte danach je Flasche ein Glas statt sechzehn. Das Feld
  *     ist trotzdem Pflicht im Eingabetyp: Wer null schickt, sagt es
  *     ausdruecklich.
+ *   - p_pfand_flasche_cent und p_pfand_kasten_cent => null heisst ebenso
+ *     "nicht anfassen", und zwar je Angabe (Spez 3.79): beim Anlegen bleibt
+ *     das Pfand NULL ("nicht eingetragen"), beim Aendern der gespeicherte
+ *     Wert. Ein eingetragenes Pfand laesst sich so aendern, aber nie wieder
+ *     leeren; "kein Pfand" ist 0, nicht null. Beide Felder sind Pflicht im
+ *     Eingabetyp, aus demselben Grund wie die Glaeser. Ein unzulaessiger
+ *     Betrag endet in 23514 (unten), ebenso ein halbes Paar, wenn kein
+ *     gespeicherter Wert die andere Haelfte stellt: beim Anlegen und beim
+ *     Aendern eines Getraenks ohne eingetragenes Pfand. Das Formular schickt
+ *     deshalb immer beide Werte oder keinen.
  * Eine spaetere Bequemlichkeitsfunktion, die nur ein oder zwei Felder
  * aendert (etwa "nur den Mindestbestand speichern"), loeschte damit still
  * den Einstandspreis — und das fiele erst in der Rohertragsauswertung auf,
@@ -492,7 +522,11 @@ function fehlerMitSatz(basis: AppError, satz: string): AppError {
  *     artikel_speichern seit 20261207100100_glaeser_je_flasche_funktionen.sql
  *     selbst und antwortet mit SK158 (naechster Absatz). Die Bedingungen
  *     bleiben das Netz dahinter; greift eine von ihnen doch einmal, gilt
- *     auch fuer sie der allgemeine Satz.
+ *     auch fuer sie der allgemeine Satz. Die drei Pfandbedingungen aus
+ *     Spez 3.79 (artikel_pfand_flasche_betrag, artikel_pfand_kasten_betrag,
+ *     artikel_pfand_beide) haben keinen eigenen SK-Code und bekommen
+ *     ebenfalls diesen Satz: Das Formular kann nur die erlaubten Betraege und
+ *     nur ein ganzes Paar schicken.
  * SK-Fehler (SK001, SK002, SK020, SK070, SK071, SK158) fallen NICHT hierunter
  * und werden NICHT uebersetzt: zuAppError reicht jede Meldung mit SK-Code
  * unveraendert durch (EIGENE_FEHLERKLASSE in src/lib/errors.ts). Die
@@ -518,6 +552,10 @@ export async function speichereArtikel(
     preisCent: number | null
     /** Glaeser je Flasche (Spez 3.78); null = nicht anfassen, beim Anlegen 1. */
     glaeserJeFlasche: number | null
+    /** Pfand je Flasche (Spez 3.79): 0, 8, 15, 25; null = nicht anfassen, beim Anlegen "nicht eingetragen". */
+    pfandFlascheCent: number | null
+    /** Pfand je Kasten oder Karton (Spez 3.79): 0 oder 150; null wie oben. */
+    pfandKastenCent: number | null
     bearbeitung: boolean
   },
 ): Promise<{ preisAngehaengt: boolean }> {
@@ -538,6 +576,9 @@ export async function speichereArtikel(
     // Ausdruecklich auch als null, nie weggelassen: siehe Kopfkommentar,
     // p_glaeser_je_flasche => null heisst "nicht anfassen".
     p_glaeser_je_flasche: eingabe.glaeserJeFlasche,
+    // Ebenso je Angabe ausdruecklich, auch als null (Spez 3.79).
+    p_pfand_flasche_cent: eingabe.pfandFlascheCent,
+    p_pfand_kasten_cent: eingabe.pfandKastenCent,
     p_bearbeitung: eingabe.bearbeitung,
   } satisfies Record<keyof ArtikelSpeichernArgsGeneriert, unknown>
 

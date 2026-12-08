@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entnahmezweck } from '../abschluss/typen'
+import { formatCent } from '../lib/money'
 import { monatTeiltext, wochenTeiltext } from './teiltext'
 import type {
   MonatsberichtDaten,
@@ -58,6 +59,12 @@ function woche(zusatz: Partial<Wochenuebersicht> = {}): Wochenuebersicht {
     },
     einkaeufe: [],
     einkaeufeSummeCent: 61240,
+    // Spez 3.79: wie einkaeufeSummeCent ohne die Liste darueber, als ein
+    // Einkauf von vor 3.79 (Pfand, Leergut, „Bezahlt aus“ nicht eingetragen).
+    einkaeufeSummen: {
+      anzahl: 1, wareCent: 61240, pfandCent: null, pfandUnvollstaendig: 1, leergutCent: null, leergutFehlt: 1,
+      bezahltCent: null, bezahltUnbekannt: 1, bezahltKasseCent: 0, bezahltTresorCent: 0, ohneBezahltAus: 1,
+    },
     laufendOffen: true,
     ...zusatz,
   }
@@ -72,7 +79,7 @@ describe('wochenTeiltext', () => {
         `In den Tresor beim Abrechnen 900,00${NB}€`,
         `Eingelegt 50,00${NB}€ · Entnommen 420,00${NB}€ (Feier 320,00${NB}€, Baumaterial 80,00${NB}€, Einkauf 20,00${NB}€)`,
         `Trinkgeld 35,00${NB}€ · In den Tresor zwischendurch 200,00${NB}€`,
-        `Einkäufe laut Kassenzettel 612,40${NB}€`,
+        `Einkäufe: Warenwert ${formatCent(61240)}, bezahlt unbekannt`,
         'Die laufende Abrechnung fehlt noch.',
       ].join('\n'),
     )
@@ -92,6 +99,11 @@ describe('wochenTeiltext', () => {
         pauschaleCent: 0,
       },
       einkaeufeSummeCent: 0,
+      // Ohne Einkauf sind die Summen 0, nicht null (Spez 3.79).
+      einkaeufeSummen: {
+        anzahl: 0, wareCent: 0, pfandCent: 0, pfandUnvollstaendig: 0, leergutCent: 0, leergutFehlt: 0,
+        bezahltCent: 0, bezahltUnbekannt: 0, bezahltKasseCent: 0, bezahltTresorCent: 0, ohneBezahltAus: 0,
+      },
       laufendOffen: false,
     })
     expect(wochenTeiltext(leer, ZWECKE)).toBe(
@@ -101,6 +113,31 @@ describe('wochenTeiltext', () => {
         `In den Tresor beim Abrechnen 0,00${NB}€`,
         `Eingelegt 0,00${NB}€ · Entnommen 0,00${NB}€`,
       ].join('\n'),
+    )
+  })
+
+  it('nennt Warenwert und Bezahlt aus den Summen, nicht aus der Liste (Spez 3.79)', () => {
+    const summen = woche().einkaeufeSummen
+    const bekannt = woche({
+      einkaeufeSummen: {
+        ...summen, pfandCent: 1800, pfandUnvollstaendig: 0, leergutCent: 300, leergutFehlt: 0,
+        bezahltCent: 62740, bezahltUnbekannt: 0, bezahltKasseCent: 62740, ohneBezahltAus: 0,
+      },
+    })
+    expect(wochenTeiltext(bekannt, ZWECKE)).toContain(`\nEinkäufe: Warenwert ${formatCent(61240)}, bezahlt ${formatCent(62740)}\n`)
+    expect(wochenTeiltext(bekannt, ZWECKE)).not.toContain('Kassenzettel')
+  })
+
+  it('nennt einen Einkauf auch ohne Warenwert, etwa wenn nur Leergut zurueckging', () => {
+    const nurLeergut = woche({
+      einkaeufeSummeCent: 0,
+      einkaeufeSummen: {
+        anzahl: 1, wareCent: 0, pfandCent: 0, pfandUnvollstaendig: 0, leergutCent: 1500, leergutFehlt: 0,
+        bezahltCent: -1500, bezahltUnbekannt: 0, bezahltKasseCent: 0, bezahltTresorCent: -1500, ohneBezahltAus: 0,
+      },
+    })
+    expect(wochenTeiltext(nurLeergut, ZWECKE)).toContain(
+      `\nEinkäufe: Warenwert ${formatCent(0)}, bezahlt ${formatCent(-1500)}\n`,
     )
   })
 

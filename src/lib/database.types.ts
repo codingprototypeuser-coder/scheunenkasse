@@ -52,6 +52,8 @@ export type Database = {
           id: string
           kategorie_id: string
           mindestbestand: number
+          pfand_flasche_cent: number | null
+          pfand_kasten_cent: number | null
           zielbestand: number
         }
         ComputedFields: never
@@ -67,6 +69,8 @@ export type Database = {
           id?: string
           kategorie_id: string
           mindestbestand?: number
+          pfand_flasche_cent?: number | null
+          pfand_kasten_cent?: number | null
           zielbestand?: number
         }
         Update: {
@@ -81,6 +85,8 @@ export type Database = {
           id?: string
           kategorie_id?: string
           mindestbestand?: number
+          pfand_flasche_cent?: number | null
+          pfand_kasten_cent?: number | null
           zielbestand?: number
         }
         Relationships: [
@@ -1259,6 +1265,7 @@ export type Database = {
       }
       wareneingang: {
         Row: {
+          bezahlt_aus: string | null
           erstellt_am: string
           id: string
           leergut_cent: number | null
@@ -1269,6 +1276,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          bezahlt_aus?: string | null
           erstellt_am?: string
           id: string
           leergut_cent?: number | null
@@ -1278,6 +1286,7 @@ export type Database = {
           summe_cent: number
         }
         Update: {
+          bezahlt_aus?: string | null
           erstellt_am?: string
           id?: string
           leergut_cent?: number | null
@@ -1499,6 +1508,8 @@ export type Database = {
           p_groesse?: string
           p_kategorie_id: string
           p_mindestbestand?: number
+          p_pfand_flasche_cent?: number
+          p_pfand_kasten_cent?: number
           p_preis_cent?: number
           p_zielbestand?: number
         }
@@ -1816,6 +1827,7 @@ export type Database = {
       }
       wareneingang_buchen: {
         Args: {
+          p_bezahlt_aus?: string
           p_leergut_cent?: number
           p_lieferant_id: string
           p_lieferdatum: string

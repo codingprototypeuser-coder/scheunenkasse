@@ -12,6 +12,7 @@ import { centAlsDezimal } from '../lib/money'
 import { formatiereDatum, formatiereZeitpunkt } from '../lib/datetime'
 import { artikelName, merkmaleText } from '../lib/artikelname'
 import { FEIER_MARKE, PAUSCHALEN_TITEL } from '../lib/bargeldtext'
+import { BEZAHLQUELLE_NAME } from '../lib/bezahlquelle'
 import { berichtHinweise } from './hinweise'
 import type {
   Wochenuebersicht, WochenAbend, AuswertungArtikelGesamt, AuswertungArtikelZeile, Gegenzeichnungsanteil, Monatsabschluss,
@@ -172,9 +173,30 @@ export function wochenAbendeCsv(daten: Wochenuebersicht, anlassText: (abend: Woc
   )
 }
 
+/**
+ * Die Einkaeufe der Woche (Spez 3.79): Warenwert, Pfand, Leergut, Bezahlt und
+ * woher das Geld kam. Was nicht eingetragen oder nicht ausrechenbar ist, bleibt
+ * eine leere Zelle wie ueberall in dieser Datei.
+ *
+ * EIN UNVOLLSTAENDIGES PFAND (an einer Position fehlt es) geht wie der
+ * Verdienst oben mit seiner bekannten Teilsumme hinaus und mit „ja“ in der
+ * Spalte „Pfand unvollständig“ direkt dahinter; leer ist die Pfandzelle nur,
+ * wenn an keiner Position ein Pfand steht. So bleibt eine Teilsumme von
+ * „nicht eingetragen“ unterscheidbar, und niemand zaehlt sie als ganzes Pfand
+ * zusammen. Die Seite nennt dieselbe Teilsumme „<Betrag>, unvollständig“.
+ */
 export function wochenEinkaeufeCsv(daten: Wochenuebersicht): string {
   return csvErzeugen(
-    ['Einkaufstag', 'Geschäft', 'Summe'],
-    daten.einkaeufe.map((e) => [formatiereDatum(e.lieferdatum), e.lieferant, betrag(e.summeCent)]),
+    ['Einkaufstag', 'Geschäft', 'Warenwert', 'Pfand', 'Pfand unvollständig', 'Leergut', 'Bezahlt', 'Bezahlt aus'],
+    daten.einkaeufe.map((e) => [
+      formatiereDatum(e.lieferdatum),
+      e.lieferant,
+      betrag(e.summeCent),
+      betrag(e.pfandCent),
+      jaNein(e.pfandUnvollstaendig),
+      betrag(e.leergutCent),
+      betrag(e.bezahltCent),
+      e.bezahltAus === null ? null : BEZAHLQUELLE_NAME[e.bezahltAus],
+    ]),
   )
 }

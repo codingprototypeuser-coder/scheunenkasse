@@ -31,6 +31,7 @@ import type {
   ZuordnungenAntwort,
 } from './typen'
 import type { ZettelErgebnis } from './uebernahme'
+import type { ErfassungsPosition } from '../typen'
 
 const G1: ZettelGetraenk = { id: 'g1', bezeichnung: 'Pils', groesse: '0,5 l', gebindeGroesse: 24, aktiv: true, glaeserJeFlasche: 1 }
 const G2: ZettelGetraenk = { id: 'g2', bezeichnung: 'Wasser still', groesse: '1,5 l', gebindeGroesse: 1, aktiv: true, glaeserJeFlasche: 1 }
@@ -115,6 +116,10 @@ interface Optionen {
   speichereLieferant?: Mock<(name: string) => Promise<ZettelLieferant>>
   /** Die Huelle haengt Neues NICHT an (die Liste der Seite kommt zu spaet). */
   ohneZusatz?: boolean
+  /** Die Positionen des Formulars; ohne Angabe die eine leere Zeile. */
+  formularPositionen?: ErfassungsPosition[]
+  /** Spez 3.79: das aus dem Getraenk gerechnete Pfand einer Formularzeile. */
+  gerechnetesPfand?: Mock<(position: ErfassungsPosition) => number | null>
   strikt?: boolean
   /** Der Weg per KI (Spez 3.41); ohne ihn liest das Geraet selbst. */
   ki?: Mock<KiWeg['liesMitKi']>
@@ -136,13 +141,14 @@ function zeige(o: Optionen = {}) {
   const onVerwerfen = vi.fn<() => void>()
   // Das Formular mit seiner einen leeren Zeile, wie LEERE_POSITIONEN.
   const formular = {
-    positionen: [
+    positionen: o.formularPositionen ?? [
       { zeilenId: 'z1', artikelId: null, anzahlGebinde: null, preisJeGebindeCent: null, einheit: { art: 'kasten' as const }, pfandCent: null },
     ],
     texte: {},
     naechsteZeile: 2,
     lieferantId: o.lieferantId ?? '',
     lieferdatum: '2026-11-26',
+    gerechnetesPfand: o.gerechnetesPfand ?? vi.fn<(position: ErfassungsPosition) => number | null>().mockReturnValue(null),
   }
 
   function Huelle() {
@@ -686,6 +692,40 @@ describe('KassenzettelErfassung: Zuordnungen', () => {
       { zeilenId: 'z2', artikelId: 'g2', anzahlGebinde: 2, preisJeGebindeCent: 19, einheit: { art: 'flasche' }, pfandCent: 50 },
     ])
     expect(ergebnis.merken).toBeNull()
+  })
+
+  // Spez 3.79: Der Rueckruf reist durch die ECHTE Erfassung bis uebernimm.
+  // Eine fertige Formularzeile Mineralwasser, deren Pfand aus dem Getraenk
+  // gerechnet war (25), trifft auf die Zettelzeile desselben Getraenks
+  // (Pfand 50). Zusammengefasst zaehlen beide; ohne den Rueckruf stuenden
+  // still nur die 50 vom Zettel da, und „bezahlt“ laege 25 zu niedrig.
+  it('3.79: das gerechnete Pfand einer Formularzeile zählt beim Zusammenfassen mit', async () => {
+    const ladeZuordnungen = vi.fn<LadeZuordnungen>().mockResolvedValue(
+      antwort([
+        gemerkt('milchmischgetraenk', null, null),
+        gemerkt('biohaferdrink', null, null),
+        gemerkt('jacobskraenkraeftig', null, null),
+        gemerkt('mineralwasserstill', 'g2', 1),
+      ]),
+    )
+    const gerechnetesPfand = vi.fn<(position: ErfassungsPosition) => number | null>().mockReturnValue(25)
+    const { onUebernehmen } = zeige({
+      lieferantId: 'l1',
+      ladeZuordnungen,
+      gerechnetesPfand,
+      formularPositionen: [
+        { zeilenId: 'z1', artikelId: 'g2', anzahlGebinde: 1, preisJeGebindeCent: 19, einheit: { art: 'flasche' }, pfandCent: null },
+      ],
+    })
+    await pruefung()
+    await waitFor(() => expect(within(zeile(3)).getByText('Erkannt')).toBeDefined())
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    const ergebnis = ersterAufruf(onUebernehmen)
+    const wasser = ergebnis.uebernahme.positionen.filter((p) => p.artikelId === 'g2')
+    expect(wasser).toHaveLength(1)
+    expect(wasser[0]?.pfandCent).toBe(75)
+    expect(ergebnis.uebernahme.texte[wasser[0]!.zeilenId]?.pfandHerkunft).toBe('zusammengefasst')
+    expect(gerechnetesPfand).toHaveBeenCalledWith(expect.objectContaining({ zeilenId: 'z1', artikelId: 'g2' }))
   })
 })
 
@@ -1554,6 +1594,7 @@ describe('KassenzettelErfassung: Lesen per KI', () => {
       naechsteZeile: 1,
       lieferantId: '',
       lieferdatum: '2026-11-26',
+      gerechnetesPfand: () => null,
     }
     const props = {
       datei: DATEI,

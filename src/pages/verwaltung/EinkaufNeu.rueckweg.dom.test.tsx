@@ -51,7 +51,8 @@ beforeEach(() => {
   vi.mocked(ladeLieferanten).mockResolvedValue([{ id: 'l1', name: 'Getränke Müller', kontakt: null, aktiv: true }])
   vi.mocked(ladeArtikel).mockResolvedValue([
     { id: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieId: 'k1', kategorieName: 'Bier',
-      gebindeGroesse: 24, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1 },
+      gebindeGroesse: 24, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1,
+      pfandFlascheCent: null, pfandKastenCent: null },
   ])
 })
 
@@ -120,6 +121,18 @@ describe('Einkauf erfassen: Rueckweg (3.30)', () => {
 
     expect(screen.getByRole('dialog', { name: 'Seite verlassen?' })).toBeDefined()
     expect(standort()).toBe('/verwaltung/einkauf/neu')
+  })
+
+  // Spez 3.79: Wie Geschaeft und Datum ist „Bezahlt aus“ allein kein Einkauf,
+  // der beim Verlassen verloren ginge.
+  it('fragt nicht, wenn nur „Bezahlt aus“ gewählt ist', async () => {
+    await baue()
+    fireEvent.click(screen.getByRole('radio', { name: 'Tresor' }))
+
+    fireEvent.click(rueckweg())
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await screen.findByText('Liste der Einkäufe')).toBeDefined()
   })
 
   it('fuehrt nach „Trotzdem verlassen“ zur Liste', async () => {

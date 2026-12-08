@@ -62,6 +62,15 @@ export interface EinkaufBelegPosition {
   artikelnummern: string[]
 }
 
+/**
+ * Woher das Geld fuer einen Einkauf kam (Spez 3.79, wareneingang.bezahlt_aus):
+ * aus der Kasse oder aus dem Tresor. Fuer einen neuen Einkauf Pflicht
+ * (wareneingang_buchen meldet sonst SK159); bei Einkaeufen von vor 3.79 steht
+ * NULL ("nicht eingetragen"), deshalb tragen die Lesetypen `| null` dazu.
+ * Ein Einkauf legt keine Entnahme an: Die bucht man weiter selbst.
+ */
+export type Bezahlquelle = 'kasse' | 'tresor'
+
 /** Ein Einkauf mit allem, was gespeichert ist (Spez 3.31, einkauf_beleg). */
 export interface EinkaufBeleg {
   id: string
@@ -79,6 +88,8 @@ export interface EinkaufBeleg {
   pfandUnvollstaendig: boolean
   /** null = nicht eingetragen. */
   leergutCent: number | null
+  /** Woher das Geld kam (Spez 3.79); null = nicht eingetragen (Einkauf von vor 3.79). */
+  bezahltAus: Bezahlquelle | null
   positionen: EinkaufBelegPosition[]
 }
 

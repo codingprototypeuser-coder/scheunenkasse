@@ -160,8 +160,8 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
     erklaerung: (
       <>
         Wofür Geld entnommen wurde: „Feier“, „Baumaterial“, „Einkauf“ oder
-        „Sonstiges“. „Einkauf“ ist für Getränke, die bar bezahlt wurden. Den
-        Zweck gibt es nur bei „Geld entnommen“, nicht bei „Geld eingelegt“,
+        „Sonstiges“. „Einkauf“ ist für Getränke, die aus der Kasse bezahlt
+        wurden. Den Zweck gibt es nur bei „Geld entnommen“, nicht bei „Geld eingelegt“,
         „Trinkgeld“, „Pauschale für eine Feier“ oder „Geld in den Tresor
         geben“.
       </>
@@ -324,6 +324,30 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
         Foto zum Lesen an einen KI-Dienst geschickt. Sonst liest das Gerät den
         Kassenzettel selbst, und das Foto bleibt auf dem Gerät. Ein Bon ist
         dagegen ein Verkauf an der eigenen Kasse.
+      </>
+    ),
+  },
+  {
+    begriff: 'Pfand und Leergut',
+    erklaerung: (
+      <>
+        Das Pfand steht am Getränk, unter „Pfand je Flasche“ und
+        „Pfand je Kasten oder Karton“. Auch bei einem eingeschenkten Getränk
+        zählt es je Flasche, nie je Glas. „Einkauf erfassen“ rechnet daraus das
+        Pfand je Zeile vor; der Betrag vom Kassenzettel hat Vorrang. Leergut
+        ist das Pfand, das beim Einkauf zurückkommt, eingetragen als ein Betrag
+        bei „Leergut zurück“. Einen Leergutbestand führt die App nicht.
+      </>
+    ),
+  },
+  {
+    begriff: 'Warenwert und Bezahlt',
+    erklaerung: (
+      <>
+        „Warenwert“ ist Anzahl mal Preis, ohne Pfand. „Bezahlt“ ist Warenwert
+        plus Pfand minus Leergut und lässt sich nur ausrechnen, wenn Pfand und
+        Leergut eingetragen sind. „Bezahlt aus“ sagt, ob das Geld aus der Kasse
+        oder aus dem Tresor kam; bei älteren Einkäufen ist es nicht eingetragen.
       </>
     ),
   },
@@ -646,7 +670,10 @@ export const HILFE = {
           „Gläser je Flasche“ eintragen, etwa 16 Doppelte aus 0,7 l. Eine Flasche
           bringt dann 16 Stück in den Bestand.
         </li>
-        <li>Ein neuer Preis wird angehängt: Alte Bons behalten ihren Preis.</li>
+        <li>
+          Pfand bei „Pfand je Flasche“ und „Pfand je Kasten oder Karton“ wählen;
+          dann rechnet „Einkauf erfassen“ das Pfand je Zeile vor.
+        </li>
         <li>
           „Löschen“ steht unter „Bearbeiten“ und geht nur, solange nichts
           verkauft oder gebucht wurde. Sonst den Haken „Aktiv“ wegnehmen.
@@ -752,12 +779,17 @@ export const HILFE = {
         <li>„Neu“ antippen, „Geschäft“ und „Einkaufsdatum“ wählen.</li>
         <li>
           Mit Kassenzettel: „Scannen“, oder „Foto“ für ein Foto, das schon auf dem
-          Handy ist.
+          Handy ist. Unter „Kassenzettel prüfen“ jede Zeile zuordnen oder
+          weglassen, dann „Übernehmen“.
         </li>
-        <li>Unter „Kassenzettel prüfen“ jede Zeile zuordnen oder weglassen, dann „Übernehmen“.</li>
         <li>
-          Fehlendes mit „Position hinzufügen“ ergänzen. Gespeichert wird erst mit
-          „Einkauf speichern“.
+          Fehlendes mit „Position hinzufügen“ ergänzen und bei „Bezahlt aus“
+          „Kasse“ oder „Tresor“ wählen. Gespeichert wird erst mit „Einkauf
+          speichern“.
+        </li>
+        <li>
+          Bei „Kasse“ das Geld auch unter „Geld ein- oder austragen“ als „Geld
+          entnommen“ mit dem Zweck „Einkauf“ eintragen.
         </li>
       </ol>
     ),
@@ -765,8 +797,9 @@ export const HILFE = {
       <p>
         Bier vom Getränkehaus: „Scannen“, die Zeile Bier zuordnen, „Merken“
         anhaken, „Übernehmen“. Unter der Position steht bei 3 Kästen oder Kartons zu 20 Flaschen, dass
-        60 Stück in den Bestand kommen. Dann „Einkauf speichern“; beim nächsten
-        Kassenzettel vom Getränkehaus ist Bier schon zugeordnet.
+        60 Stück in den Bestand kommen. Dann bei „Bezahlt aus“ „Tresor“ wählen
+        und „Einkauf speichern“; beim nächsten Kassenzettel vom Getränkehaus ist
+        Bier schon zugeordnet.
       </p>
     ),
     gutZuWissen: (
@@ -780,7 +813,11 @@ export const HILFE = {
           geschickt. Sonst liest das Gerät den Kassenzettel selbst, und das Foto bleibt
           auf dem Gerät. Welcher Weg gilt, sagt der Satz unter „Scannen“.
         </li>
-        <li>Ein grüner Haken hinter dem Getränk heißt: vom Kassenzettel übernommen.</li>
+        <li>
+          Ein grüner Haken hinter dem Getränk heißt: vom Kassenzettel übernommen.
+          Das Pfand je Zeile wird aus dem Getränk vorgerechnet, der Betrag vom
+          Kassenzettel hat Vorrang.
+        </li>
         <li>
           Nur einen Kassenzettel je Foto: Liest die KI, wird ein Foto mit mehreren nicht
           gelesen; liest das Gerät, liest es alles auf dem Foto zusammen.
@@ -936,6 +973,11 @@ export const HILFE = {
       <ol>
         <li>„Letzte Woche“ ist vorbelegt, „Diese Woche“ zeigt die laufende.</li>
         <li>Unter „Abrechnungen“ steht je Abend eine Zeile, unter „Geld“ stehen „Eingelegt“ und „Entnommen“.</li>
+        <li>
+          Unter „Einkäufe“ stehen je Einkauf „Bezahlt“ und „Bezahlt aus“, darunter
+          der Teil aus der Kasse neben dem, was als „Entnommen · Einkauf“ gebucht
+          ist; weichen beide ab, sagt ein Satz das.
+        </li>
         <li>„Teilen“ gibt einen kurzen Text weiter, „Drucken“ öffnet das Blatt.</li>
       </ol>
     ),

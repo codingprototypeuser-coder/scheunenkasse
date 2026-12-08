@@ -5,7 +5,8 @@ import { Link, MemoryRouter, useLocation, useNavigationType } from 'react-router
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
-import type { WochenAbend, Wochenuebersicht } from '../../auswertung/typen'
+import type { WochenAbend, WochenEinkauf, WochenEinkaufSummen, Wochenuebersicht } from '../../auswertung/typen'
+import { formatCent } from '../../lib/money'
 import { Wochenuebersicht as WochenuebersichtSeite } from './Wochenuebersicht'
 
 // Geprueft wird die SEITE, nicht PostgREST: die Datenschicht ist ersetzt.
@@ -53,9 +54,24 @@ function daten(teil: Partial<Wochenuebersicht> = {}): Wochenuebersicht {
     },
     einkaeufe: [],
     einkaeufeSummeCent: 0,
+    // Spez 3.79: ohne Einkauf sind die Summen 0 und nicht null.
+    einkaeufeSummen: {
+      anzahl: 0, wareCent: 0, pfandCent: 0, pfandUnvollstaendig: 0, leergutCent: 0, leergutFehlt: 0,
+      bezahltCent: 0, bezahltUnbekannt: 0, bezahltKasseCent: 0, bezahltTresorCent: 0, ohneBezahltAus: 0,
+    },
     laufendOffen: false,
     ...teil,
   }
+}
+
+/**
+ * Die Summen zu genau einem Einkauf von vor 3.79 ueber 612,40 (Spez 3.79):
+ * Pfand, Leergut und „Bezahlt aus“ nicht eingetragen, also null bzw. je 1 in
+ * den Zaehlern; Kasse und Tresor haben keinen Einkauf und stehen auf 0.
+ */
+const SUMMEN_EIN_ALTER_EINKAUF: Wochenuebersicht['einkaeufeSummen'] = {
+  anzahl: 1, wareCent: 61240, pfandCent: null, pfandUnvollstaendig: 1, leergutCent: null, leergutFehlt: 1,
+  bezahltCent: null, bezahltUnbekannt: 1, bezahltKasseCent: 0, bezahltTresorCent: 0, ohneBezahltAus: 1,
 }
 
 const ABEND: WochenAbend = {
@@ -363,44 +379,301 @@ describe('Wochenuebersicht: Geld', () => {
 })
 
 describe('Wochenuebersicht: Einkaeufe', () => {
-  it('zeigt den Hinweissatz und im Leerzustand den Satz', async () => {
+  const SPALTEN = ['Einkaufstag', 'Geschäft', 'Warenwert', 'Pfand', 'Leergut', 'Bezahlt', 'Bezahlt aus']
+
+  /** Ein Einkauf von vor 3.79: Pfand, Leergut und „Bezahlt aus“ nicht eingetragen. */
+  const ALT: WochenEinkauf = {
+    id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 61240,
+    pfandCent: null, pfandUnvollstaendig: true, leergutCent: null, bezahltCent: null, bezahltAus: null,
+  }
+  const MIT_ALTEM_EINKAUF = { einkaeufe: [ALT], einkaeufeSummeCent: 61240, einkaeufeSummen: SUMMEN_EIN_ALTER_EINKAUF }
+
+  /** Aus der Kasse, alles eingetragen: 100,00 + 3,60 - 1,50 = 102,10. */
+  const KASSE: WochenEinkauf = {
+    id: 'e2', lieferdatum: '2026-11-19', lieferant: 'Brauerei Huber', summeCent: 10000,
+    pfandCent: 360, pfandUnvollstaendig: false, leergutCent: 150, bezahltCent: 10210, bezahltAus: 'kasse',
+  }
+  /** Aus dem Tresor, an einer Position fehlt das Pfand: Bezahlt ist nicht ausrechenbar. */
+  const TRESOR: WochenEinkauf = {
+    id: 'e3', lieferdatum: '2026-11-20', lieferant: 'Getränke Meier', summeCent: 5000,
+    pfandCent: 120, pfandUnvollstaendig: true, leergutCent: 0, bezahltCent: null, bezahltAus: 'tresor',
+  }
+  const SUMMEN_KASSE_TRESOR: WochenEinkaufSummen = {
+    anzahl: 2, wareCent: 15000, pfandCent: null, pfandUnvollstaendig: 1, leergutCent: 150, leergutFehlt: 0,
+    bezahltCent: null, bezahltUnbekannt: 1, bezahltKasseCent: 10210, bezahltTresorCent: null, ohneBezahltAus: 0,
+  }
+
+  /** Nur ein Einkauf aus der Kasse, alles eingetragen; die Entnahme waehlt der Test. */
+  function nurKasse(entnommenEinkaufCent: number, kasse: Partial<WochenEinkauf> = {}): Wochenuebersicht {
+    const einkauf = { ...KASSE, ...kasse }
+    return daten({
+      geld: { ...daten().geld, entnahmeCent: entnommenEinkaufCent, jeZweck: { ...daten().geld.jeZweck, einkauf: entnommenEinkaufCent } },
+      einkaeufe: [einkauf],
+      einkaeufeSummeCent: einkauf.summeCent,
+      einkaeufeSummen: {
+        anzahl: 1, wareCent: einkauf.summeCent, pfandCent: einkauf.pfandCent, pfandUnvollstaendig: 0,
+        leergutCent: einkauf.leergutCent, leergutFehlt: 0, bezahltCent: einkauf.bezahltCent, bezahltUnbekannt: 0,
+        bezahltKasseCent: einkauf.bezahltCent, bezahltTresorCent: 0, ohneBezahltAus: 0,
+      },
+    })
+  }
+
+  // Der Block wird ueber seine Ueberschrift gesucht, nicht ueber den Index der
+  // Tabelle: Vor ihm koennen die Abrechnungen stehen.
+  const block = () => screen.getByRole('heading', { name: 'Einkäufe' }).closest('section') as HTMLElement
+  const tabelle = () => within(block()).getByRole('table')
+  /** Die Saetze des Blocks in ihrer Reihenfolge, Wort fuer Wort. */
+  const saetze = () => Array.from(block().querySelectorAll('p')).map((p) => p.textContent)
+  const zeile = (geschaeft: string) => within(tabelle()).getByText(geschaeft).closest('tr') as HTMLElement
+  const zelle = (tr: HTMLElement, spalte: string) => tr.querySelector(`td[data-label="${spalte}"]`) as HTMLElement
+  const fuss = () => tabelle().querySelector('tfoot tr') as HTMLElement
+
+  const SATZ_BEZAHLT = '„Bezahlt“ ist Warenwert plus Pfand minus Leergut.'
+  const LEER = 'In diesem Zeitraum gab es keine Einkäufe.'
+  /** Der Satz zur Abweichung, fuer beide Richtungen und mit wie ohne Einkauf derselbe. */
+  const abweichung = (cent: number) =>
+    `Aus der Kasse bezahlt und „Entnommen · Einkauf“ weichen um ${formatCent(cent)} voneinander ab. ` +
+    'Vielleicht fehlt ein Einkauf oder ein Eintrag unter „Geld ein- oder austragen“, oder einer liegt in einem anderen Zeitraum.'
+  /** Ein Zeitraum ohne Einkauf, in dem eine Entnahme mit Zweck „Einkauf“ gebucht ist. */
+  const ohneEinkaufMitEntnahme = (cent: number) =>
+    daten({ geld: { ...daten().geld, entnahmeCent: cent, jeZweck: { ...daten().geld.jeZweck, einkauf: cent } } })
+
+  it('heisst nur „Einkäufe“ und sagt im Leerzustand den Satz, ohne Saetze zur Aufteilung (Spez 3.79)', async () => {
     await bereit()
 
-    expect(screen.getByRole('heading', { name: 'Einkäufe (nicht Geld aus der Kasse)' })).toBeTruthy()
-    expect(screen.getByText('Bar bezahlte Einkäufe stehen schon oben unter „Entnommen · Einkauf“.')).toBeTruthy()
-    expect(screen.getByText('In diesem Zeitraum gab es keine Einkäufe.')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Einkäufe' })).toBeTruthy()
+    expect(screen.queryByText(/nicht Geld aus der Kasse/)).toBeNull()
+    expect(screen.queryByText(/Bar bezahlte Einkäufe/)).toBeNull()
+    expect(saetze()).toEqual([LEER])
   })
 
-  it('zeigt Zeilen und Summenzeile', async () => {
-    geladen().mockResolvedValue(
-      daten({
-        einkaeufe: [{ id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 61240 }],
-        einkaeufeSummeCent: 61240,
-      }),
-    )
+  it('nennt ohne Einkauf eine gebuchte Entnahme mit Zweck „Einkauf“ und die Abweichung, ohne die Saetze zu den Einkaeufen', async () => {
+    geladen().mockResolvedValue(ohneEinkaufMitEntnahme(4250))
 
     await bereit()
 
-    expect(screen.getByText('Getränke Huber')).toBeTruthy()
-    expect(screen.getByText('Mi 18.11.2026')).toBeTruthy()
-    expect(screen.queryByText('In diesem Zeitraum gab es keine Einkäufe.')).toBeNull()
-    expect(screen.getAllByText(/612,40/).length).toBeGreaterThan(0)
+    expect(within(block()).queryByRole('table')).toBeNull()
+    // Der Kassenanteil ist ohne Einkauf 0, die Abweichung also die ganze Entnahme.
+    expect(saetze()).toEqual([LEER, `Als „Entnommen · Einkauf“ gebucht: ${formatCent(4250)}.`, abweichung(4250)])
   })
 
-  it('beschriftet die Summenzelle nicht: unter 48rem stuende "Summe" sonst doppelt', async () => {
-    geladen().mockResolvedValue(
-      daten({
-        einkaeufe: [{ id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 61240 }],
-        einkaeufeSummeCent: 61240,
-      }),
-    )
+  it('zeigt die Saetze ohne Einkauf nur mit dem Leerzustand, nicht waehrend eine andere Woche laedt', async () => {
+    geladen().mockResolvedValue(ohneEinkaufMitEntnahme(4250))
+    await bereit()
+    let antworten: (wert: Wochenuebersicht) => void = () => {}
+    geladen().mockReturnValue(new Promise((r) => { antworten = r }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Diese Woche' }))
+
+    await screen.findByText('Die Wochenübersicht wird neu geladen …')
+    expect(saetze()).toEqual([])
+    antworten(ohneEinkaufMitEntnahme(4250))
+    await waitFor(() => expect(saetze()).toHaveLength(3))
+  })
+
+  it('zeigt sieben Spalten, jede Zelle mit der Beschriftung ihrer Spalte und genau einem Element', async () => {
+    geladen().mockResolvedValue(daten({
+      einkaeufe: [ALT, KASSE, TRESOR], einkaeufeSummeCent: 76240,
+      einkaeufeSummen: { ...SUMMEN_KASSE_TRESOR, anzahl: 3, wareCent: 76240, bezahltUnbekannt: 2, ohneBezahltAus: 1 },
+    }))
 
     await bereit()
 
-    const tabelle = screen.getAllByRole('table')[0] as HTMLElement
-    const fuss = tabelle.querySelector('tfoot') as HTMLElement
-    expect(within(fuss).getByText('Summe')).toBeTruthy()
-    expect(fuss.querySelectorAll('[data-label="Summe"]').length).toBe(0)
+    expect(within(tabelle()).getAllByRole('columnheader').map((k) => k.textContent)).toEqual(SPALTEN)
+    const zeilen = Array.from(tabelle().querySelectorAll('tbody tr'))
+    expect(zeilen).toHaveLength(3)
+    for (const tr of zeilen) {
+      const zellen = Array.from(tr.querySelectorAll('td'))
+      expect(zellen.map((td) => td.getAttribute('data-label'))).toEqual(SPALTEN)
+      // Unter 48rem ist die Zelle ein Flex-Kasten: ein zweites Kind stuende
+      // abseits von seinem Betrag.
+      for (const td of zellen) expect(td.childNodes).toHaveLength(1)
+      // Ab 48rem trennt der Name: Gemessen am 08.12.2026 lief die Tabelle
+      // mit „Getränkegroßhandel Müller“ bei 768 px sonst um 16 px ueber.
+      expect(zelle(tr as HTMLElement, 'Geschäft').classList.contains('md:hyphens-auto')).toBe(true)
+    }
+  })
+
+  it('zeigt einen Einkauf von vor 3.79 mit „nicht eingetragen“ und „unbekannt“, die Summen mit „unvollständig“', async () => {
+    geladen().mockResolvedValue(daten(MIT_ALTEM_EINKAUF))
+
+    await bereit()
+
+    const tr = zeile('Getränke Huber')
+    expect(zelle(tr, 'Einkaufstag').textContent).toBe('Mi 18.11.2026')
+    expect(zelle(tr, 'Warenwert').textContent).toBe(formatCent(61240))
+    expect(zelle(tr, 'Pfand').textContent).toBe('nicht eingetragen')
+    expect(zelle(tr, 'Leergut').textContent).toBe('nicht eingetragen')
+    expect(zelle(tr, 'Bezahlt').textContent).toBe('unbekannt')
+    expect(zelle(tr, 'Bezahlt aus').textContent).toBe('nicht eingetragen')
+
+    expect(zelle(fuss(), 'Warenwert').textContent).toBe(formatCent(61240))
+    expect(zelle(fuss(), 'Pfand').textContent).toBe('unvollständig')
+    expect(zelle(fuss(), 'Leergut').textContent).toBe('unvollständig')
+    expect(zelle(fuss(), 'Bezahlt').textContent).toBe('unbekannt')
+
+    expect(screen.queryByText(LEER)).toBeNull()
+    // Kein Einkauf traegt „Bezahlt aus“: „Davon aus der Kasse 0,00 €, aus dem
+    // Tresor 0,00 €.“ stuende unter einer unbekannten Summe.
+    expect(saetze()).toEqual([
+      SATZ_BEZAHLT,
+      `Als „Entnommen · Einkauf“ gebucht: ${formatCent(0)}.`,
+      'Bei 1 Einkauf fehlt, woher das Geld kam.',
+      'Bei 1 Einkauf fehlt Pfand oder Leergut; dort lässt sich „Bezahlt“ nicht ausrechnen.',
+    ])
+  })
+
+  it('zeigt Kasse und Tresor, ein unvollstaendiges Pfand und die Abweichung zur gebuchten Entnahme', async () => {
+    geladen().mockResolvedValue(daten({
+      geld: { ...daten().geld, entnahmeCent: 10000, jeZweck: { ...daten().geld.jeZweck, einkauf: 10000 } },
+      einkaeufe: [KASSE, TRESOR], einkaeufeSummeCent: 15000, einkaeufeSummen: SUMMEN_KASSE_TRESOR,
+    }))
+
+    await bereit()
+
+    const kasse = zeile('Brauerei Huber')
+    expect(zelle(kasse, 'Warenwert').textContent).toBe(formatCent(10000))
+    expect(zelle(kasse, 'Pfand').textContent).toBe(formatCent(360))
+    expect(zelle(kasse, 'Leergut').textContent).toBe(formatCent(150))
+    expect(zelle(kasse, 'Bezahlt').textContent).toBe(formatCent(10210))
+    expect(zelle(kasse, 'Bezahlt aus').textContent).toBe('Kasse')
+
+    const tresor = zeile('Getränke Meier')
+    expect(zelle(tresor, 'Pfand').textContent).toBe(`${formatCent(120)}, unvollständig`)
+    // Eingetragenes „kein Leergut“ ist 0,00 und nicht „nicht eingetragen“.
+    expect(zelle(tresor, 'Leergut').textContent).toBe(formatCent(0))
+    expect(zelle(tresor, 'Bezahlt').textContent).toBe('unbekannt')
+    expect(zelle(tresor, 'Bezahlt aus').textContent).toBe('Tresor')
+
+    expect(zelle(fuss(), 'Warenwert').textContent).toBe(formatCent(15000))
+    expect(zelle(fuss(), 'Pfand').textContent).toBe('unvollständig')
+    expect(zelle(fuss(), 'Leergut').textContent).toBe(formatCent(150))
+    expect(zelle(fuss(), 'Bezahlt').textContent).toBe('unbekannt')
+
+    expect(saetze()).toEqual([
+      SATZ_BEZAHLT,
+      `Davon aus der Kasse ${formatCent(10210)}, aus dem Tresor unbekannt.`,
+      `Als „Entnommen · Einkauf“ gebucht: ${formatCent(10000)}.`,
+      'Bei 1 Einkauf fehlt Pfand oder Leergut; dort lässt sich „Bezahlt“ nicht ausrechnen.',
+      abweichung(210),
+    ])
+    // Die Geldtests suchen „Einkauf“ und „Entnommen“ seitenweit: Der Block
+    // darf keines der beiden als eigenen Text doppeln.
+    expect(screen.getAllByText('Einkauf')).toHaveLength(1)
+    expect(screen.getAllByText('Entnommen')).toHaveLength(1)
+    // Am Bildschirm ist nur der erklaerende erste Satz schwach (auf dem Blatt keiner).
+    expect(Array.from(block().querySelectorAll('p')).map((p) => p.className.includes('text-text-schwach'))).toEqual([
+      true, false, false, false, false,
+    ])
+  })
+
+  it('nennt die Abweichung ohne Vorzeichen, auch wenn mehr entnommen als bezahlt wurde', async () => {
+    geladen().mockResolvedValue(nurKasse(12500))
+
+    await bereit()
+
+    expect(saetze()).toContain(abweichung(2290))
+  })
+
+  it('schweigt zur Abweichung, wenn Kassenanteil und Entnahme gleich sind', async () => {
+    geladen().mockResolvedValue(nurKasse(10210))
+
+    await bereit()
+
+    expect(saetze()).toEqual([
+      SATZ_BEZAHLT,
+      `Davon aus der Kasse ${formatCent(10210)}, aus dem Tresor ${formatCent(0)}.`,
+      `Als „Entnommen · Einkauf“ gebucht: ${formatCent(10210)}.`,
+    ])
+  })
+
+  it('schweigt zur Abweichung, wenn der Kassenanteil unbekannt ist', async () => {
+    const ohneBezahlt = nurKasse(5000, { pfandCent: 360, pfandUnvollstaendig: true, bezahltCent: null })
+    geladen().mockResolvedValue({
+      ...ohneBezahlt,
+      einkaeufeSummen: {
+        ...ohneBezahlt.einkaeufeSummen, pfandCent: null, pfandUnvollstaendig: 1,
+        bezahltCent: null, bezahltUnbekannt: 1, bezahltKasseCent: null,
+      },
+    })
+
+    await bereit()
+
+    expect(saetze()).toEqual([
+      SATZ_BEZAHLT,
+      `Davon aus der Kasse unbekannt, aus dem Tresor ${formatCent(0)}.`,
+      `Als „Entnommen · Einkauf“ gebucht: ${formatCent(5000)}.`,
+      'Bei 1 Einkauf fehlt Pfand oder Leergut; dort lässt sich „Bezahlt“ nicht ausrechnen.',
+    ])
+  })
+
+  it('schweigt zur Abweichung und zaehlt im Plural, solange Einkaeufe ohne „Bezahlt aus“ dabei sind', async () => {
+    const drei = [ALT, { ...ALT, id: 'e4', lieferant: 'Getränke Meier' }, { ...ALT, id: 'e5', lieferant: 'Brauerei Huber' }]
+    geladen().mockResolvedValue(daten({
+      // Die Entnahme weicht vom Kassenanteil 0 ab; ohne „Bezahlt aus“ waere jede Abweichung geraten.
+      geld: { ...daten().geld, entnahmeCent: 5000, jeZweck: { ...daten().geld.jeZweck, einkauf: 5000 } },
+      einkaeufe: drei,
+      einkaeufeSummeCent: 3 * 61240,
+      einkaeufeSummen: {
+        ...SUMMEN_EIN_ALTER_EINKAUF, anzahl: 3, wareCent: 3 * 61240, pfandUnvollstaendig: 3, leergutFehlt: 3,
+        bezahltUnbekannt: 3, ohneBezahltAus: 3,
+      },
+    }))
+
+    await bereit()
+
+    expect(saetze()).toEqual([
+      SATZ_BEZAHLT,
+      `Als „Entnommen · Einkauf“ gebucht: ${formatCent(5000)}.`,
+      'Bei 3 Einkäufen fehlt, woher das Geld kam.',
+      'Bei 3 Einkäufen fehlt Pfand oder Leergut; dort lässt sich „Bezahlt“ nicht ausrechnen.',
+    ])
+  })
+
+  it('nennt Kasse und Tresor weiter, wenn nur ein Teil der Einkaeufe „Bezahlt aus“ traegt, und schweigt zur Abweichung', async () => {
+    geladen().mockResolvedValue(daten({
+      geld: { ...daten().geld, entnahmeCent: 5000, jeZweck: { ...daten().geld.jeZweck, einkauf: 5000 } },
+      einkaeufe: [ALT, KASSE], einkaeufeSummeCent: 71240,
+      einkaeufeSummen: {
+        anzahl: 2, wareCent: 71240, pfandCent: null, pfandUnvollstaendig: 1, leergutCent: null, leergutFehlt: 1,
+        bezahltCent: null, bezahltUnbekannt: 1, bezahltKasseCent: 10210, bezahltTresorCent: 0, ohneBezahltAus: 1,
+      },
+    }))
+
+    await bereit()
+
+    expect(saetze()).toEqual([
+      SATZ_BEZAHLT,
+      `Davon aus der Kasse ${formatCent(10210)}, aus dem Tresor ${formatCent(0)}.`,
+      `Als „Entnommen · Einkauf“ gebucht: ${formatCent(5000)}.`,
+      'Bei 1 Einkauf fehlt, woher das Geld kam.',
+      'Bei 1 Einkauf fehlt Pfand oder Leergut; dort lässt sich „Bezahlt“ nicht ausrechnen.',
+    ])
+  })
+
+  it('zeigt ein negatives Bezahlt, wenn mehr Leergut zurueckging als Ware und Pfand kosteten', async () => {
+    geladen().mockResolvedValue(nurKasse(0, { summeCent: 500, pfandCent: 0, leergutCent: 1500, bezahltCent: -1000 }))
+
+    await bereit()
+
+    expect(zelle(zeile('Brauerei Huber'), 'Bezahlt').textContent).toBe(formatCent(-1000))
+    expect(zelle(fuss(), 'Bezahlt').textContent).toBe(formatCent(-1000))
+  })
+
+  it('beschriftet die Summenzeile wie die Spalten, nur den Kartentitel „Summe“ und die leere „Bezahlt aus“ nicht', async () => {
+    geladen().mockResolvedValue(daten(MIT_ALTEM_EINKAUF))
+
+    await bereit()
+
+    const zellen = Array.from(fuss().querySelectorAll('td'))
+    // Unter 48rem ist die erste Zelle der Kartentitel „Summe“; eine
+    // Beschriftung stuende ihn doppelt. Die leere letzte Zelle stuende mit
+    // Beschriftung als „Bezahlt aus“ ohne Wert da.
+    expect(zellen.map((td) => td.getAttribute('data-label'))).toEqual([null, 'Warenwert', 'Pfand', 'Leergut', 'Bezahlt', null])
+    expect(zellen[0]?.textContent).toBe('Summe')
+    expect(zellen[0]?.getAttribute('colspan')).toBe('2')
+    expect(zellen[5]?.textContent).toBe('')
+    expect(fuss().querySelectorAll('[data-label="Summe"]')).toHaveLength(0)
   })
 })
 
@@ -486,8 +759,12 @@ describe('Wochenuebersicht: Teilen', () => {
   it('teilt Text und beide CSV-Dateien mit den Namen der Speicherknoepfe', async () => {
     geladen().mockResolvedValue({
       ...mitAbend(),
-      einkaeufe: [{ id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 61240 }],
+      einkaeufe: [{
+        id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 61240,
+        pfandCent: null, pfandUnvollstaendig: true, leergutCent: null, bezahltCent: null, bezahltAus: null,
+      }],
       einkaeufeSummeCent: 61240,
+      einkaeufeSummen: SUMMEN_EIN_ALTER_EINKAUF,
     })
     await bereit()
     const share = vi.fn().mockResolvedValue(undefined)
@@ -530,8 +807,12 @@ describe('Wochenuebersicht: Teilen', () => {
   it('nennt unter dem Knopf, welche Tabellen noch zu speichern sind', async () => {
     geladen().mockResolvedValue({
       ...mitAbend(),
-      einkaeufe: [{ id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 61240 }],
+      einkaeufe: [{
+        id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 61240,
+        pfandCent: null, pfandUnvollstaendig: true, leergutCent: null, bezahltCent: null, bezahltAus: null,
+      }],
       einkaeufeSummeCent: 61240,
+      einkaeufeSummen: SUMMEN_EIN_ALTER_EINKAUF,
     })
     await bereit()
     const share = vi.fn().mockResolvedValue(undefined)
@@ -560,8 +841,12 @@ describe('Wochenuebersicht: Teilen', () => {
   // Spezifikation 3.8: Ohne Abrechnung haette die Abrechnungs-CSV nur die
   // Kopfzeile. Sie geht dann ebenso wenig mit wie die leere Einkaeufe-CSV.
   const MIT_EINKAUF = {
-    einkaeufe: [{ id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 61240 }],
+    einkaeufe: [{
+      id: 'e1', lieferdatum: '2026-11-18', lieferant: 'Getränke Huber', summeCent: 61240,
+      pfandCent: null, pfandUnvollstaendig: true, leergutCent: null, bezahltCent: null, bezahltAus: null,
+    }],
     einkaeufeSummeCent: 61240,
+    einkaeufeSummen: SUMMEN_EIN_ALTER_EINKAUF,
   }
 
   it('laesst die Abrechnungs-CSV weg, wenn nicht abgerechnet wurde', async () => {

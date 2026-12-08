@@ -17,13 +17,32 @@
 // PFAND UND NUMMERN (Spez 3.31) reisen mit: Das Pfand einer Position ist die
 // Summe des Pfands ihrer Teile, die Nummern vom Kassenzettel sind alle
 // Nummern ihrer Teile ohne Doppelte, in Leserichtung. Ein Formularteil ohne
-// eingetragenes Pfand zaehlt dabei nicht mit; null ist das Pfand nur, wenn
-// KEIN Teil eines traegt. Eine Zettelzeile traegt immer eines (0 ohne
-// Pfandzeile), ein zusammengefasstes Pfand ist also nie „nicht eingetragen“,
-// sobald der Zettel dabei ist.
+// eingetragenes oder gerechnetes Pfand (siehe unten) zaehlt dabei nicht mit;
+// null ist das Pfand nur, wenn KEIN Teil eines traegt. Eine Zettelzeile
+// traegt immer eines (0 ohne Pfandzeile), ein zusammengefasstes Pfand ist
+// also nie „nicht eingetragen“, sobald der Zettel dabei ist.
+//
+// HERKUNFT (Spez 3.79): Jede Position vom Zettel traegt im Rohtext, woher ihr
+// Pfand kommt: 'kassenzettel' fuer eine Zettelzeile allein, 'zusammengefasst'
+// fuer mehrere Teile oder eine Zeile, die der Rabatt zur Packung gemacht hat.
+// Dort laesst sich das Pfand nicht aus dem Getraenk nachrechnen (das
+// Kastenpfand ging mit der Packung verloren), die Seite bietet dann keinen
+// Abgleich an. Zeilen, die bleiben, behalten Rohtext und Herkunft.
+//
+// DAS GERECHNETE PFAND EINER FORMULARZEILE (Spez 3.79): Bei der Herkunft
+// 'getraenk' steht es nie in position.pfandCent (siehe PfandHerkunft), es
+// entsteht erst auf der Seite. Geht eine solche vollstaendige Zeile in eine
+// Gruppe, fragt uebernimm die Seite ueber `gerechnetesPfand` und nimmt den
+// Wert als Pfand dieses Teils; sonst verschwaende ein Betrag, der eben noch
+// im Feld stand und in den Auftrag gegangen waere, still beim Zusammenfassen.
+// Liefert die Seite null (am Getraenk kein Pfand eingetragen), zaehlt der
+// Teil wie ein nicht eingetragenes Pfand. Zeilen, die bleiben, fragt
+// uebernimm nicht: Sie behalten Objekt und Rohtext, und die Seite rechnet
+// ihr Pfand weiter selbst. Ein gerechneter Wert in ihren Ablagen machte sie
+// zur Herkunft 'hand' und froere ihn ein.
 import { flaschenJeEinheit, sichtbareEinheit } from '../einheit'
 import type { Einheit, ErfassungsPosition } from '../typen'
-import { LEERER_TEXT, luecke, nummernAusText, traegtEingaben, zeilentextFuer } from '../zeilentext'
+import { LEERER_TEXT, luecke, nummernAusText, pfandHerkunftVon, traegtEingaben, zeilentextFuer } from '../zeilentext'
 import type { Zeilentext } from '../zeilentext'
 import type { MerkAuftrag } from './typen'
 
@@ -102,6 +121,21 @@ export interface Uebernahme {
 }
 
 /**
+ * Der Formularstand, den uebernimm liest. `gerechnetesPfand` ist der Rueckruf
+ * der Seite fuer das aus dem Getraenk gerechnete Pfand einer Zeile (Spez
+ * 3.79, siehe Dateikopf): src/einkauf/kassenzettel/ kennt das Pfand am
+ * Getraenk nicht, und die Rechnung soll an EINER Stelle stehen, an der auch
+ * das Feld seinen Wert bekommt. null heisst „nichts zu rechnen“. Freiwillig:
+ * Ohne den Rueckruf zaehlt ein solcher Teil wie ein nicht eingetragenes Pfand.
+ */
+export interface UebernahmeFormular {
+  positionen: readonly ErfassungsPosition[]
+  texte: Readonly<Record<string, Zeilentext>>
+  naechsteZeile: number
+  gerechnetesPfand?: (position: ErfassungsPosition) => number | null
+}
+
+/**
  * Was „Übernehmen“ in „Kassenzettel prüfen“ an die Seite gibt
  * (KassenzettelErfassung): die neue Positionsliste samt Rohtexten, Lieferant
  * und Lieferdatum aus der Pruefung und den Auftrag zum Merken. `merken` ist
@@ -124,7 +158,10 @@ interface Quelle {
   rabattCent: number
   /** Regel 1 hat aus der Zeile eine Packung gemacht (Einheit oder Anzahl geaendert). */
   umgeformt: boolean
-  /** Pfand des Teils; null = an der Formularzeile nicht eingetragen (Spez 3.31). */
+  /**
+   * Pfand des Teils; null = an der Formularzeile nicht eingetragen (Spez
+   * 3.31) und bei der Herkunft 'getraenk' auch nicht zu rechnen (Spez 3.79).
+   */
   pfandCent: number | null
   /** Nummern vom Kassenzettel des Teils, in Leserichtung. */
   nummern: string[]
@@ -181,11 +218,7 @@ type Platz = { art: 'bleibt'; position: ErfassungsPosition } | { art: 'gruppe'; 
  * Kastengroesse.
  */
 export function uebernimm(
-  formular: {
-    positionen: readonly ErfassungsPosition[]
-    texte: Readonly<Record<string, Zeilentext>>
-    naechsteZeile: number
-  },
+  formular: UebernahmeFormular,
   zeilen: readonly UebernahmeZeile[],
   kastengroessen: ReadonlyMap<string, number>,
 ): Uebernahme {
@@ -225,7 +258,8 @@ export function uebernimm(
   }
 
   for (const position of formular.positionen) {
-    if (!traegtEingaben(position, formular.texte[position.zeilenId] ?? LEERER_TEXT)) continue
+    const text = formular.texte[position.zeilenId] ?? LEERER_TEXT
+    if (!traegtEingaben(position, text)) continue
     const gruppe = position.artikelId === null ? undefined : gruppen.get(position.artikelId)
     if (gruppe === undefined) {
       plaetze.push({ art: 'bleibt', position })
@@ -243,14 +277,20 @@ export function uebernimm(
         nach: teil,
         rabattCent: 0,
         umgeformt: false,
-        pfandCent: position.pfandCent,
-        nummern: nummernAusText((formular.texte[position.zeilenId] ?? LEERER_TEXT).nummern),
+        // Spez 3.79: Bei 'getraenk' ist position.pfandCent immer null; der
+        // Betrag, den das Feld zeigte, kommt von der Seite (siehe Dateikopf).
+        // Jede andere Herkunft hat ihren Wert in der Ablage, auch ein bewusst
+        // geleertes Feld ('hand', null), und wird nicht gefragt.
+        pfandCent:
+          pfandHerkunftVon(position, text) === 'getraenk'
+            ? (formular.gerechnetesPfand?.(position) ?? null)
+            : position.pfandCent,
+        nummern: nummernAusText(text.nummern),
       })
       verankere(gruppe)
       continue
     }
     const erster = gruppe.zettel[0]
-    const text = formular.texte[position.zeilenId] ?? LEERER_TEXT
     if (gruppe.aufgefuellt === null && erster !== undefined && zahlenfelderLeer(position, text)) {
       gruppe.aufgefuellt = position.zeilenId
       gruppe.quellen.push(erster)
@@ -285,6 +325,8 @@ export function uebernimm(
     pruefeGrenzen(ergebnis, sperren)
 
     const allein = gruppe.quellen.length === 1
+    // Ein bloss gesenkter Preis bei Anzahl 1 ist keine Zusammenfassung (U3).
+    const zusammengefasst = !allein || gruppe.quellen.some((q) => q.umgeformt)
     const zeilenId = allein && gruppe.aufgefuellt !== null ? gruppe.aufgefuellt : `z${String(naechsteZeile++)}`
     const pfandCent = pfandDerTeile(gruppe.quellen)
     const nummern = [...new Set(gruppe.quellen.flatMap((q) => q.nummern))]
@@ -299,10 +341,10 @@ export function uebernimm(
     texte[zeilenId] = zeilentextFuer(ergebnis.einheit, gruppe.kastengroesse, ergebnis.anzahl, ergebnis.preisCent, {
       pfandCent,
       nummern,
+      pfandHerkunft: zusammengefasst ? 'zusammengefasst' : 'kassenzettel',
     })
 
-    // Ein bloss gesenkter Preis bei Anzahl 1 ist keine Zusammenfassung (U3).
-    if (!allein || gruppe.quellen.some((q) => q.umgeformt)) {
+    if (zusammengefasst) {
       zusammenfassungen.push({
         artikelId: gruppe.artikelId,
         teile: gruppe.quellen.map((q) => q.vor),

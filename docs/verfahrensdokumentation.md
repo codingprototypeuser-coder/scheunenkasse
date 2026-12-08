@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.30 · Stand 03.12.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.31 · Stand 08.12.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -61,6 +61,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.28 | 02.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.1, 3.6 und 5.4: Seit Spezifikation 3.66 setzt jede Person ihr vergessenes Passwort selbst neu, mit einem Code, den die Anwendung per Mail an ihre bestätigte Kontaktadresse schickt; ein neues Benutzerkonto bekommt seinen Startcode ebenso per Mail. Damit gehen Mails auch an Benutzer, aber nur Mails zu ihrem eigenen Zugang. Die Passwort-Rücksetzung nutzt seither die Versandfunktion, und eine versandte Mail mit Code liegt beim Mailanbieter des Vereinspostfachs und der Empfänger, so lange diese Mails aufbewahren; nach Ablauf oder Einlösen ist der Code wertlos. Wer einen Code erhält, entscheidet weiter allein die Datenbank. Keine Änderung an Buchungen, Rechenwegen oder Sperren. |
 | 0.1.29 | 02.12.2026 | — (Entwurf) | **Benennung.** Kapitel 2.3: Seit Spezifikation 3.71 heißt der Weg zum Foto des Kassenzettels am Bildschirm „Kassenzettel scannen“ (Kamera) und „Foto wählen“ (vorhandenes Foto). Was gelesen, gesendet und gespeichert wird, bleibt unverändert. |
 | 0.1.30 | 03.12.2026 | — (Entwurf) | **Benennung.** Kapitel 2.3: Seit Spezifikation 3.73 heißen die beiden Knöpfe kurz „Scannen“ (Kamera) und „Foto“ (vorhandenes Foto). Am Ablauf und an der Aufzeichnung ändert sich nichts. |
+| 0.1.31 | 08.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2.3, 3.2, 3.3, 4.1 und 5.4. Nachgeholt aus Spezifikation 3.78: Ein Getränk lässt sich „aus der Flasche eingeschenkt“ führen; ein Stück im Bestand ist dann ein Glas, und der Einkaufsbeleg hält je Position die Zahl der Gläser je Flasche als Schnappschuss fest, sodass die Zahl der gekauften Flaschen ableitbar bleibt. Neu mit Spezifikation 3.79: Das Pfand steht als Stammdatum am Getränk und wird beim Erfassen eines Einkaufs je Position vorgerechnet; gebucht wird wie bisher der Betrag der Position. Jeder neue Einkaufsbeleg hält verpflichtend fest, ob er aus der Kasse oder aus dem Tresor bezahlt wurde; ältere Belege bleiben „nicht eingetragen“, nachgetragen wird nichts. Diese Angabe bucht keinen Bargeldvorgang und ändert den Sollbestand nicht. Die Wochenübersicht zeigt je Einkauf Warenwert, Pfand, Leergut und den bezahlten Betrag und stellt den Teil aus der Kasse neben die gebuchten Entnahmen mit Zweck „Einkauf“; eine solche Entnahme nennt sie auch in einer Woche ohne Einkauf, samt Abweichung. Keine neue Tabelle; die Liste der sechzehn gesperrten Tabellen und ihre Unveränderlichkeit bleiben, wie sie sind, und kein vorhandener Wert wird geändert. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -106,7 +107,7 @@ Differenz niemandem zurechenbar.
 | **Bargeldvorgang** | bei Einlage, Entnahme, Trinkgeld, Pauschale für eine Feier (seit Spezifikation 3.52) | Art, Betrag, Bediener, Kommentar (Pflicht seit Spezifikation 3.51); eine Entnahme aus der Kasse zusätzlich mit Zweck (Pflicht), eine Pauschale zusätzlich mit dem Datum der Feier |
 | **Kasseneröffnung** | vor dem ersten Verkauf | Zeitpunkt vom Server, gezähltes Wechselgeld |
 | **Kassenabschluss** | am Ende eines Zeitraums | Sollbestand, Zählprotokoll nach Stückelung, Ist, Differenz, Übergabebetrag, zählende Person, wahlweise Mitzählen einer zweiten Person, Bestätigung durch einen anderen Verwalter oder Admin |
-| **Wareneingang** | bei jeder Lieferung | Lieferant, Lieferdatum, Artikel, Einheit (Kasten, Flasche oder Packung), Preise; freiwillig Pfand je Position, Nummer vom Kassenzettel und Leergut (seit Spezifikation 3.31) |
+| **Wareneingang** | bei jeder Lieferung | Lieferant, Lieferdatum, Artikel, Einheit (Kasten, Flasche oder Packung), Preise; je Position die Gläser je Flasche als Schnappschuss (seit Spezifikation 3.78); freiwillig Pfand je Position, Nummer vom Kassenzettel und Leergut (seit Spezifikation 3.31); verpflichtend, ob aus der Kasse oder aus dem Tresor bezahlt wurde (seit Spezifikation 3.79, ältere Belege ohne Angabe) |
 | **Inventur** | bei jeder Zählung | gezählte Mengen gegen Sollbestand, bewertete Differenz |
 | **Monatsabschluss** | auf Anforderung | Auswertung eines Monats, als Fassung geführt |
 
@@ -326,10 +327,49 @@ Vortag), korrigierte Abrechnungen zeigen den korrigierten Stand. Das **Geld**
 nach dem Tag, an dem es eingelegt, entnommen oder in den Tresor gegeben wurde,
 mit der Summe je Zweck; es geht deshalb nicht mit den Abrechnungen derselben
 Woche auf, das genaue Abstimmen leistet die Monatsabrechnung. Die **Einkäufe**
-nach Liefertag, ausdrücklich nicht als Geld aus der Kasse, weil ein bar
-bezahlter Einkauf schon unter den Entnahmen steht. Die laufende, noch nicht
-abgerechnete Abrechnung erscheint nicht; für sie nennt die Seite keinen
-Sollbestand, die Blindzählung (Kapitel 4) bleibt unberührt.
+nach Liefertag, seit Spezifikation 3.79 je Einkauf mit Warenwert, Pfand,
+Leergut, dem bezahlten Betrag (Warenwert plus Pfand minus Leergut, nur wenn
+beides eingetragen ist) und der Angabe, ob aus der Kasse oder aus dem Tresor
+bezahlt wurde. Fehlt das Pfand an einigen Positionen eines Einkaufs, nennt
+die Seite für diesen Einkauf die bekannte Teilsumme mit dem Zusatz
+„unvollständig“. Eine Summe über die Einkäufe, in die ein fehlender Wert
+gehört, nennt sie dagegen nie als Teilsumme, sondern als „unvollständig“
+(Pfand, Leergut) oder „unbekannt“ (bezahlter Betrag), und sagt, bei wie
+vielen Einkäufen etwas fehlt. Die Einkäufe fließen in keine Geldsumme: Geld,
+das für einen Einkauf die Kassette verließ, steht erst unter den Entnahmen mit
+Zweck „Einkauf“, die eine Person eingetragen hat. Die Seite stellt den Teil
+aus der Kasse neben diese Entnahmen und nennt eine Abweichung, rechnet aber
+keinen der beiden Beträge in den anderen ein. Die Abweichung nennt sie nur,
+wenn jeder Einkauf der Woche die Angabe „Bezahlt aus“ trägt und der Teil aus
+der Kasse bekannt ist. Eine Entnahme in einer anderen Woche als der Einkauf
+erscheint so als Abweichung in beiden Wochen: Auch eine Woche ganz ohne
+Einkauf nennt eine dort gebuchte Entnahme mit Zweck „Einkauf“ und die
+Abweichung in ihrer ganzen Höhe. Bis Spezifikation 3.78 standen die Einkäufe
+hier ausdrücklich nicht als Geld aus der Kasse, weil die Anwendung nicht
+wusste, womit bezahlt wurde. Die laufende, noch nicht abgerechnete Abrechnung
+erscheint nicht; für sie nennt die Seite keinen Sollbestand, die Blindzählung
+(Kapitel 4) bleibt unberührt.
+
+**Einkauf erfassen** (am Bildschirm „Einkauf“, nur Verwalter und Admin). Ein
+Einkauf wird mit Geschäft, Einkaufsdatum und Positionen erfasst, je Position
+Getränk, Einheit (Kasten, Flasche oder Packung), Anzahl und Preis. In den
+Bestand kommen Anzahl mal Flaschen je Einheit, bei einem Getränk, das aus der
+Flasche eingeschenkt wird, mal Gläser je Flasche: Ein Stück im Bestand ist
+dann ein Glas (seit Spezifikation 3.78). Das Pfand einer Position ist
+freiwillig; seit Spezifikation 3.79 rechnet die Maske es aus dem Pfand am
+Getränk vor (je Flasche und je leerem Kasten, nur die vier festen Beträge,
+nie je Glas), ein Betrag vom Kassenzettel hat Vorrang, und gebucht wird der
+Betrag, der an der Position steht. Fasst die Maske beim Übernehmen eines
+Kassenzettels eine Position mit vorgerechnetem Pfand mit Zeilen desselben
+Getränks zusammen, summiert sie das vorgerechnete Pfand und das Pfand vom
+Kassenzettel. Das zurückgegebene Leergut ist ein Betrag je Einkauf; einen
+Leergutbestand führt die Anwendung nicht. **Pflicht ist seit Spezifikation
+3.79 die Angabe „Bezahlt aus“**, „Kasse“ oder „Tresor“, ohne Vorwahl; ohne sie
+lehnt die Datenbank einen neuen Einkauf ab. Die Angabe bucht nichts: Wurde
+aus der Kasse bezahlt, trägt die Person das Geld zusätzlich unter
+„Geld ein- oder austragen“ als Entnahme mit Zweck „Einkauf“ ein, und die
+Maske weist darauf hin (Kapitel 4.1). Ältere Einkäufe tragen keine Angabe und behalten
+das; der Einkaufsbeleg ist unveränderlich.
 
 **Kassenzettel fotografieren** (am Bildschirm in „Einkauf erfassen“ die Knöpfe
 „Scannen“ für die Kamera und „Foto“ für ein vorhandenes Foto, seit
@@ -476,7 +516,21 @@ Zettel ergibt genau eine Lieferung; steht dasselbe Getränk mehrmals darauf,
 wird es auf den Cent genau zu einer Position zusammengefasst, gerundet wird
 nicht. Das Foto wird von der Anwendung nicht aufbewahrt, auch nicht, wenn es
 per KI gelesen wurde (seit Spezifikation 3.41). Papier und Beleg finden weiter über
-Lieferant und Lieferdatum zusammen (**L6**).
+Lieferant und Lieferdatum zusammen (**L6**). Was der Beleg seit Spezifikation
+3.79 als bezahlt ausweist (Warenwert plus Pfand minus Leergut), kann aus
+demselben Grund kleiner sein als der Betrag auf dem Zettel: Es erklärt nur Pfand
+und Leergut, nicht die weggelassenen Zeilen.
+
+**Woher das Geld kam** (seit Spezifikation 3.79). Jeder neue Einkaufsbeleg
+hält fest, ob er aus der Kasse oder aus dem Tresor bezahlt wurde
+(`wareneingang.bezahlt_aus`). Die Datenbank verlangt die Angabe beim Buchen
+eines neuen Belegs und lehnt ihn ohne sie mit einem Satz ab; eine Wiederholung
+mit schon gebuchter Kennung wird weiter als bereits gebucht erkannt, sodass
+nichts doppelt entsteht. Belege von vor Spezifikation 3.79 tragen keine Angabe.
+Das ist keine Lücke, sondern die einzige wahre Aussage über sie: Woher das Geld
+damals kam, hat niemand festgehalten, und weil der Beleg unveränderlich ist,
+wird nichts nachgetragen. Die Angabe ist Teil des Belegs und kein
+Bargeldvorgang (Kapitel 4.1).
 
 Auch der Einkaufsbeleg ist nach dem Buchen unveränderlich. Eine Fehlbuchung
 wird deshalb **nicht** durch einen Gegenbeleg geheilt, sondern über die
@@ -557,7 +611,11 @@ setzbar — also genau die Umgehung, die er verhindern soll.
 Preislisten und manuelle Preisübersteuerungen sind Stammdaten und änderbar. Das
 wirkt nicht rückwirkend, weil jede Buchung ihren Preis **mitschreibt**: Am Bon
 steht der Einzelpreis, der beim Kassieren galt, und am Einkaufsbeleg die
-Zahl der Flaschen je gelieferter Einheit, die bei der Lieferung galt. Eine spätere Änderung am Artikel
+Zahl der Flaschen je gelieferter Einheit, die bei der Lieferung galt, seit
+Spezifikation 3.78 auch die Zahl der Gläser je Flasche. Das Pfand am Artikel
+(seit Spezifikation 3.79) ist ebenfalls ein Stammdatum; der Einkaufsbeleg hält
+je Position den Pfandbetrag fest, der gebucht wurde, und eine spätere Änderung
+am Artikel ändert ihn nicht. Eine spätere Änderung am Artikel
 macht keinen historischen Beleg unnachvollziehbar.
 
 **Gemerkte Zuordnungen** (seit Spezifikation 3.17). Beim Übernehmen eines
@@ -956,6 +1014,19 @@ Eine **Pauschale für eine Feier** zählt ab ihrer Buchung (seit Spezifikation
 erst nach dem Abrechnen nachgetragen, zeigt die Abrechnung davor einen
 Überschuss und die nächste einen Fehlbetrag in gleicher Höhe.
 
+**Ein Einkauf steht nicht in der Sollformel** (seit Spezifikation 3.79
+ausdrücklich). Die Angabe „Bezahlt aus: Kasse“ am Einkaufsbeleg bucht keinen
+Bargeldvorgang und ändert den Sollbestand nicht. Geld, das für einen Einkauf
+die Kassette verließ, zählt allein über die Entnahme mit Zweck „Einkauf“, die
+eine Person unter „Geld ein- oder austragen“ einträgt. Eine Entnahme legt der
+Einkauf bewusst nicht selbst an: Ein Einkauf wird oft später erfasst, als er
+bezahlt wurde, und eine Entnahme wirkt auf den Zeitraum, in dem sie steht; eine
+selbst angelegte Entnahme verschöbe den Abzug in einen anderen Abend. Fehlt die
+Entnahme, zeigt die Abrechnung des Abends einen Fehlbetrag, und die
+Wochenübersicht nennt die Abweichung zwischen dem Teil aus der Kasse und den
+gebuchten Entnahmen (Kapitel 2.3). Ein Einkauf aus dem Tresor berührt die
+Kassette nicht; einen Bestand des Tresors führt die Anwendung nicht, sie kennt nur die Übergaben dorthin.
+
 Die Korrektur in der dritten Zeile ist nicht kosmetisch. Ohne sie zeigte ein
 Abend, an dem eine ältere Fehlbuchung storniert wurde, einen Überschuss in Höhe
 dieser Fehlbuchung — Geld, das niemand erklären kann. Der Fehlbetrag der
@@ -1169,7 +1240,11 @@ fünf Jahren noch finden kann.
 
 - **Auswertungen als CSV** — Umsatz je Artikel und je Preisliste, Rangliste,
   Monatsabschluss, Inventur, Gegenzeichnungsanteil, verspätete Buchungen; dazu
-  die Abrechnungen und die Einkäufe der Wochenübersicht. Das
+  die Abrechnungen und die Einkäufe der Wochenübersicht, die Einkäufe seit
+  Spezifikation 3.79 mit Warenwert, Pfand, Leergut, bezahltem Betrag und der
+  Angabe, ob aus der Kasse oder aus dem Tresor bezahlt wurde; ein teils
+  fehlendes Pfand steht als bekannte Teilsumme mit „ja“ in der eigenen Spalte
+  „Pfand unvollständig“, damit niemand es als ganzes Pfand zusammenzählt. Das
   Format ist auf deutsche Tabellenkalkulationen ausgelegt: Semikolon als
   Trenner, UTF-8 mit Kennung, Beträge als Zahl in deutscher Schreibweise.
   Seit dem 23.11.2026 tragen die Spaltenköpfe die Bildschirmwörter

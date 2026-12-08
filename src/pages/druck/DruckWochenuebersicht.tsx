@@ -10,7 +10,10 @@ import { Druckseite } from '../../druck/Druckseite'
 import { formatiereTagMitWochentag, istKalendertag } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
-import { AbrechnungenKopf, EinkaeufeKopf, Geldblock } from '../verwaltung/wochenuebersichtTeile'
+import {
+  AbrechnungenKopf, EinkaeufeKopf, EinkaufBezahlt, EinkaufBezahltAus, EinkaufLeergut, EinkaufPfand, EinkaufSaetze,
+  EinkaufSaetzeOhneEinkauf, EinkaufSummeBezahlt, EinkaufSummeLeergut, EinkaufSummePfand, EinkaufSummeWarenwert, Geldblock,
+} from '../verwaltung/wochenuebersichtTeile'
 
 /**
  * Die Druckansicht der Wochenuebersicht (Vorhaben 5), Route
@@ -24,7 +27,8 @@ import { AbrechnungenKopf, EinkaeufeKopf, Geldblock } from '../verwaltung/wochen
  * geht an die Datenbank; ihr SK100-Satz erscheint als Fehler.
  *
  * Plain <table> ohne .kartenliste (A4 < 48rem), <thead> je Seite wiederholt
- * print.css. Geldblock und Tabellenkoepfe teilt sie mit der Seite
+ * print.css. Geldblock, Tabellenkoepfe, die Inhalte der Einkaufs- und
+ * Summenzellen und die Saetze unter den Einkaeufen teilt sie mit der Seite
  * (wochenuebersichtTeile.tsx).
  */
 
@@ -86,30 +90,57 @@ function Berichtsteile({ daten }: { daten: Wochenuebersicht }) {
         <p>Das Geld zählt nach dem Tag, an dem es eingelegt oder entnommen wurde, nicht nach der Abrechnung.</p>
       </section>
 
+      {/* Spez 3.79: dieselbe Tabelle und dieselben Saetze wie am Bildschirm,
+          ohne kartenliste und data-label; ohne Einkauf auch hier die
+          gebuchte Entnahme mit Zweck „Einkauf“ unter dem Leerzustand.
+
+          SIEBEN SPALTEN PASSEN AUF A4 HOCH NUR MIT text-sm UND TRENNUNG IM
+          GESCHAEFT (gemessen am 08.12.2026, Chromium, WebKit und Firefox mit
+          gebautem CSS, Druckmedium bei 680 px): Nutzbar sind 632 px. In der
+          Grundschrift braucht die Tabelle mit „Getränkemarkt Hoffmann“ und
+          „12,34 €, unvollständig“ mindestens 710 px und lief um 78 px ueber.
+          text-sm allein kommt auf 628 px, 4 px Luft; erst die Trennung im
+          freien Namen gibt 590 px. Trennung an allen Zellen passte auch,
+          zerlegte aber Spaltenkoepfe und „unbekannt“. Die kleinere Schrift
+          nur hier: Am Bildschirm hat die Tabelle ab 48rem 736 px und kommt
+          mit der Trennung im Namen aus (Wochenuebersicht.tsx). */}
       <section>
-        <h2 className="text-lg font-medium">Einkäufe (nicht Geld aus der Kasse)</h2>
-        <p>Bar bezahlte Einkäufe stehen schon oben unter „Entnommen · Einkauf“.</p>
+        <h2 className="text-lg font-medium">Einkäufe</h2>
         {daten.einkaeufe.length === 0 ? (
-          <p>In diesem Zeitraum gab es keine Einkäufe.</p>
+          <>
+            <p>In diesem Zeitraum gab es keine Einkäufe.</p>
+            <EinkaufSaetzeOhneEinkauf entnommenEinkaufCent={daten.geld.jeZweck.einkauf} />
+          </>
         ) : (
-          <table aria-label="Einkäufe" className="w-full border-collapse text-left">
-            <EinkaeufeKopf />
-            <tbody>
-              {daten.einkaeufe.map((e) => (
-                <tr key={e.id} className="border-b border-rand">
-                  <td className={TD}>{formatiereTagMitWochentag(e.lieferdatum)}</td>
-                  <td className={TD}>{e.lieferant}</td>
-                  <td className={TD}><Betrag cent={e.summeCent} /></td>
+          <>
+            <table aria-label="Einkäufe" className="w-full border-collapse text-left text-sm">
+              <EinkaeufeKopf />
+              <tbody>
+                {daten.einkaeufe.map((e) => (
+                  <tr key={e.id} className="border-b border-rand">
+                    <td className={TD}>{formatiereTagMitWochentag(e.lieferdatum)}</td>
+                    <td className={`${TD} hyphens-auto`}>{e.lieferant}</td>
+                    <td className={TD}><Betrag cent={e.summeCent} /></td>
+                    <td className={TD}><EinkaufPfand einkauf={e} /></td>
+                    <td className={TD}><EinkaufLeergut einkauf={e} /></td>
+                    <td className={TD}><EinkaufBezahlt einkauf={e} /></td>
+                    <td className={TD}><EinkaufBezahltAus einkauf={e} /></td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-t-2 border-rand font-semibold">
+                  <td colSpan={2} className={TD}>Summe</td>
+                  <td className={TD}><EinkaufSummeWarenwert summen={daten.einkaeufeSummen} /></td>
+                  <td className={TD}><EinkaufSummePfand summen={daten.einkaeufeSummen} /></td>
+                  <td className={TD}><EinkaufSummeLeergut summen={daten.einkaeufeSummen} /></td>
+                  <td className={TD}><EinkaufSummeBezahlt summen={daten.einkaeufeSummen} /></td>
+                  <td className={TD} />
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-rand font-semibold">
-                <td colSpan={2} className={TD}>Summe</td>
-                <td className={TD}><Betrag cent={daten.einkaeufeSummeCent} /></td>
-              </tr>
-            </tfoot>
-          </table>
+              </tfoot>
+            </table>
+            <EinkaufSaetze summen={daten.einkaeufeSummen} entnommenEinkaufCent={daten.geld.jeZweck.einkauf} druck />
+          </>
         )}
       </section>
     </>

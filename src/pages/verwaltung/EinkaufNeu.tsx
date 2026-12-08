@@ -36,10 +36,13 @@ import {
 import { KassenzettelErfassung } from '../../einkauf/kassenzettel/KassenzettelErfassung'
 import type { GetraenkNeuEingabe } from '../../einkauf/kassenzettel/typen'
 import type { ZettelErgebnis } from '../../einkauf/kassenzettel/uebernahme'
+import { erwartetesPfandCent } from '../../einkauf/pfand'
 import { LEERE_POSITIONEN, positionenReducer } from '../../einkauf/positionenReducer'
-import { LEERER_TEXT, luecke, nummernAusText, traegtEingaben } from '../../einkauf/zeilentext'
-import type { Zeilentext } from '../../einkauf/zeilentext'
+import type { Bezahlquelle, ErfassungsPosition } from '../../einkauf/typen'
+import { LEERER_TEXT, luecke, nummernAusText, pfandHerkunftVon, traegtEingaben } from '../../einkauf/zeilentext'
+import type { PfandHerkunft, Zeilentext } from '../../einkauf/zeilentext'
 import { artikelName } from '../../lib/artikelname'
+import { BEZAHLQUELLE_NAME } from '../../lib/bezahlquelle'
 import { heuteBerlin } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
 import { leseGanzzahl } from '../../lib/ganzzahl'
@@ -103,6 +106,69 @@ const SATZ_PREIS = 'Bitte in jeder Position den Preis eintragen.'
 // still als „nicht eingetragen“ hinaus. Ein leeres Feld ist dagegen erlaubt.
 const SATZ_PFAND = 'Bitte jedes Pfand als Betrag eintragen oder das Feld leeren.'
 const SATZ_LEERGUT = 'Bitte das Leergut als Betrag eintragen oder das Feld leeren.'
+// Spez 3.79: „Bezahlt aus“ ist Pflicht und hat keine Vorwahl. Der Satz steht
+// als letzter, weil die Wahl als letztes Feld vor dem Knopf steht.
+const SATZ_BEZAHLT_AUS = 'Bitte wählen, ob aus der Kasse oder aus dem Tresor bezahlt wurde.'
+
+/**
+ * Bei „Kasse“ der Hinweis auf die Buchung, die der Einkauf NICHT selbst
+ * anlegt (Entwurf 3.79, „ein Einkauf legt keine Entnahme an“): Er wird oft
+ * spaeter erfasst, als er bezahlt wurde, und die Entnahme wirkt auf den Abend,
+ * in dem sie steht.
+ */
+const SATZ_KASSE =
+  'Das Geld bitte auch unter „Geld ein- oder austragen“ als „Geld entnommen“ mit dem Zweck „Einkauf“ eintragen.'
+
+/*
+ * Die Saetze unter dem Pfandfeld (Spez 3.79), je Herkunft genau einer. Der
+ * Abgleich mit dem Getraenk steht darunter eigens, samt Knopf.
+ */
+const SATZ_PFAND_GERECHNET = 'Aus dem Getränk gerechnet.'
+const SATZ_PFAND_AM_GETRAENK_FEHLT = 'Das Pfand dieses Getränks ist unter „Getränke“ noch nicht eingetragen.'
+const SATZ_PFAND_VOM_ZETTEL = 'Vom Kassenzettel.'
+
+/**
+ * Unter dem Feld „Leergut zurück (freiwillig)“ und per aria-describedby an
+ * ihm, wenn nur das Leergut fehlt, um „bezahlt“ zu rechnen: Leer heisst
+ * „nicht eingetragen“, erst eine 0 sagt „kein Leergut“ (Spez 3.31).
+ */
+const SATZ_LEERGUT_NULL =
+  'Kein Leergut zurückgegeben? Dann bei „Leergut zurück“ 0 eintragen, sonst lässt sich nicht ausrechnen, was bezahlt wurde.'
+
+/**
+ * Der Satz unter dem Pfandfeld (siehe PfandHerkunft): woher die Zahl kommt.
+ * Von Hand steht keiner da; eine leere Zeile ohne Getraenk ebenso wenig.
+ */
+function pfandErklaerung(
+  herkunft: PfandHerkunft,
+  gerechnet: number | null,
+  pfandAmGetraenkFehlt: boolean,
+): string | undefined {
+  switch (herkunft) {
+    case 'getraenk':
+      if (gerechnet !== null) return SATZ_PFAND_GERECHNET
+      return pfandAmGetraenkFehlt ? SATZ_PFAND_AM_GETRAENK_FEHLT : undefined
+    case 'kassenzettel':
+    case 'zusammengefasst':
+      return SATZ_PFAND_VOM_ZETTEL
+    case 'hand':
+      return undefined
+  }
+}
+
+/**
+ * Das aus dem Getraenk gerechnete Pfand einer Zeile (Spez 3.79), an EINER
+ * Stelle fuer das Feld und fuer die Kassenzettel-Uebernahme (uebernimm,
+ * `gerechnetesPfand`): Was das Feld zeigt, ist so auch, was beim
+ * Zusammenfassen mitzaehlt. null ohne gewaehltes Getraenk oder wenn sich
+ * nichts rechnen laesst (siehe erwartetesPfandCent).
+ */
+function gerechnetesPfandVon(position: ErfassungsPosition, artikel: readonly Artikel[]): number | null {
+  const getraenk = artikel.find((eintrag) => eintrag.id === position.artikelId)
+  return getraenk === undefined
+    ? null
+    : erwartetesPfandCent(position.einheit, getraenk.gebindeGroesse, position.anzahlGebinde, getraenk)
+}
 
 /** Ein Geldfeld, in dem etwas steht, das sich nicht lesen laesst. */
 function unlesbar(text: string): boolean {
@@ -239,6 +305,15 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   // Leer heisst „nicht eingetragen“, 0 heisst „kein Leergut“.
   const [leergutText, setLeergutText] = useState('')
   const [leergutFehler, setLeergutFehler] = useState<string | null>(null)
+  // Spez 3.79: woher das Geld kam. `null` heisst „noch nicht gewaehlt“ und
+  // sperrt den Knopf mit Satz; hinaus geht nur 'kasse' oder 'tresor', nie ''
+  // oder null (die Datenbank antwortete sonst mit SK159). Wie Geschaeft und
+  // Datum keine Eingabe im Sinne von `etwasErfasst`, anders als sie aber nach
+  // dem Speichern zurueckgesetzt: Stehen gelassen, truege die Wahl still auf
+  // den naechsten Einkauf, und der ist unveraenderlich. Die Kassenzettel-
+  // Uebernahme fasst sie nicht an; sie lebt hier im Zustand der Seite und
+  // uebersteht deshalb Lesen, Pruefen und Verwerfen.
+  const [bezahltAus, setBezahltAus] = useState<Bezahlquelle | null>(null)
 
   const [laeuft, setLaeuft] = useState(false)
   const [meldung, setMeldung] = useState<string | null>(null)
@@ -314,6 +389,11 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
    * einzeln abhoeren.
    */
   const sperrgrundId = useId()
+  // Spez 3.79: die Kennungen der Saetze, auf die „Bezahlt aus“ und je Zeile
+  // der Knopf „Gerechneten Betrag nehmen“ verweisen. Eine Basis fuer alle
+  // Zeilen, weil useId nicht in der Schleife stehen darf.
+  const kasseHinweisId = useId()
+  const abgleichId = useId()
 
   /*
    * Je Zeile auch die Kastengroesse des gewaehlten Getraenks und die Einheit,
@@ -328,17 +408,46 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
    * Flaschen in Glaeser um. Neu ist an ihm nur, was die Zeile ANBIETET (keine
    * Einheit zur Wahl) und der Satz darunter. Ohne Getraenk gilt 1, die ganze
    * Flasche; ohne Getraenk steht ohnehin kein Satz da.
+   *
+   * DAZU DAS PFAND DER ZEILE (Spez 3.79), weil nur hier Getraenk,
+   * Kastengroesse, Einheit und Anzahl zugleich vorliegen. Bei der Herkunft
+   * 'getraenk' stehen in beiden Ablagen keine Werte (siehe PfandHerkunft); der
+   * gerechnete Wert entsteht hier bei jedem Rendern neu, folgt also jeder
+   * Aenderung von Getraenk, Einheit und Anzahl, und geht als `pfandCent` in
+   * Auftrag und Summe. Jede andere Herkunft bleibt stehen, wie sie ist.
+   * `feldtext` ist, was das Feld zeigt; dagegen misst die Wache am Feld, ob
+   * wirklich getippt wurde.
    */
   const zeilen = liste.positionen.map((position) => {
     const getraenk = artikel.find((eintrag) => eintrag.id === position.artikelId)
     const kastengroesse = getraenk?.gebindeGroesse ?? null
+    const text = texte[position.zeilenId] ?? LEERER_TEXT
+    const herkunft = pfandHerkunftVon(position, text)
+    const gerechnet = gerechnetesPfandVon(position, artikel)
     return {
       position,
-      text: texte[position.zeilenId] ?? LEERER_TEXT,
+      text,
       luecke: luecke(position),
       kastengroesse,
       glaeserJeFlasche: getraenk?.glaeserJeFlasche ?? 1,
       sichtbar: sichtbareEinheit(position.einheit, kastengroesse),
+      pfand: {
+        herkunft,
+        gerechnet,
+        feldtext: herkunft === 'getraenk' ? centAlsDezimal(gerechnet) : text.pfand,
+        pfandCent: herkunft === 'getraenk' ? gerechnet : position.pfandCent,
+        amGetraenkFehlt:
+          getraenk !== undefined && (getraenk.pfandFlascheCent === null || getraenk.pfandKastenCent === null),
+        // Der Abgleich mit dem Getraenk, wo die Zahl nicht aus ihm kommt und
+        // abweicht: vom Kassenzettel (eine Zeile ohne Pfandzeile traegt dort
+        // 0, und der Abgleich zeigt die Luecke) oder von Hand, auch bei
+        // geleertem Feld (der Weg zurueck). Bei einer Zusammenfassung nicht,
+        // dort laesst sich das Kastenpfand nicht nachrechnen. `null` = keiner.
+        abgleichCent:
+          (herkunft === 'kassenzettel' || herkunft === 'hand') && gerechnet !== null && gerechnet !== position.pfandCent
+            ? gerechnet
+            : null,
+      },
     }
   })
 
@@ -366,6 +475,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   if (zeilen.some((zeile) => zeile.luecke === 'preis')) gruende.push(SATZ_PREIS)
   if (zeilen.some((zeile) => unlesbar(zeile.text.pfand))) gruende.push(SATZ_PFAND)
   if (unlesbar(leergutText)) gruende.push(SATZ_LEERGUT)
+  if (bezahltAus === null) gruende.push(SATZ_BEZAHLT_AUS)
 
   const gesperrt = gruende.length > 0
 
@@ -383,7 +493,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
    * Wache an der Summe darunter: Eine solche Zeile zaehlt dort nicht mit, wie
    * jede andere unfertige Zeile auch.
    */
-  const fertigePositionen: Buchposition[] = zeilen.flatMap(({ position, kastengroesse, text }) =>
+  const fertigePositionen: Buchposition[] = zeilen.flatMap(({ position, kastengroesse, text, pfand }) =>
     position.artikelId === null ||
     position.anzahlGebinde === null ||
     position.preisJeGebindeCent === null ||
@@ -395,17 +505,39 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
             anzahlGebinde: position.anzahlGebinde,
             preisJeGebindeCent: position.preisJeGebindeCent,
             gebindeGroesse: gebindeGroesseFuer(position.einheit, kastengroesse),
-            pfandCent: position.pfandCent,
+            // Spez 3.79: der wirksame Wert, bei 'getraenk' also der gerechnete.
+            pfandCent: pfand.pfandCent,
             artikelnummern: nummernAusText(text.nummern),
           },
         ],
   )
   const leergutCent = lesePreis(leergutText)
-  const pfandSumme = fertigePositionen.reduce((summe, position) => summe + (position.pfandCent ?? 0), 0)
+  /*
+   * Spez 3.79: FEHLENDES ZAEHLT NICHT ALS 0. Fehlt an einer fertigen Position
+   * das Pfand, ist die Pfandsumme unbekannt (null), und mit ihr oder mit
+   * fehlendem Leergut auch, was bezahlt wurde. Dieselbe Regel wie auf der
+   * Einkaufsseite und in der Wochenuebersicht; eine 0 behauptete „kein Pfand“.
+   * „Bezahlt“ darf negativ sein (mehr Leergut zurueck als gekauft).
+   */
+  const pfandSumme = fertigePositionen.reduce<number | null>(
+    (summe, position) => (summe === null || position.pfandCent === null ? null : summe + position.pfandCent),
+    0,
+  )
+  // Nur fuer die Anzeige, wie auf der Einkaufsseite (EinkaufDetail.tsx,
+  // Betraege): an keiner fertigen Position ein Pfand heisst „nicht
+  // eingetragen“, an einigen die Teilsumme mit Zusatz. Gerechnet wird mit ihr
+  // nichts; „bezahlt“ und der Hinweis zum Leergut haengen an `pfandSumme`.
+  const pfandBekannt = fertigePositionen.flatMap((position) =>
+    position.pfandCent === null ? [] : [position.pfandCent],
+  )
+  const pfandTeilsumme = pfandBekannt.reduce((summe, cent) => summe + cent, 0)
   const wareSumme = fertigePositionen.reduce(
     (summe, position) => summe + position.anzahlGebinde * position.preisJeGebindeCent,
     0,
   )
+  const bezahltCent = pfandSumme === null || leergutCent === null ? null : wareSumme + pfandSumme - leergutCent
+  // Der Hinweis zur 0 beim Leergut: nur, wenn allein das Leergut fehlt.
+  const leergutHinweis = fertigePositionen.length > 0 && pfandSumme !== null && leergutText.trim() === ''
 
   /*
    * DIE NAVIGATIONSSPERRE WIRD UEBER DEN KONTEXT GELESEN UND NICHT UEBER
@@ -452,7 +584,11 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   }, [setzeSperrsatz, sperrsatz])
 
   // Der Formularstand fuer die Erfassung, gemerkt, damit ihre Uebernahme
-  // nicht bei jedem Rendern der Seite neu rechnet.
+  // nicht bei jedem Rendern der Seite neu rechnet. Dazu der Rueckruf fuer das
+  // gerechnete Pfand (Spez 3.79, siehe uebernahme.ts): Die Positionen tragen
+  // es bei der Herkunft 'getraenk' nicht, beim Zusammenfassen verschwaende es
+  // sonst. `artikel` gehoert in die Abhaengigkeiten, damit ein in der
+  // Erfassung neu angelegtes Getraenk mitgerechnet wird.
   const formular = useMemo(
     () => ({
       positionen: liste.positionen,
@@ -460,8 +596,9 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       naechsteZeile: liste.naechsteZeile,
       lieferantId,
       lieferdatum,
+      gerechnetesPfand: (position: ErfassungsPosition) => gerechnetesPfandVon(position, artikel),
     }),
-    [liste, texte, lieferantId, lieferdatum],
+    [liste, texte, lieferantId, lieferdatum, artikel],
   )
 
   function waehleFoto(datei: File) {
@@ -555,6 +692,12 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       // ganze Flasche an und fragt nicht nach Glaesern. Ein eingeschenktes
       // Getraenk richtet man unter „Getränke“ ein.
       glaeserJeFlasche: 1,
+      // Spez 3.79, entschieden: Der Dialog fragt kein Pfand. Das neue Getraenk
+      // ist "nicht eingetragen" (null/null, nie 0/0 = "kein Pfand"); fuer diesen
+      // Einkauf gilt das Pfand vom Kassenzettel, eingetragen wird es unter
+      // „Getränke“.
+      pfandFlascheCent: null,
+      pfandKastenCent: null,
     })
     const neu = await ladeEinArtikel(client, eingabe.id)
     setZusatzGetraenke((vorher) => ergaenzt(vorher, neu))
@@ -593,8 +736,12 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
      * (SATZ_LIEFERANT) und steckt damit in `gesperrt`; die leere Zeichenkette
      * erreicht bucheWareneingang nie. Der Rest — unbekannt, deaktiviert — ist
      * Sache von SK044 und antwortet deutsch.
+     *
+     * Ebenso „Bezahlt aus“ (Spez 3.79): Ohne Wahl steht SATZ_BEZAHLT_AUS in
+     * `gesperrt`. Die eigene Abfrage auf null daneben ist keine zweite Regel,
+     * sie verengt nur den Typ, damit nie null oder '' hinausgeht.
      */
-    if (gesperrt || laeuft) return
+    if (gesperrt || laeuft || bezahltAus === null) return
 
     setFehler(null)
     setMeldung(null)
@@ -605,6 +752,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
         lieferantId,
         lieferdatum,
         leergutCent,
+        bezahltAus,
         positionen: fertigePositionen,
       })
 
@@ -651,6 +799,9 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       setTexte({})
       setLeergutText('')
       setLeergutFehler(null)
+      // Spez 3.79: Die Wahl gehoerte zu diesem Einkauf; der naechste waehlt
+      // neu (Geschaeft und Datum bleiben dagegen stehen, siehe oben).
+      setBezahltAus(null)
     } catch (unbekannt) {
       /*
        * Der Satz des Datenmoduls unveraendert (Ruling R25): bucheWareneingang
@@ -957,6 +1108,25 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                 kastengroesse === null
                   ? ''
                   : zugangSatz(einheit, kastengroesse, zeile.position.anzahlGebinde, glaeserJeFlasche)
+              // Spez 3.79: die EINE Zeile unter dem Pfandfeld, auf die es per
+              // aria-describedby verweist: der Satz zur Herkunft und, wo die
+              // Zahl vom Getraenk abweicht, der Abgleich (siehe abgleichCent).
+              // Der Abgleich traegt eine eigene Kennung fuer den Knopf.
+              const herkunftsSatz = pfandErklaerung(zeile.pfand.herkunft, zeile.pfand.gerechnet, zeile.pfand.amGetraenkFehlt)
+              const { abgleichCent } = zeile.pfand
+              const abgleichSatzId = `${abgleichId}-${zeilenId}`
+              const pfandZeile =
+                herkunftsSatz === undefined && abgleichCent === null ? undefined : (
+                  <>
+                    {herkunftsSatz}
+                    {herkunftsSatz !== undefined && abgleichCent !== null && ' '}
+                    {abgleichCent !== null && (
+                      <span id={abgleichSatzId}>
+                        Aus dem Getränk gerechnet wären es <Betrag cent={abgleichCent} />.
+                      </span>
+                    )}
+                  </>
+                )
               return (
                 <li key={zeilenId} className="border-b border-rand pb-4">
                   {/* Die Gruppe sitzt INNEN und nicht am <li>: Ein <li> mit
@@ -1263,21 +1433,64 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
 
                     {/* Spez 3.31: das Pfand der GANZEN Zeile, nicht je
                         Kasten. Freiwillig: leer heisst „nicht eingetragen“,
-                        0 heisst „kein Pfand“. */}
-                    <Geldfeld
-                      beschriftung="Pfand für diese Zeile (freiwillig)"
-                      enterKeyHint="next"
-                      wert={zeile.text.pfand}
-                      fehler={zeile.text.pfandFehler}
-                      disabled={laeuft}
-                      onWert={(neu) => {
-                        setzeText(zeilenId, { pfand: neu })
-                        verteile({ art: 'pfandSetzen', zeilenId, pfandCent: lesePreis(neu) })
-                      }}
-                      onFehler={(satz) => {
-                        setzeText(zeilenId, { pfandFehler: satz })
-                      }}
-                    />
+                        0 heisst „kein Pfand“.
+
+                        Spez 3.79: Ohne eigenen Wert zeigt das Feld das aus dem
+                        Getraenk gerechnete Pfand; der Satz darunter nennt die
+                        Herkunft. w-full max-w-xs: eine feste Breite, damit
+                        der Satz unter dem Feld umbricht, statt die Zeile breit
+                        zu ziehen. Ohne w-full richtete sich die Huelle in der
+                        Flex-Spalte nach dem Satz, und das Feld sprang, sobald
+                        er beim Tippen wechselte oder verschwand. */}
+                    <div className="w-full max-w-xs">
+                      <Geldfeld
+                        beschriftung="Pfand für diese Zeile (freiwillig)"
+                        enterKeyHint="next"
+                        wert={zeile.pfand.feldtext}
+                        fehler={zeile.text.pfandFehler}
+                        disabled={laeuft}
+                        erklaerung={pfandZeile}
+                        onWert={(neu) => {
+                          // Getippt ist nur, was den Text aendert, wie beim
+                          // Preis: Geldfeld ruft onWert auch beim Verlassen
+                          // auf, und ein blosses Hindurchtabben machte sonst
+                          // aus dem gerechneten Pfand ein getipptes. Es
+                          // rechnete dann nicht mehr mit, und die Zeile
+                          // zaehlte beim Kassenzettel als angefangen.
+                          if (neu === zeile.pfand.feldtext) return
+                          // Eine echte Aenderung schreibt beide Ablagen und
+                          // die Herkunft zusammen. Ein geleertes Feld ist
+                          // bewusst „nicht eingetragen“, kein Rueckweg zum
+                          // Getraenk; der ist der Knopf darunter.
+                          setzeText(zeilenId, { pfand: neu, pfandHerkunft: 'hand' })
+                          verteile({ art: 'pfandSetzen', zeilenId, pfandCent: lesePreis(neu) })
+                        }}
+                        onFehler={(satz) => {
+                          setzeText(zeilenId, { pfandFehler: satz })
+                        }}
+                      >
+                        {/* Nur der Knopf steht eigens unter der Zeile: Er
+                            gehoert nicht in die Beschreibung des Feldes und
+                            verweist selbst auf seinen Satz darin. */}
+                        {zeile.pfand.abgleichCent !== null && (
+                          <div>
+                            <Knopf
+                              type="button"
+                              disabled={laeuft}
+                              aria-describedby={abgleichSatzId}
+                              onClick={() => {
+                                // Zurueck zur Herkunft 'getraenk', samt
+                                // Invariante: keine Werte in den Ablagen.
+                                setzeText(zeilenId, { pfand: '', pfandFehler: null, pfandHerkunft: 'getraenk' })
+                                verteile({ art: 'pfandSetzen', zeilenId, pfandCent: null })
+                              }}
+                            >
+                              Gerechneten Betrag nehmen
+                            </Knopf>
+                          </div>
+                        )}
+                      </Geldfeld>
+                    </div>
 
                     {/* Spez 3.31: die Nummer des Geschaefts vom Kassenzettel.
                         „Übernehmen“ traegt sie ein; hier laesst sie sich vor dem
@@ -1377,27 +1590,81 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
             {/* Spez 3.31: das Leergut des ganzen Einkaufs. Freiwillig: leer
                 heisst „nicht eingetragen“, 0 heisst „kein Leergut“. */}
             {/* max-w-xs: Ohne Grenze zog sich das Feld ueber die ganze
-                Breite, anders als jedes andere Geldfeld der Maske. */}
-            <div className="max-w-xs">
+                Breite, anders als jedes andere Geldfeld der Maske. Der
+                Hinweis zur 0 steht als Erklaerung unter dem Feld und haengt
+                per aria-describedby daran: Wer im Feld steht, hoert ihn.
+                w-full, damit das Feld nicht mit dem Hinweis breiter und
+                schmaler wird. */}
+            <div className="w-full max-w-xs">
               <Geldfeld
                 beschriftung="Leergut zurück (freiwillig)"
                 enterKeyHint="done"
                 wert={leergutText}
                 fehler={leergutFehler}
                 disabled={laeuft}
+                erklaerung={leergutHinweis ? SATZ_LEERGUT_NULL : undefined}
                 onWert={setLeergutText}
                 onFehler={setLeergutFehler}
               />
             </div>
 
-            {/* Was bezahlt wurde, sobald Pfand oder Leergut dasteht: Ware plus
-                Pfand minus Leergut, ganzzahlig in Cent. */}
-            {(pfandSumme > 0 || (leergutCent ?? 0) > 0) && (
+            {/* Was bezahlt wurde: Ware plus Pfand minus Leergut, ganzzahlig in
+                Cent. Seit Spez 3.79 sobald eine Position fertig ist, und was
+                fehlt, steht als Satz da und nie als 0,00 € (siehe
+                `pfandSumme`). Beim Pfand wie auf der Einkaufsseite: an
+                keiner Position bekannt „nicht eingetragen“, an einigen die
+                Teilsumme mit Zusatz. Der Text beginnt immer mit „Pfand:“. */}
+            {fertigePositionen.length > 0 && (
               <p className="text-text-schwach">
-                Pfand: <Betrag cent={pfandSumme} />, Leergut: <Betrag cent={leergutCent ?? 0} />, bezahlt:{' '}
-                <Betrag cent={wareSumme + pfandSumme - (leergutCent ?? 0)} />
+                Pfand:{' '}
+                {pfandBekannt.length === 0 ? (
+                  'nicht eingetragen'
+                ) : (
+                  <>
+                    <Betrag cent={pfandTeilsumme} />
+                    {pfandSumme === null && ', an einigen Positionen nicht eingetragen'}
+                  </>
+                )}
+                , Leergut: {leergutCent === null ? 'nicht eingetragen' : <Betrag cent={leergutCent} />}
+                , bezahlt: {bezahltCent === null ? 'lässt sich nicht ausrechnen' : <Betrag cent={bezahltCent} />}
               </p>
             )}
+
+            {/* Spez 3.79: woher das Geld kam, Pflicht und ohne Vorwahl (wie
+                „bitte wählen“ beim Geschaeft: Eine Vorwahl buchte still auf
+                die falsche Quelle, und der Einkauf ist unveraenderlich). Nach
+                Leergut und Summe, direkt vor dem Knopf. Ohne Wahl verweist
+                die Gruppe auf den Sperrgrund (Praezedenz Abschluss.tsx,
+                „Wofür?“), bei „Kasse“ auf den Hinweis zur Buchung. Radios
+                sind nicht textartig, die Eingabetaste springt nicht hierher. */}
+            <fieldset
+              className="flex flex-col"
+              aria-describedby={
+                bezahltAus === null ? sperrgrundId : bezahltAus === 'kasse' ? kasseHinweisId : undefined
+              }
+            >
+              <legend>Bezahlt aus</legend>
+              {(['kasse', 'tresor'] as const).map((quelle) => (
+                <label key={quelle} className="flex min-h-touch items-center gap-2">
+                  <input
+                    type="radio"
+                    name="bezahlt-aus"
+                    value={quelle}
+                    checked={bezahltAus === quelle}
+                    disabled={laeuft}
+                    onChange={() => {
+                      setBezahltAus(quelle)
+                    }}
+                  />
+                  {BEZAHLQUELLE_NAME[quelle]}
+                </label>
+              ))}
+              {bezahltAus === 'kasse' && (
+                <p id={kasseHinweisId} className="text-sm text-text-schwach">
+                  {SATZ_KASSE}
+                </p>
+              )}
+            </fieldset>
 
             {laeuft && (
               // Eine Handlung ohne sichtbare Folge ist aus Nutzersicht stilles

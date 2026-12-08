@@ -3,6 +3,7 @@
 // `import type` — ein seitlicher Import, den der Uebersetzer restlos entfernt.
 
 import type { Anlassart, Entnahmezweck } from '../abschluss/typen'
+import type { Bezahlquelle } from '../einkauf/typen'
 import type { MonatsberichtDaten } from '../lib/monatsbericht'
 
 // Diese Typen liegen in src/lib/monatsbericht.ts, weil die Funktion
@@ -70,12 +71,69 @@ export interface WochenAbend {
   korrigiert: boolean
 }
 
-/** Eine Lieferung der Wochenuebersicht; nie Teil einer Geldsumme. */
+/**
+ * Ein Einkauf der Wochenuebersicht, nach seinem Einkaufstag. Er fliesst in
+ * keine Geldsumme der Kasse (geld): bezahltAus sagt nur, woher das Geld kam.
+ * Die Entnahme dafuer bucht man selbst, und gebucht steht sie unter
+ * geld.jeZweck.einkauf. Alle Betraege rechnet die Datenbank
+ * (private.einkauf_zeilen, Spez 3.79); null heisst "nicht eingetragen" bzw.
+ * "nicht ausrechenbar", nie 0.
+ */
 export interface WochenEinkauf {
   id: string
   lieferdatum: string
   lieferant: string
+  /** Der Warenwert (wareneingang.summe_cent), ohne Pfand und Leergut. */
   summeCent: number
+  /** Summe des Pfands der Positionen; null, wenn an keiner Position eines steht. */
+  pfandCent: number | null
+  /** An mindestens einer Position ist kein Pfand eingetragen. */
+  pfandUnvollstaendig: boolean
+  /** Leergut zurueck; null = nicht eingetragen. */
+  leergutCent: number | null
+  /**
+   * Ware + Pfand - Leergut, nur wenn Pfand (an jeder Position) und Leergut
+   * eingetragen sind, sonst null. Darf negativ sein (mehr Leergut zurueck
+   * als Ware und Pfand).
+   */
+  bezahltCent: number | null
+  /** Woher das Geld kam; null = nicht eingetragen (Einkauf von vor 3.79). */
+  bezahltAus: Bezahlquelle | null
+}
+
+/**
+ * Die Summen ueber die Einkaeufe des Zeitraums (private.einkauf_summen,
+ * Spez 3.79). Eine Summe, in die ein unbekannter Wert gehoerte, ist null statt
+ * einer stillen Teilsumme; die Zaehler sagen, bei wie vielen Einkaeufen etwas
+ * fehlt. Ohne Einkauf in einer Gruppe (leerer Zeitraum, kein Einkauf aus der
+ * Kasse) ist die Summe 0, nicht null.
+ *
+ * ACHTUNG: pfandUnvollstaendig ist hier eine ZAHL (Einkaeufe mit Luecke im
+ * Pfand), am einzelnen WochenEinkauf dagegen ein Wahrheitswert.
+ */
+export interface WochenEinkaufSummen {
+  /** Zahl der Einkaeufe im Zeitraum. */
+  anzahl: number
+  /** Summe der Warenwerte; gleich einkaeufeSummeCent. */
+  wareCent: number
+  /** null, sobald bei einem Einkauf das Pfand unvollstaendig ist. */
+  pfandCent: number | null
+  /** Zahl der Einkaeufe mit unvollstaendigem Pfand. */
+  pfandUnvollstaendig: number
+  /** null, sobald bei einem Einkauf das Leergut fehlt. */
+  leergutCent: number | null
+  /** Zahl der Einkaeufe ohne eingetragenes Leergut. */
+  leergutFehlt: number
+  /** null, sobald bei einem Einkauf bezahltCent null ist. */
+  bezahltCent: number | null
+  /** Zahl der Einkaeufe ohne ausrechenbares bezahltCent. */
+  bezahltUnbekannt: number
+  /** Bezahlt aus der Kasse; null, sobald ein Kasse-Einkauf kein bezahltCent hat. */
+  bezahltKasseCent: number | null
+  /** Bezahlt aus dem Tresor; null, sobald ein Tresor-Einkauf kein bezahltCent hat. */
+  bezahltTresorCent: number | null
+  /** Zahl der Einkaeufe ohne bezahltAus (von vor 3.79); sie stehen in keinem der beiden Toepfe. */
+  ohneBezahltAus: number
 }
 
 /** Abende, Geld und Einkaeufe eines Zeitraums, bei jedem Aufruf neu gerechnet. */
@@ -104,6 +162,9 @@ export interface Wochenuebersicht {
     pauschaleCent: number
   }
   einkaeufe: WochenEinkauf[]
+  /** Summe der Warenwerte (wie bis 3.78); dieselbe Zahl wie einkaeufeSummen.wareCent. */
   einkaeufeSummeCent: number
+  /** Seit Spez 3.79: Warenwert, Pfand, Leergut, Bezahlt und die Aufteilung Kasse/Tresor. */
+  einkaeufeSummen: WochenEinkaufSummen
   laufendOffen: boolean
 }

@@ -17,7 +17,10 @@ import { unlesbarSatz } from '../../lib/datumswert'
 import { dieseWoche, formatiereTagMitWochentag, heuteBerlin, istKalendertag, letzteWoche } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
-import { AbrechnungenKopf, EinkaeufeKopf, Geldblock } from './wochenuebersichtTeile'
+import {
+  AbrechnungenKopf, EinkaeufeKopf, EinkaufBezahlt, EinkaufBezahltAus, EinkaufLeergut, EinkaufPfand, EinkaufSaetze,
+  EinkaufSaetzeOhneEinkauf, EinkaufSummeBezahlt, EinkaufSummeLeergut, EinkaufSummePfand, EinkaufSummeWarenwert, Geldblock,
+} from './wochenuebersichtTeile'
 import { Seitenzweck } from '../../hilfe/Seitenzweck'
 
 /**
@@ -357,42 +360,92 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
           </section>
 
           <section aria-labelledby="wo-einkaeufe" className="flex flex-col gap-3">
+            {/* Spez 3.79: Seit jeder Einkauf sagt, woher das Geld kam, heisst
+                der Block nur „Einkäufe“. Er fliesst weiter in keine
+                Geldsumme; die Aufteilung auf Kasse und Tresor steht unter der
+                Tabelle neben den gebuchten Entnahmen (EinkaufSaetze). Ohne
+                Einkauf steht eine gebuchte Entnahme mit Zweck „Einkauf“ unter
+                dem Leerzustand, mit ihm an dieselbe Bedingung gebunden. */}
             <h3 id="wo-einkaeufe" className="text-lg font-semibold">
-              Einkäufe (nicht Geld aus der Kasse)
+              Einkäufe
             </h3>
-            <p className="text-text-schwach">Bar bezahlte Einkäufe stehen schon oben unter „Entnommen · Einkauf“.</p>
-            {daten.einkaeufe.length === 0 && !zustand.laedtNach && <p>In diesem Zeitraum gab es keine Einkäufe.</p>}
+            {daten.einkaeufe.length === 0 && !zustand.laedtNach && (
+              <>
+                <p>In diesem Zeitraum gab es keine Einkäufe.</p>
+                <EinkaufSaetzeOhneEinkauf entnommenEinkaufCent={daten.geld.jeZweck.einkauf} />
+              </>
+            )}
             {daten.einkaeufe.length > 0 && (
-              <table aria-busy={zustand.laedtNach || undefined} role="table" className="kartenliste w-full border-collapse text-left">
-                <EinkaeufeKopf />
-                <tbody>
-                  {daten.einkaeufe.map((einkauf) => (
-                    <tr role="row" key={einkauf.id} className="border-b border-rand">
-                      <td role="cell" data-label="Einkaufstag" className="py-2">
-                        {formatiereTagMitWochentag(einkauf.lieferdatum)}
+              <>
+                <table aria-busy={zustand.laedtNach || undefined} role="table" className="kartenliste w-full border-collapse text-left">
+                  <EinkaeufeKopf />
+                  <tbody>
+                    {daten.einkaeufe.map((einkauf) => (
+                      <tr role="row" key={einkauf.id} className="border-b border-rand">
+                        <td role="cell" data-label="Einkaufstag" className="py-2">
+                          {formatiereTagMitWochentag(einkauf.lieferdatum)}
+                        </td>
+                        {/* md:hyphens-auto wie in der Getraenkeliste (Artikel.tsx):
+                            Gemessen am 08.12.2026 bei 768 px (736 px Inhalt)
+                            braucht die Tabelle mit „Getränkemarkt Hoffmann“
+                            710 px, mit „Getränkegroßhandel Müller“ aber 752 px
+                            und lief 16 px ueber. Mit Trennung im Namen sind es
+                            668 px. Unter 48rem steht der Name in der Karte
+                            neben seiner Beschriftung und braucht keine. */}
+                        <td role="cell" data-label="Geschäft" className="py-2 md:hyphens-auto">
+                          {einkauf.lieferant}
+                        </td>
+                        <td role="cell" data-label="Warenwert" className="py-2">
+                          <Betrag cent={einkauf.summeCent} />
+                        </td>
+                        <td role="cell" data-label="Pfand" className="py-2">
+                          <EinkaufPfand einkauf={einkauf} />
+                        </td>
+                        <td role="cell" data-label="Leergut" className="py-2">
+                          <EinkaufLeergut einkauf={einkauf} />
+                        </td>
+                        <td role="cell" data-label="Bezahlt" className="py-2">
+                          <EinkaufBezahlt einkauf={einkauf} />
+                        </td>
+                        <td role="cell" data-label="Bezahlt aus" className="py-2">
+                          <EinkaufBezahltAus einkauf={einkauf} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr role="row" className="border-t-2 border-rand font-semibold">
+                      {/* Der Kartentitel „Summe“ ohne data-label; jede Zelle
+                          danach mit, wie in den Abrechnungen. Eine Summe mit
+                          einer Luecke ist null: bei Pfand und Leergut
+                          „unvollständig“, bei „Bezahlt“ „unbekannt“ (die
+                          Inhalte teilt der Druck, wochenuebersichtTeile.tsx). */}
+                      <td role="cell" colSpan={2} className="py-2">
+                        Summe
                       </td>
-                      <td role="cell" data-label="Geschäft" className="py-2">
-                        {einkauf.lieferant}
+                      <td role="cell" data-label="Warenwert" className="py-2">
+                        <EinkaufSummeWarenwert summen={daten.einkaeufeSummen} />
                       </td>
-                      <td role="cell" data-label="Summe" className="py-2">
-                        <Betrag cent={einkauf.summeCent} />
+                      <td role="cell" data-label="Pfand" className="py-2">
+                        <EinkaufSummePfand summen={daten.einkaeufeSummen} />
                       </td>
+                      <td role="cell" data-label="Leergut" className="py-2">
+                        <EinkaufSummeLeergut summen={daten.einkaeufeSummen} />
+                      </td>
+                      <td role="cell" data-label="Bezahlt" className="py-2">
+                        <EinkaufSummeBezahlt summen={daten.einkaeufeSummen} />
+                      </td>
+                      {/* „Bezahlt aus“ hat keine Summe. Die Zelle haelt nur die
+                          Linie der Summenzeile bis an den Rand; ohne
+                          data-label und ohne Innenabstand ist sie unter 48rem
+                          eine Zeile ohne Hoehe statt einer Beschriftung ohne
+                          Wert. */}
+                      <td role="cell" />
                     </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr role="row" className="border-t-2 border-rand font-semibold">
-                    <td role="cell" colSpan={2} className="py-2">
-                      Summe
-                    </td>
-                    {/* Ohne data-label: Die Zelle davor ist der Kartentitel
-                        "Summe", eine Beschriftung stuende ihn doppelt. */}
-                    <td role="cell" className="py-2">
-                      <Betrag cent={daten.einkaeufeSummeCent} />
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
+                  </tfoot>
+                </table>
+                <EinkaufSaetze summen={daten.einkaeufeSummen} entnommenEinkaufCent={daten.geld.jeZweck.einkauf} />
+              </>
             )}
           </section>
 

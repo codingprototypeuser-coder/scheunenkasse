@@ -302,7 +302,7 @@ test('Probe (l): der Kommandozeilenteil laeuft — die Hauptmodul-Wache greift',
 })
 
 test('Probe (m): eine von Hand angelegte Ueberladung mit anderer Parameterzahl ist eine Abweichung', () => {
-  // artikel_speichern gibt es wirklich, aber mit zwoelf Identitaetsargumenten
+  // artikel_speichern gibt es wirklich, aber mit vierzehn Identitaetsargumenten
   // (die `funktion public.artikel_speichern`-Zeile in
   // scripts/fixtures/abbild-dev.txt; ohne Zeilennummer, weil ein frischer
   // Schnappschuss sie verschiebt). Eine Ueberladung mit nur einem
@@ -314,7 +314,7 @@ test('Probe (m): eine von Hand angelegte Ueberladung mit anderer Parameterzahl i
 
   const { offen } = pruefeAbbild(abbildzeile, quelle)
 
-  assert.equal(offen.length, 1, 'eine Ueberladung mit einem statt zwoelf Parametern muss auffallen')
+  assert.equal(offen.length, 1, 'eine Ueberladung mit einem statt vierzehn Parametern muss auffallen')
   assert.equal(offen[0].name, 'artikel_speichern')
   assert.equal(offen[0].anzahl, 1)
 

@@ -14,7 +14,7 @@
 // ein englisches 22007 statt der deutschen SK045-Ablehnung.
 import type { Kassenclient } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
-import type { Bestellzeile, EinkaufBeleg, Lieferung, LieferungsFilter } from '../einkauf/typen'
+import type { Bestellzeile, Bezahlquelle, EinkaufBeleg, Lieferung, LieferungsFilter } from '../einkauf/typen'
 import { zuAppError } from '../lib/errors'
 
 const LIEFERUNG_SPALTEN =
@@ -89,12 +89,19 @@ interface BuchenAntwortRoh {
  * das Pfand der ganzen Position, `leergutCent` das zurueckgegebene Leergut
  * des Einkaufs; null heisst bei beiden „nicht eingetragen“. `artikelnummern`
  * sind die Nummern vom Kassenzettel, leer heisst „keine“.
+ *
+ * Seit 20261208100100_bezahlt_aus.sql (Spez 3.79): `bezahltAus` sagt, ob der
+ * Einkauf aus der Kasse oder aus dem Tresor bezahlt wurde. Pflicht und nie
+ * null oder '': Ohne gueltigen Wert lehnt wareneingang_buchen einen neuen
+ * Beleg mit SK159 ab. Einen schon gebuchten Beleg meldet sie davor als
+ * bereits_gebucht zurueck.
  */
 export interface BuchenAuftrag {
   wareneingangId: string
   lieferantId: string
   lieferdatum: string
   leergutCent: number | null
+  bezahltAus: Bezahlquelle
   positionen: {
     artikelId: string
     anzahlGebinde: number
@@ -129,6 +136,8 @@ export async function bucheWareneingang(client: Kassenclient, auftrag: BuchenAuf
     // null ist hier erlaubt und heisst „nicht eingetragen“; der Generator
     // fuehrt den Parameter nur als optionale Zahl, weil er eine Vorgabe hat.
     p_leergut_cent: auftrag.leergutCent,
+    // 'kasse' oder 'tresor' (Spez 3.79); der Typ laesst weder null noch '' zu.
+    p_bezahlt_aus: auftrag.bezahltAus,
   } satisfies Record<keyof BuchenArgs, unknown>
 
   const { data, error, status } = await client.rpc(
@@ -204,6 +213,8 @@ interface EinkaufBelegRoh {
   pfand_cent: number | null
   pfand_unvollstaendig: boolean
   leergut_cent: number | null
+  // Seit Spez 3.79; null bei Einkaeufen von vor 3.79.
+  bezahlt_aus: Bezahlquelle | null
   positionen: {
     artikel_id: string
     bezeichnung: string
@@ -246,6 +257,8 @@ export async function ladeEinkaufBeleg(client: Kassenclient, id: string): Promis
     pfandCent: roh.pfand_cent,
     pfandUnvollstaendig: roh.pfand_unvollstaendig,
     leergutCent: roh.leergut_cent,
+    // null bleibt null ("nicht eingetragen"), nie ein Ersatzwert.
+    bezahltAus: roh.bezahlt_aus,
     positionen: roh.positionen.map((p) => ({
       artikelId: p.artikel_id,
       bezeichnung: p.bezeichnung,

@@ -7,6 +7,7 @@ import { Warten } from '../../components/Warten'
 import { ladeEinkaufBeleg } from '../../data/wareneingang'
 import type { EinkaufBeleg } from '../../einkauf/typen'
 import { Getraenkename } from '../../components/Getraenkename'
+import { BEZAHLQUELLE_NAME } from '../../lib/bezahlquelle'
 import { formatiereDatum, formatiereZeitpunkt } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
@@ -89,7 +90,8 @@ function EinkaufBelegAnsicht({ client }: { client: Kassenclient }) {
 }
 
 /**
- * Warenwert, Pfand, Leergut und was bezahlt wurde (Spezifikation 3.33). Nicht Eingetragenes steht als
+ * Warenwert, Pfand, Leergut, was bezahlt wurde (Spezifikation 3.33) und woher
+ * das Geld kam (Spez 3.79). Nicht Eingetragenes steht als
  * Satz da und nie als 0,00 €: Bei Einkaeufen von vor Spezifikation 3.31 gibt
  * es kein Pfand, und eine Null behauptete „kein Pfand“.
  */
@@ -126,6 +128,12 @@ function Betraege({ beleg }: { beleg: EinkaufBeleg }) {
           'lässt sich nicht ausrechnen, weil Pfand oder Leergut nicht eingetragen ist'
         )}
       </dd>
+
+      {/* Spez 3.79: woher das Geld kam. Einkaeufe von vor 3.79 tragen keine
+          Angabe, und die laesst sich nicht nachtragen (der Einkauf ist
+          unveraenderlich). */}
+      <dt>Bezahlt aus</dt>
+      <dd>{beleg.bezahltAus === null ? 'nicht eingetragen' : BEZAHLQUELLE_NAME[beleg.bezahltAus]}</dd>
     </dl>
   )
 }
