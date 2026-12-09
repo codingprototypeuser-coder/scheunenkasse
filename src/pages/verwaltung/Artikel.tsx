@@ -200,7 +200,7 @@ const UMSTELLUNG_SATZ =
  * GlaspreisSatz unten.
  */
 const GLASPREIS_REGEL = 'Flaschenpreis geteilt durch die Gläser je Flasche'
-const GLASPREIS_FRUEHER_SATZ = `Aus früheren Einkäufen. Ab dem nächsten Einkauf gilt: ${GLASPREIS_REGEL}.`
+const GLASPREIS_FRUEHER_SATZ = `Bisher eingetragener Preis. Ab dem nächsten Einkauf gilt: ${GLASPREIS_REGEL}.`
 const GLASPREIS_KOMMT_SATZ = `Kommt mit dem nächsten Einkauf: ${GLASPREIS_REGEL}.`
 
 /**
@@ -296,7 +296,7 @@ function GlaspreisSatz({ fall }: { fall: Glaspreisfall }) {
     case 'bleibt':
       return (
         <>
-          Bleibt aus früheren Einkäufen, weil „Flaschen je Kasten oder Karton“ bisher auch {fall.kasten} war. Ab dem nächsten Einkauf gilt: {GLASPREIS_REGEL}.
+          Bleibt stehen, weil „Flaschen je Kasten oder Karton“ bisher auch {fall.kasten} war. Ab dem nächsten Einkauf gilt: {GLASPREIS_REGEL}.
         </>
       )
     case 'kommt':

@@ -2541,7 +2541,7 @@ describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
   const GLASPREIS_KOMMT_SATZ =
     'Kommt mit dem nächsten Einkauf: Flaschenpreis geteilt durch die Gläser je Flasche.'
   const GLASPREIS_FRUEHER_SATZ =
-    'Aus früheren Einkäufen. Ab dem nächsten Einkauf gilt: Flaschenpreis geteilt durch die Gläser je Flasche.'
+    'Bisher eingetragener Preis. Ab dem nächsten Einkauf gilt: Flaschenpreis geteilt durch die Gläser je Flasche.'
   /** Goldkrone aus dem Einkauf vom 04.12.2026: 9,90 je Flasche. */
   const HERKUNFT_990: Glaspreisherkunft = { flaschenpreisCent: 990, lieferdatum: '2026-12-04' }
 
@@ -3033,7 +3033,7 @@ describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
       expect(gespeicherteWerte()?.einkaufspreisCent).toBeNull()
     })
 
-    it('sagt „aus früheren Einkäufen“, wenn ein Preis gespeichert ist, aber kein eingeschenkt gebuchter Einkauf', async () => {
+    it('sagt „Bisher eingetragener Preis“, wenn ein Preis gespeichert ist, aber kein eingeschenkt gebuchter Einkauf', async () => {
       await baueMitListe([GOLDKRONE], new Map(), new Map([['a-goldkrone', 75]]))
       await oeffneBearbeiten('Goldkrone 4 cl')
 
@@ -3067,7 +3067,7 @@ describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
       fireEvent.change(screen.getByLabelText('Gläser je Flasche'), { target: { value: '16' } })
       expect(glaspreisBetrag()).toBe(formatCent(62))
       expect(glaspreisSatz()).toBe(
-        'Bleibt aus früheren Einkäufen, weil „Flaschen je Kasten oder Karton“ bisher auch 16 war. Ab dem nächsten Einkauf gilt: Flaschenpreis geteilt durch die Gläser je Flasche.',
+        'Bleibt stehen, weil „Flaschen je Kasten oder Karton“ bisher auch 16 war. Ab dem nächsten Einkauf gilt: Flaschenpreis geteilt durch die Gläser je Flasche.',
       )
 
       // 20 ist nicht der alte Kasten: Die 62 waren dann kein Preis je Glas.
