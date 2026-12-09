@@ -442,7 +442,8 @@ export async function ladeStandardverkaufspreise(client: Kassenclient): Promise<
  * ausdrueckliches NULL fachlich auswertet: bei p_preis_cent,
  * p_glaeser_je_flasche und den beiden Pfandparametern heisst NULL "nicht
  * anfassen", bei p_einkaufspreis_cent heisst NULL "Einstandspreis auf
- * unbekannt setzen" (siehe speichereArtikel unten). Derselbe Mangel wie beim
+ * unbekannt setzen", bei einem eingeschenkten Getraenk wird der Wert seit
+ * Spez 3.82 ganz ignoriert (siehe speichereArtikel unten). Derselbe Mangel wie beim
  * Rueckgabetyp von einkaufspreise(): der Typgenerator leitet Nullbarkeit aus
  * SQL-Parameterdeklarationen nicht ab.
  *
@@ -499,7 +500,10 @@ function fehlerMitSatz(basis: AppError, satz: string): AppError {
  *   - p_einkaufspreis_cent => null UEBERSCHREIBT einen vorhandenen
  *     Einstandspreis mit NULL. Die Spalte ist "nullbar: unbekannt" (F-62);
  *     NULL zu setzen ist eine zulaessige fachliche Aussage ("ich kenne ihn
- *     nicht mehr"), kein Versehen.
+ *     nicht mehr"), kein Versehen. Das gilt nur fuer eine ganze Flasche:
+ *     Ist das Getraenk nach dem Speichern eingeschenkt (Glaeser je Flasche
+ *     ueber 1), ignoriert artikel_speichern den Wert und rechnet den Preis
+ *     je Glas aus dem Einkauf (Spez 3.82); die Seite schickt dann null.
  *   - p_glaeser_je_flasche => null bedeutet wie beim Verkaufspreis "nicht
  *     anfassen": beim Anlegen 1 (ganze Flasche), beim Aendern bleibt der
  *     gespeicherte Wert (Spez 3.78). Diese Seite gilt und nicht die des
@@ -591,6 +595,10 @@ export async function speichereArtikel(
     groesse: string | null
     kategorieId: string
     gebindeGroesse: number
+    /**
+     * Einkaufspreis je Flasche; null ueberschreibt mit "unbekannt". Bei einem
+     * eingeschenkten Getraenk ignoriert artikel_speichern ihn (Spez 3.82).
+     */
     einkaufspreisCent: number | null
     mindestbestand: number
     zielbestand: number

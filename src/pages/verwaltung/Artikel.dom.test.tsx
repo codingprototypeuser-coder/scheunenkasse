@@ -3089,6 +3089,35 @@ describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
       expect(glaspreisSatz()).toBe(GLASPREIS_KOMMT_SATZ)
     })
 
+    it('nennt bei einer ganzen Flasche mit früheren eingeschenkt gebuchten Einkäufen nach dem Umstellen die Neuberechnung', async () => {
+      // War schon einmal eingeschenkt und wurde so eingekauft (Herkunft 9,90),
+      // steht jetzt als ganze Flasche mit ihrem Flaschenpreis 12,00. Nach dem
+      // Umstellen rechnet artikel_speichern aus der Herkunft, nicht aus 12,00.
+      const LIKOER: Artikelsatz = { ...GOLDKRONE_PROD, id: 'a-likoer', bezeichnung: 'Likör', gebindeGroesse: 1 }
+      await baueMitListe(
+        [LIKOER],
+        new Map(),
+        new Map([['a-likoer', 1200]]),
+        new Map([['a-likoer', HERKUNFT_990]]),
+      )
+      await oeffneBearbeiten('Likör 4 cl')
+      // Bei einer ganzen Flasche traegt das Feld den gespeicherten Flaschenpreis.
+      expect(feldwert('Einkaufspreis je Flasche')).toBe('12,00')
+
+      fireEvent.click(radio('Aus der Flasche eingeschenkt'))
+      fireEvent.change(screen.getByLabelText('Gläser je Flasche'), { target: { value: '20' } })
+
+      expect(glaspreisSatz()).toBe(
+        `Beim Speichern neu gerechnet: ${formatCent(990)} je Flasche geteilt durch 20 Gläser.`,
+      )
+      expect(glaspreisBetrag()).toBe('')
+
+      fireEvent.click(speichernKnopf())
+      await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+      expect(gespeicherteWerte()?.glaeserJeFlasche).toBe(20)
+      expect(gespeicherteWerte()?.einkaufspreisCent).toBeNull()
+    })
+
     it('belegt beim Zurück auf „Ganze Flasche“ den Einkaufspreis je Flasche mit dem Flaschenpreis, nie mit dem Preis je Glas', async () => {
       await baueMitListe(
         [GOLDKRONE],

@@ -1787,7 +1787,8 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 „Kein Pfand“ in der einen hoebe die Wahl in der anderen auf.
                 Sie stehen hinter dem Kastenfeld, an dem das Kastenpfand
                 haengt, und vor den Preisen. Die Eingabetaste ueberspringt
-                sie wie alle Radios; die Kette bleibt bei sieben Textfeldern.
+                sie wie alle Radios; die Kette bleibt bei sieben Textfeldern, bei
+                eingeschenkt sechs (Spez 3.82, siehe „Verkauft als“).
 
                 KEINE VORAUSWAHL, solange das Getraenk kein Pfand eingetragen
                 hat (anders als „Verkauft als“ darueber): Eine

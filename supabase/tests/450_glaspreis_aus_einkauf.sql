@@ -1,6 +1,7 @@
 -- ---------------------------------------------------------------------------
 -- Einkaufspreis je Glas fest aus dem Einkauf (Spezifikation 3.82;
--- 20261209100000_glaspreis_aus_einkauf.sql).
+-- 20261209100000_glaspreis_aus_einkauf.sql, Nachtrag
+-- 20261209100100_glaspreis_nachtrag.sql).
 --
 -- Gebaut wie 420_glaeser_je_flasche.sql: literale Kennungen, Einkaufsdaten
 -- relativ zum heutigen Tag in Berlin, jeder RPC-Aufruf im do-Block mit
@@ -24,6 +25,7 @@
 --   ...4506 Karton: eingeschenkt 16, ein 6er Karton zu 59,94
 --   ...4507 Wodka: eingeschenkt 16, 60 Cent ohne Einkauf
 --   ...4508 Gleicher Tag: eingeschenkt 16, zwei Einkaeufe am selben Tag
+--   ...4509 Klein: eingeschenkt 16, erst 9,90, dann eine Flasche zu 7 Cent
 -- ---------------------------------------------------------------------------
 begin;
 
@@ -53,6 +55,8 @@ values ('22222222-2222-4222-8222-000000004501', 'zzz-test-GP-Goldkrone', '4 cl',
        ('22222222-2222-4222-8222-000000004507', 'zzz-test-GP-Wodka', '4 cl',
         '11111111-1111-4111-8111-000000004501', 1, 16, 60),
        ('22222222-2222-4222-8222-000000004508', 'zzz-test-GP-Gleicher-Tag', '4 cl',
+        '11111111-1111-4111-8111-000000004501', 1, 16, null),
+       ('22222222-2222-4222-8222-000000004509', 'zzz-test-GP-Klein', '4 cl',
         '11111111-1111-4111-8111-000000004501', 1, 16, null);
 
 insert into public.lieferant (id, name)
@@ -626,6 +630,122 @@ insert into tap (zeile) select is(
   (select array[glaeser_je_flasche, einkaufspreis_cent] from public.artikel
     where id = '22222222-2222-4222-8222-000000004507'), array[20, 60],
   'eingeschenkt ohne Einkauf, 16 -> 20 Glaeser: der gespeicherte Preis bleibt (behalten bis Einkauf)');
+
+-- ---------------------------------------------------------------------------
+-- Der Anlegepfad auf eine schon vergebene Kennung (Wiederholungsversuch).
+-- Bis zum Nachtrag 20261209100100 las artikel_speichern dort keinen Stand:
+-- Ohne p_glaeser_je_flasche galt die Zahl Glaeser als 1, der Zweig fuer
+-- ganze Flaschen schrieb p_einkaufspreis_cent, und das do update behielt die
+-- gespeicherten Glaeser. So landete mit einem Aufruf ein Preis je Glas von
+-- Hand auf einem eingeschenkten Getraenk. Gemessen an zwei Faellen: ohne
+-- Quelle (Wodka, 60 bleiben) und mit Quelle (Goldkrone, 69 bleiben).
+-- ---------------------------------------------------------------------------
+
+do $wiederholung$
+begin
+  set local role authenticated;
+  perform public.artikel_speichern(
+    p_artikel_id         => '22222222-2222-4222-8222-000000004507'::uuid,
+    p_bezeichnung        => 'zzz-test-GP-Wodka',
+    p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+    p_bearbeitung        => false,
+    p_groesse            => '4 cl',
+    p_gebinde_groesse    => 1,
+    p_einkaufspreis_cent => 123);
+  perform public.artikel_speichern(
+    p_artikel_id         => '22222222-2222-4222-8222-000000004501'::uuid,
+    p_bezeichnung        => 'zzz-test-GP-Goldkrone',
+    p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+    p_bearbeitung        => false,
+    p_groesse            => '4 cl',
+    p_gebinde_groesse    => 1,
+    p_einkaufspreis_cent => 123);
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('wiederholung', sqlstate || ' ' || sqlerrm);
+end;
+$wiederholung$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'wiederholung'), null,
+  'der Anlegepfad auf eine vergebene Kennung speichert');
+insert into tap (zeile) select is(
+  (select array[glaeser_je_flasche, einkaufspreis_cent] from public.artikel
+    where id = '22222222-2222-4222-8222-000000004507'), array[20, 60],
+  'Anlegepfad ohne Glaeser auf ein eingeschenktes Getraenk ohne Quelle: 123 unbeachtet, 60 bleiben');
+insert into tap (zeile) select is(
+  (select array[glaeser_je_flasche, einkaufspreis_cent] from public.artikel
+    where id = '22222222-2222-4222-8222-000000004501'), array[16, 69],
+  'Anlegepfad ohne Glaeser auf ein eingeschenktes Getraenk mit Quelle: 123 unbeachtet, 69 aus dem Einkauf');
+
+-- Derselbe Anlegepfad mit einem Kasten: Er bekommt jetzt den Satz SK158 statt
+-- des rohen 23514 der Tabellenbedingung, weil die Pruefung den gespeicherten
+-- Stand sieht.
+do $wiederholung_kasten$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_speichern(
+      p_artikel_id         => '22222222-2222-4222-8222-000000004507'::uuid,
+      p_bezeichnung        => 'zzz-test-GP-Wodka',
+      p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+      p_bearbeitung        => false,
+      p_groesse            => '4 cl',
+      p_gebinde_groesse    => 6);
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('wiederholung_kasten', code);
+end;
+$wiederholung_kasten$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'wiederholung_kasten'), 'SK158',
+  'Anlegepfad mit Kasten 6 auf ein eingeschenktes Getraenk: SK158');
+
+-- ---------------------------------------------------------------------------
+-- ...4509 Klein: Eine juengere Quelle, die auf 0 Cent rundet. 9,90 vor acht
+-- Tagen ergibt 62; eine Flasche zu 7 Cent vor sieben Tagen ergaebe
+-- round(7 / 16) = 0 und schreibt nicht fort. glaspreis_herkunft liefert dann
+-- KEINE Zeile: Sie nennte sonst 0,07 als Flaschenpreis zu einem Preis von 62.
+-- ---------------------------------------------------------------------------
+
+do $klein$
+begin
+  set local role authenticated;
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004510'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 8),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004509","anzahl_gebinde":1,"preis_je_gebinde_cent":990,"gebinde_groesse":1}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004511'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 7),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004509","anzahl_gebinde":1,"preis_je_gebinde_cent":7,"gebinde_groesse":1}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  delete from herkunft;
+  insert into herkunft select * from public.glaspreis_herkunft();
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('klein', sqlstate || ' ' || sqlerrm);
+end;
+$klein$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'klein'), null,
+  'beide Einkaeufe Klein buchen');
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004509'), 62,
+  'eine juengere Flasche zu 7 Cent rundet auf 0 und schreibt nicht fort: 62 bleiben');
+insert into tap (zeile) select is(
+  (select count(*) from herkunft where artikel_id = '22222222-2222-4222-8222-000000004509'), 0::bigint,
+  'glaspreis_herkunft liefert dann keine Zeile, die Maske sagt "aus frueheren Einkaeufen"');
 
 -- ---------------------------------------------------------------------------
 -- ...4508 Gleicher Tag: zwei Einkaeufe am selben Lieferdatum in derselben

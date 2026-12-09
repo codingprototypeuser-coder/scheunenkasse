@@ -674,7 +674,7 @@ export const HILFE = {
         <li>
           Schnaps aus der Flasche: „Aus der Flasche eingeschenkt“ wählen und
           „Gläser je Flasche“ eintragen, etwa 16 Doppelte aus 0,7 l. Eine Flasche
-          bringt dann 16 Stück in den Bestand. Den Einkaufspreis je Glas rechnet
+          bringt dann 16 Stück in den Bestand. Den „Einkaufspreis je Glas“ rechnet
           die App aus dem Einkauf: 9,90 je Flasche durch 16 sind 0,62.
         </li>
         <li>
