@@ -516,6 +516,9 @@ describe('EinkaufNeu: Pfand am Getränk und „Bezahlt aus“ (Spez 3.79)', () =
   const SATZ_BEZAHLT_AUS = 'Bitte wählen, ob aus der Kasse oder aus dem Tresor bezahlt wurde.'
   const SATZ_KASSE =
     'Das Geld bitte auch unter „Geld ein- oder austragen“ als „Geld entnommen“ mit dem Zweck „Einkauf“ eintragen.'
+  /** Spez 3.81: „Bezahlt“ unter 0, das Geschaeft gibt Geld heraus. */
+  const SATZ_KASSE_HERAUS =
+    'Hier gibt das Geschäft Geld heraus. Das Geld bitte unter „Geld ein- oder austragen“ als „Geld eingelegt“ eintragen.'
   const SATZ_LEERGUT_NULL =
     'Kein Leergut zurückgegeben? Dann bei „Leergut zurück“ 0 eintragen, sonst lässt sich nicht ausrechnen, was bezahlt wurde.'
   const abgleichSatz = (cent: number) => `Aus dem Getränk gerechnet wären es ${formatCent(cent)}.`
@@ -937,6 +940,46 @@ describe('EinkaufNeu: Pfand am Getränk und „Bezahlt aus“ (Spez 3.79)', () =
       expect(screen.queryByText(SATZ_KASSE)).toBeNull()
       expect(gruppe.getAttribute('aria-describedby')).toBeNull()
       expect(screen.queryByText(SATZ_BEZAHLT_AUS)).toBeNull()
+    })
+
+    it('sagt bei „Kasse“ „als Geld eingelegt“, solange „Bezahlt“ unter 0 liegt (Spez 3.81)', async () => {
+      await baue()
+      const gruppe = screen.getByRole('group', { name: 'Bezahlt aus' })
+      // 16,00 Ware + 3,10 Pfand - 24,80 Leergut = -5,70: Das Geschaeft gibt Geld heraus.
+      zeile('b1', '1', '16,00')
+      fireEvent.change(pfandFeld(), { target: { value: '3,10' } })
+      fireEvent.change(leergutFeld(), { target: { value: '24,80' } })
+      waehleBezahltAus('Kasse')
+      expect(screen.getByText(SATZ_KASSE_HERAUS)).toBeDefined()
+      expect(screen.queryByText(SATZ_KASSE)).toBeNull()
+      expect(beschreibung(gruppe)).toBe(SATZ_KASSE_HERAUS)
+      // Genau 0 ist kein Herausgeben.
+      fireEvent.change(leergutFeld(), { target: { value: '19,10' } })
+      expect(screen.getByText(SATZ_KASSE)).toBeDefined()
+      expect(screen.queryByText(SATZ_KASSE_HERAUS)).toBeNull()
+      // Laesst sich „Bezahlt“ nicht ausrechnen, bleibt der Satz zur Entnahme.
+      fireEvent.change(leergutFeld(), { target: { value: '' } })
+      expect(beschreibung(gruppe)).toBe(SATZ_KASSE)
+      // Beim Tresor steht keiner von beiden.
+      fireEvent.change(leergutFeld(), { target: { value: '24,80' } })
+      waehleBezahltAus('Tresor')
+      expect(screen.queryByText(SATZ_KASSE_HERAUS)).toBeNull()
+      expect(screen.queryByText(SATZ_KASSE)).toBeNull()
+    })
+
+    it('sagt ohne fertige Position bei „Kasse“ den Satz zur Entnahme, auch bei Leergut (Spez 3.81)', async () => {
+      await baue()
+      const gruppe = screen.getByRole('group', { name: 'Bezahlt aus' })
+      // Keine Zeile fertig: „Bezahlt“ steht nicht da, also kein Herausgeben.
+      fireEvent.change(leergutFeld(), { target: { value: '3,00' } })
+      waehleBezahltAus('Kasse')
+      expect(screen.queryByText(/bezahlt:/)).toBeNull()
+      expect(screen.queryByText(SATZ_KASSE_HERAUS)).toBeNull()
+      expect(beschreibung(gruppe)).toBe(SATZ_KASSE)
+      // Erst mit einer fertigen Zeile unter dem Leergut wird es ein Herausgeben.
+      zeile('b1', '1', '1,00')
+      fireEvent.change(pfandFeld(), { target: { value: '0' } })
+      expect(screen.getByText(SATZ_KASSE_HERAUS)).toBeDefined()
     })
 
     it('schickt die Wahl mit und setzt sie nach dem Speichern zurück, das Geschäft bleibt', async () => {

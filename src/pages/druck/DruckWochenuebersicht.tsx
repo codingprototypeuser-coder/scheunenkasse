@@ -139,7 +139,12 @@ function Berichtsteile({ daten }: { daten: Wochenuebersicht }) {
                 </tr>
               </tfoot>
             </table>
-            <EinkaufSaetze summen={daten.einkaeufeSummen} entnommenEinkaufCent={daten.geld.jeZweck.einkauf} druck />
+            <EinkaufSaetze
+              summen={daten.einkaeufeSummen}
+              einkaeufe={daten.einkaeufe}
+              entnommenEinkaufCent={daten.geld.jeZweck.einkauf}
+              druck
+            />
           </>
         )}
       </section>

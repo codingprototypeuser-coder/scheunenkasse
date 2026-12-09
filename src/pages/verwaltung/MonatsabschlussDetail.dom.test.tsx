@@ -8,7 +8,7 @@ import { MonatsabschlussDetail } from './MonatsabschlussDetail'
 import type { Monatsabschluss, MonatsberichtDaten } from '../../auswertung/typen'
 import {
   MONAT_KOPF_EINKAEUFE_V5, einkaufBezahltAusText, einkaufBezahltText, einkaufLeergutText, einkaufPfandText,
-  einkaufSaetze, einkaufSummeBezahltText, einkaufSummeLeergutText, einkaufSummePfandText, einkaufTresorLueckeSatz,
+  einkaufHerausgegeben, einkaufSaetze, einkaufSummeBezahltText, einkaufSummeLeergutText, einkaufSummePfandText, einkaufTresorLueckeSatz,
   einkaufTresorZeile,
 } from '../../lib/monatsbericht'
 import type { MonatsberichtEinkaufSummen, MonatsberichtWareneingangZeile } from '../../lib/monatsbericht'
@@ -579,6 +579,16 @@ describe('MonatsabschlussDetail: Einkäufe ab Fassung 5 (Spez 3.80)', () => {
     bezahltCent: null, bezahltUnbekannt: 2, bezahltKasseCent: 0, bezahltTresorCent: null, ohneBezahltAus: 2,
   }
 
+  // Spez 3.81: ein Einkauf aus der Kasse, bei dem das Geschaeft 5,70 herausgibt
+  // (16,00 Ware + 3,10 Pfand - 24,80 Leergut). Saldo aus der Kasse 96,40,
+  // gebucht 102,10: die Entnahme fuer KASSE, also keine Abweichung.
+  const HERAUS = zeile('e6', '2026-08-25', 'Getränke Meier', 1600,
+    { pfandCent: 310, pfandUnvollstaendig: false, leergutCent: 2480, bezahltCent: -570, bezahltAus: 'kasse' })
+  const SUMMEN_HERAUS: MonatsberichtEinkaufSummen = {
+    anzahl: 2, wareCent: 11600, pfandCent: 670, pfandUnvollstaendig: 0, leergutCent: 2630, leergutFehlt: 0,
+    bezahltCent: 9640, bezahltUnbekannt: 0, bezahltKasseCent: 9640, bezahltTresorCent: 0, ohneBezahltAus: 0,
+  }
+
   const SUMMEN_NUR_ALT: MonatsberichtEinkaufSummen = {
     anzahl: 1, wareCent: 61240, pfandCent: null, pfandUnvollstaendig: 1, leergutCent: null, leergutFehlt: 1,
     bezahltCent: null, bezahltUnbekannt: 1, bezahltKasseCent: 0, bezahltTresorCent: 0, ohneBezahltAus: 1,
@@ -593,6 +603,18 @@ describe('MonatsabschlussDetail: Einkäufe ab Fassung 5 (Spez 3.80)', () => {
     'Lücken in der Mehrzahl': { zeilen: [ALT, LUECKE, LEERGUT], summen: SUMMEN_LUECKEN, entnommen: 0 },
     'nur ein Einkauf ohne „Bezahlt aus“': { zeilen: [ALT], summen: SUMMEN_NUR_ALT, entnommen: 2000 },
     'Entnahmen nicht lesbar (null)': { zeilen: [KASSE, TRESOR], summen: SUMMEN_KASSE_TRESOR, entnommen: null },
+    'Geschäft gibt Geld heraus (Spez 3.81)': { zeilen: [KASSE, HERAUS], summen: SUMMEN_HERAUS, entnommen: 10210 },
+    // Nur der Saldo entnommen: Abweichung mit der verglichenen Zahl.
+    'Geschäft gibt Geld heraus, nur der Saldo entnommen': { zeilen: [KASSE, HERAUS], summen: SUMMEN_HERAUS, entnommen: 9640 },
+    // Reihenfolge: der Satz zum Herausgegebenen vor „fehlt, woher das Geld kam“.
+    'Geschäft gibt Geld heraus, ein Einkauf ohne „Bezahlt aus“': {
+      zeilen: [ALT, HERAUS],
+      summen: {
+        ...SUMMEN_HERAUS, anzahl: 2, wareCent: 62840, pfandCent: null, pfandUnvollstaendig: 1, leergutCent: null,
+        leergutFehlt: 1, bezahltCent: null, bezahltUnbekannt: 1, bezahltKasseCent: -570, ohneBezahltAus: 1,
+      },
+      entnommen: 0,
+    },
   } satisfies Record<string, { zeilen: Zeile[]; summen: MonatsberichtEinkaufSummen; entnommen: number | null }>
 
   function zeige(teil: Partial<MonatsberichtDaten>) {
@@ -680,7 +702,7 @@ describe('MonatsabschlussDetail: Einkäufe ab Fassung 5 (Spez 3.80)', () => {
     fall(f)
 
     await screen.findByText(f.zeilen[0]!.lieferantBezeichnung)
-    expect(saetze()).toEqual(einkaufSaetze(f.summen, f.entnommen, true))
+    expect(saetze()).toEqual(einkaufSaetze(f.summen, f.entnommen, true, einkaufHerausgegeben(f.zeilen.map((w) => w.betraege!))))
     expect(saetze().length).toBeGreaterThan(0)
   })
 
@@ -699,13 +721,27 @@ describe('MonatsabschlussDetail: Einkäufe ab Fassung 5 (Spez 3.80)', () => {
     expect(block().querySelector(':scope > div > p')?.className).toContain('text-text-schwach')
   })
 
+  it('nennt das Herausgegebene statt einer Abweichung, wenn das Geschäft Geld herausgibt (Spez 3.81)', async () => {
+    fall(FAELLE['Geschäft gibt Geld heraus (Spez 3.81)'])
+
+    await screen.findByText('Getränke Meier')
+    expect(saetze()).toEqual([
+      '„Bezahlt“ ist Warenwert plus Pfand minus Leergut.',
+      `Davon aus der Kasse ${formatCent(9640)}, aus dem Tresor ${formatCent(0)}.`,
+      `Als „Entnommen · Einkauf“ gebucht: ${formatCent(10210)}.`,
+      `Bei 1 Einkauf aus der Kasse hat das Geschäft ${formatCent(570)} herausgegeben. ` +
+        'Das Geld bitte unter „Geld ein- oder austragen“ als „Geld eingelegt“ eintragen; der Abgleich prüft das nicht.',
+    ])
+    expect(within(block()).queryByText(/weichen um/)).toBeNull()
+  })
+
   it('nennt ohne Einkauf eine gebuchte Entnahme mit Zweck „Einkauf“ unter dem Leerzustand, wie das PDF', async () => {
     zeige({ wareneingaenge: [], einkaeufeSummen: SUMMEN_LEER, entnahmenEinkaufCent: 4250 })
 
     expect(await screen.findByText('Keine Einkäufe in diesem Monat')).toBeDefined()
     expect(within(block()).getByText('In diesem Monat wurde kein Einkauf gespeichert.')).toBeDefined()
     expect(within(block()).queryByRole('table')).toBeNull()
-    expect(saetze()).toEqual(einkaufSaetze(SUMMEN_LEER, 4250, false))
+    expect(saetze()).toEqual(einkaufSaetze(SUMMEN_LEER, 4250, false, einkaufHerausgegeben([])))
     expect(saetze()).toHaveLength(2)
     expect(screen.queryByText(TRESOR_ZEILE)).toBeNull()
   })
@@ -715,7 +751,7 @@ describe('MonatsabschlussDetail: Einkäufe ab Fassung 5 (Spez 3.80)', () => {
 
     expect(await screen.findByText('Keine Einkäufe in diesem Monat')).toBeDefined()
     expect(saetze()).toEqual([])
-    expect(einkaufSaetze(SUMMEN_LEER, entnommen, false)).toEqual([])
+    expect(einkaufSaetze(SUMMEN_LEER, entnommen, false, einkaufHerausgegeben([]))).toEqual([])
   })
 
   it('setzt „Für Einkäufe aus dem Tresor bezahlt“ als eigene Zeile direkt unter „Insgesamt in den Tresor“', async () => {

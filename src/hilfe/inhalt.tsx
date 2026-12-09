@@ -351,7 +351,9 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
         Auch die Monatsabrechnung zeigt diese Zahlen, ein älterer Stand nicht.
         Dort steht unter „In den Tresor“ zusätzlich „Für Einkäufe aus dem Tresor
         bezahlt“, sobald ein Einkauf „Bezahlt aus“ trägt: Geld, das aus dem
-        Tresor herausging, kein Teil von „Insgesamt in den Tresor“.
+        Tresor herausging, kein Teil von „Insgesamt in den Tresor“. Ist
+        „Bezahlt“ kleiner als 0, gibt das Geschäft Geld heraus; bei einem
+        Einkauf aus der Kasse gehört es als „Geld eingelegt“ in die Kasse.
       </>
     ),
   },

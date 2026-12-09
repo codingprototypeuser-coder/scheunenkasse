@@ -111,7 +111,7 @@ function EinkaeufeAbFassung5({
           </tr>
         </tfoot>
       </table>
-      <EinkaufSaetze summen={summen} entnommenEinkaufCent={entnommenCent} druck />
+      <EinkaufSaetze summen={summen} einkaeufe={zeilen.map((w) => w.betraege)} entnommenEinkaufCent={entnommenCent} druck />
     </>
   )
 }

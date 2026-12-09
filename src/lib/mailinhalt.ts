@@ -56,7 +56,7 @@ import { formatCent, unterschiedText } from './money.ts'
 import {
   BEZAHLQUELLE_NAME, MONAT_KOPF_ABRECHNUNGEN, MONAT_KOPF_EINKAEUFE_V5, MONAT_KOPF_LIEFERUNGEN, MONAT_KOPF_PAUSCHALEN,
   MONAT_LEER_ABRECHNUNGEN, MONAT_LEER_LIEFERUNGEN, MONAT_LEER_PAUSCHALEN, MONAT_SUMMEN_EINKAEUFE_V5, berichtDatenAusRoh,
-  berichtHinweise, einkaeufeAbFassung5, einkaufBezahltAusText, einkaufBezahltText, einkaufLeergutText, einkaufPfandText, einkaufSaetze,
+  berichtHinweise, einkaeufeAbFassung5, einkaufBezahltAusText, einkaufBezahltText, einkaufHerausgegeben, einkaufLeergutText, einkaufPfandText, einkaufSaetze,
   einkaufSummeBezahltText, einkaufSummeLeergutText, einkaufSummePfandText, einkaufTresorLueckeSatz, einkaufTresorZeile,
 } from './monatsbericht.ts'
 import type {
@@ -609,7 +609,8 @@ function einkaeufeFassung5(
   { summen, zeilen }: { summen: MonatsberichtEinkaufSummen; zeilen: MonatsberichtEinkaufZeileV5[] },
 ): Teil[] {
   const mitEinkaeufen = zeilen.length > 0
-  const saetze = einkaufSaetze(summen, b.entnahmenEinkaufCent, mitEinkaeufen).map(satz)
+  const herausgegeben = einkaufHerausgegeben(zeilen.map((w) => w.betraege))
+  const saetze = einkaufSaetze(summen, b.entnahmenEinkaufCent, mitEinkaeufen, herausgegeben).map(satz)
   if (!mitEinkaeufen) return [satz(MONAT_LEER_LIEFERUNGEN), ...saetze]
   // In der Folge von MONAT_SUMMEN_EINKAEUFE_V5: Warenwert, Pfand, Leergut, Bezahlt.
   const summenwerte = [

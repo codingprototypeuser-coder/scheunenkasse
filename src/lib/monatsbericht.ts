@@ -691,8 +691,8 @@ export const MONAT_LEER_BESTAND = 'Keine Bestandsveränderung in diesem Monat'
 //   die Bausteine der Wochenuebersicht mit <Betrag>
 //   (src/pages/verwaltung/wochenuebersichtTeile.tsx, Spez 3.79); die liegen
 //   unter pages/ und sind von hier nicht erreichbar. EinkaufSaetze dort nimmt
-//   von hier die Bedingungen (einkaufMitBezahltAus, einkaufAbweichungCent),
-//   seine Woerter sind eigene. Wortgleich mit einkaufSaetze halten beide die
+//   von hier die Bedingungen und Zahlen (einkaufMitBezahltAus,
+//   einkaufAbweichungCent, einkaufHerausgegeben), seine Woerter sind eigene. Wortgleich mit einkaufSaetze halten beide die
 //   Tests der Monatsseiten (MonatsabschlussDetail.dom.test.tsx,
 //   Druckseiten.dom.test.tsx), nicht der Code.
 // - Mail (src/lib/mailinhalt.ts), Teiltext und CSV (src/auswertung/) nehmen
@@ -841,6 +841,44 @@ export function einkaufMitBezahltAus(s: Pick<MonatsberichtEinkaufSummen, 'anzahl
   return s.ohneBezahltAus < s.anzahl
 }
 
+/** Was einkaufHerausgegeben von einem Einkauf braucht: die Woche reicht ihre Zeilen, der Monat deren `betraege`. */
+export interface EinkaufBezahltKern {
+  bezahltCent: number | null
+  bezahltAus: MonatsberichtBezahlquelle | null
+}
+
+/** Einkaeufe aus der Kasse, bei denen das Geschaeft Geld herausgab, und der Betrag ohne Vorzeichen. */
+export interface EinkaufHerausgegeben {
+  anzahl: number
+  cent: number
+}
+
+/**
+ * Die Einkaeufe aus der Kasse mit ausgerechnetem „Bezahlt“ unter 0 (Spez
+ * 3.81): mehr Leergut zurueck als Ware und Pfand, das Geschaeft gibt also
+ * Geld heraus, und das gehoert als „Geld eingelegt“ in die Kasse. Eine
+ * Einlage hat keinen Zweck, der Abgleich kennt sie also nicht; deshalb
+ * rechnet einkaufAbweichungCent diese Einkaeufe heraus, und einkaufSaetze
+ * nennt den Betrag. Aus dem Tresor oder ohne „Bezahlt aus“ zaehlt nichts:
+ * Dort gibt es keinen Abgleich.
+ *
+ * Gerechnet aus den Zeilen der Tabelle, nicht aus den Summen der Datenbank:
+ * So braucht es weder eine Migration noch eine neue Fassung des Berichts,
+ * und eine gespeicherte Fassung 5 traegt `bezahlt_cent` und `bezahlt_aus`
+ * schon je Einkauf.
+ */
+export function einkaufHerausgegeben(einkaeufe: readonly EinkaufBezahltKern[]): EinkaufHerausgegeben {
+  let anzahl = 0
+  let cent = 0
+  for (const e of einkaeufe) {
+    if (e.bezahltAus === 'kasse' && e.bezahltCent !== null && e.bezahltCent < 0) {
+      anzahl += 1
+      cent -= e.bezahltCent
+    }
+  }
+  return { anzahl, cent }
+}
+
 /**
  * Der Betrag, um den das aus der Kasse Bezahlte und „Entnommen · Einkauf“
  * voneinander abweichen, ohne Vorzeichen; null, wenn kein Satz dazu gehoert.
@@ -848,25 +886,65 @@ export function einkaufMitBezahltAus(s: Pick<MonatsberichtEinkaufSummen, 'anzahl
  * ist und die Entnahmen bekannt sind; sonst waere jede Zahl ein Raten. Mit
  * Einkaeufen gerechnet; ohne Einkauf ist die Abweichung die ganze Entnahme
  * (einkaufSaetze).
+ *
+ * Seit 3.81 ohne die Einkaeufe, bei denen das Geschaeft Geld herausgab:
+ * Verglichen wird `bezahltKasseCent` (der Saldo, samt dieser Einkaeufe) plus
+ * `herausgegebenCent` (einkaufHerausgegeben), also die Einkaeufe aus der
+ * Kasse mit „Bezahlt“ ab 0. Sonst meldete der Satz einen Fehler, den kein
+ * Eintrag behebt: Eine Entnahme nimmt keinen negativen Betrag an.
+ * Pflichtparameter, damit kein Aufrufer ihn vergisst.
  */
 export function einkaufAbweichungCent(
   s: Pick<MonatsberichtEinkaufSummen, 'ohneBezahltAus' | 'bezahltKasseCent'>,
   entnommenCent: number | null,
+  herausgegebenCent: number,
 ): number | null {
-  const kasse = s.bezahltKasseCent
-  if (entnommenCent === null || s.ohneBezahltAus !== 0 || kasse === null || kasse === entnommenCent) return null
+  if (entnommenCent === null || s.ohneBezahltAus !== 0 || s.bezahltKasseCent === null) return null
+  const kasse = s.bezahltKasseCent + herausgegebenCent
+  if (kasse === entnommenCent) return null
   return Math.abs(kasse - entnommenCent)
+}
+
+/**
+ * Der Satz, wenn bei Einkaeufen aus der Kasse das Geschaeft Geld herausgab
+ * (Spez 3.81), oder null ohne solchen Einkauf. Der Betrag ohne Vorzeichen.
+ * Fuer das PDF; am Bildschirm setzt der Baustein Herausgegeben
+ * (wochenuebersichtTeile.tsx) denselben Wortlaut mit <Betrag>, und die Tests
+ * der Monatsseiten halten beide gleich.
+ */
+export function einkaufHerausgegebenSatz(h: EinkaufHerausgegeben): string | null {
+  if (h.anzahl <= 0) return null
+  const wer =
+    h.anzahl === 1
+      ? `Bei 1 Einkauf aus der Kasse hat das Geschäft ${formatCent(h.cent)} herausgegeben.`
+      : `Bei ${h.anzahl} Einkäufen aus der Kasse hat das Geschäft zusammen ${formatCent(h.cent)} herausgegeben.`
+  return `${wer} Das Geld bitte unter „Geld ein- oder austragen“ als „Geld eingelegt“ eintragen; der Abgleich prüft das nicht.`
 }
 
 function gebuchtSatz(entnommenCent: number): string {
   return `Als „Entnommen · Einkauf“ gebucht: ${formatCent(entnommenCent)}.`
 }
 
+const ABWEICHUNG_VIELLEICHT =
+  'Vielleicht fehlt ein Einkauf oder ein Eintrag unter „Geld ein- oder austragen“, oder einer liegt in einem ' +
+  'anderen Zeitraum.'
+
 function abweichungSatz(cent: number): string {
+  return `Aus der Kasse bezahlt und „Entnommen · Einkauf“ weichen um ${formatCent(cent)} voneinander ab. ${ABWEICHUNG_VIELLEICHT}`
+}
+
+/**
+ * Die Abweichung, wenn zugleich bei Einkaeufen aus der Kasse Geld
+ * herausgegeben wurde (Spez 3.81): Verglichen wird dann nicht der Saldo aus
+ * „Davon aus der Kasse …“, sondern der Saldo plus dem Herausgegebenen.
+ * Hiesse der Satz weiter „Aus der Kasse bezahlt …“, stuenden bei einer
+ * Netto-Buchung zwei gleiche Betraege da, und der Satz behauptete, sie
+ * wichen ab. Deshalb nennt er die verglichene Zahl (`kasseCent`).
+ */
+function abweichungOhneHerausgegebenSatz(kasseCent: number, cent: number): string {
   return (
-    `Aus der Kasse bezahlt und „Entnommen · Einkauf“ weichen um ${formatCent(cent)} voneinander ab. ` +
-    'Vielleicht fehlt ein Einkauf oder ein Eintrag unter „Geld ein- oder austragen“, oder einer liegt in einem ' +
-    'anderen Zeitraum.'
+    `Ohne die Einkäufe, bei denen das Geschäft Geld herausgab, wurden aus der Kasse ${formatCent(kasseCent)} ` +
+    `bezahlt; das weicht von „Entnommen · Einkauf“ um ${formatCent(cent)} ab. ${ABWEICHUNG_VIELLEICHT}`
   )
 }
 
@@ -876,8 +954,10 @@ function abweichungSatz(cent: number): string {
  *
  * MIT Einkaeufen: die Erklaerung von „Bezahlt“; „Davon aus der Kasse …, aus
  * dem Tresor ….“ nur nach einkaufMitBezahltAus; „Als „Entnommen · Einkauf“
- * gebucht: ….“; die Zaehlsaetze, wo etwas fehlt; die Abweichung nach
- * einkaufAbweichungCent.
+ * gebucht: ….“; der Satz zum Herausgegebenen (einkaufHerausgegebenSatz, Spez
+ * 3.81), auch wenn anderswo etwas fehlt; die Zaehlsaetze, wo etwas fehlt; die
+ * Abweichung nach einkaufAbweichungCent. `herausgegeben` kommt aus
+ * einkaufHerausgegeben ueber dieselben Einkaeufe wie die Tabelle.
  *
  * OHNE Einkauf: nichts, solange nichts entnommen ist; sonst „gebucht“ und die
  * Abweichung ueber die ganze Entnahme (der Kassenanteil ist dann 0). Ob es
@@ -891,6 +971,7 @@ export function einkaufSaetze(
   summen: MonatsberichtEinkaufSummen,
   entnommenCent: number | null,
   mitEinkaeufen: boolean,
+  herausgegeben: EinkaufHerausgegeben,
 ): string[] {
   if (!mitEinkaeufen) {
     if (entnommenCent === null || entnommenCent <= 0) return []
@@ -904,14 +985,20 @@ export function einkaufSaetze(
     )
   }
   if (entnommenCent !== null) saetze.push(gebuchtSatz(entnommenCent))
+  const heraus = einkaufHerausgegebenSatz(herausgegeben)
+  if (heraus !== null) saetze.push(heraus)
   if (summen.ohneBezahltAus > 0) saetze.push(einkaufOhneBezahltAusSatz(summen.ohneBezahltAus))
   if (summen.bezahltUnbekannt > 0) {
     saetze.push(
       `${beiEinkaeufen(summen.bezahltUnbekannt)} fehlt Pfand oder Leergut; dort lässt sich „Bezahlt“ nicht ausrechnen.`,
     )
   }
-  const abweichung = einkaufAbweichungCent(summen, entnommenCent)
-  if (abweichung !== null) saetze.push(abweichungSatz(abweichung))
+  const abweichung = einkaufAbweichungCent(summen, entnommenCent, herausgegeben.cent)
+  if (abweichung !== null) {
+    // Die Abweichung setzt einen bekannten Kassenanteil voraus (einkaufAbweichungCent).
+    const kasse = (summen.bezahltKasseCent ?? 0) + herausgegeben.cent
+    saetze.push(herausgegeben.anzahl > 0 ? abweichungOhneHerausgegebenSatz(kasse, abweichung) : abweichungSatz(abweichung))
+  }
   return saetze
 }
 

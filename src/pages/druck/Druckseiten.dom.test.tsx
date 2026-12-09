@@ -7,7 +7,7 @@ import { AppError } from '../../lib/errors'
 import { formatCent } from '../../lib/money'
 import {
   MONAT_KOPF_EINKAEUFE_V5, MONAT_KOPF_LIEFERUNGEN, MONAT_LEER_LIEFERUNGEN, einkaufBezahltAusText, einkaufBezahltText,
-  einkaufLeergutText, einkaufPfandText, einkaufSaetze, einkaufSummeBezahltText, einkaufSummeLeergutText,
+  einkaufLeergutText, einkaufPfandText, einkaufHerausgegeben, einkaufSaetze, einkaufSummeBezahltText, einkaufSummeLeergutText,
   einkaufSummePfandText, einkaufTresorLueckeSatz, einkaufTresorZeile,
 } from '../../lib/monatsbericht'
 import type { MonatsberichtDaten, MonatsberichtEinkaufSummen, MonatsberichtWareneingangZeile } from '../../lib/monatsbericht'
@@ -412,7 +412,7 @@ describe('DruckMonatsabschluss', () => {
         'Summe', formatCent(15000), formatCent(360), formatCent(150), formatCent(15210), '',
       ])
       // KONSISTENZ mit dem PDF der Mail.
-      expect(saetze()).toEqual(einkaufSaetze(SUMMEN_KASSE_TRESOR, 1500, true))
+      expect(saetze()).toEqual(einkaufSaetze(SUMMEN_KASSE_TRESOR, 1500, true, einkaufHerausgegeben([KASSE, TRESOR].map((w) => w.betraege!))))
       expect(saetze()).toHaveLength(4)
       // Auf dem Blatt in voller Schriftfarbe.
       expect(block().querySelector(':scope > div > p')?.className ?? '').not.toContain('text-text-schwach')
@@ -432,7 +432,7 @@ describe('DruckMonatsabschluss', () => {
         'Summe', formatCent(73240), einkaufSummePfandText(SUMMEN_LUECKEN), einkaufSummeLeergutText(SUMMEN_LUECKEN),
         einkaufSummeBezahltText(SUMMEN_LUECKEN), '',
       ])
-      expect(saetze()).toEqual(einkaufSaetze(SUMMEN_LUECKEN, 0, true))
+      expect(saetze()).toEqual(einkaufSaetze(SUMMEN_LUECKEN, 0, true, einkaufHerausgegeben([ALT, LUECKE].map((w) => w.betraege!))))
       const zeileTresor = screen.getByText(TRESOR_ZEILE)
       expect(zeileTresor.textContent).toBe(einkaufTresorZeile(SUMMEN_LUECKEN))
       expect(zeileTresor.textContent).toBe('Für Einkäufe aus dem Tresor bezahlt: unbekannt')
@@ -450,12 +450,32 @@ describe('DruckMonatsabschluss', () => {
       expect(zeileTresor.previousElementSibling).toBe(screen.getByText(/Insgesamt in den Tresor/).closest('p'))
     })
 
+    it('druckt das Herausgegebene statt einer Abweichung (Spez 3.81)', async () => {
+      const HERAUS = zeile('e6', '2026-08-25', 'Getränke Meier', 1600,
+        { pfandCent: 310, pfandUnvollstaendig: false, leergutCent: 2480, bezahltCent: -570, bezahltAus: 'kasse' })
+      const SUMMEN_HERAUS: MonatsberichtEinkaufSummen = {
+        anzahl: 2, wareCent: 11600, pfandCent: 670, pfandUnvollstaendig: 0, leergutCent: 2630, leergutFehlt: 0,
+        bezahltCent: 9640, bezahltUnbekannt: 0, bezahltKasseCent: 9640, bezahltTresorCent: 0, ohneBezahltAus: 0,
+      }
+      zeigen({ wareneingaenge: [KASSE, HERAUS], einkaeufeSummen: SUMMEN_HERAUS, entnahmenEinkaufCent: 10210 })
+
+      await screen.findByRole('table', { name: 'Einkäufe' })
+      expect(saetze()).toEqual([
+        '„Bezahlt“ ist Warenwert plus Pfand minus Leergut.',
+        `Davon aus der Kasse ${formatCent(9640)}, aus dem Tresor ${formatCent(0)}.`,
+        `Als „Entnommen · Einkauf“ gebucht: ${formatCent(10210)}.`,
+        `Bei 1 Einkauf aus der Kasse hat das Geschäft ${formatCent(570)} herausgegeben. ` +
+          'Das Geld bitte unter „Geld ein- oder austragen“ als „Geld eingelegt“ eintragen; der Abgleich prüft das nicht.',
+      ])
+      expect(saetze()).toEqual(einkaufSaetze(SUMMEN_HERAUS, 10210, true, einkaufHerausgegeben([KASSE, HERAUS].map((w) => w.betraege!))))
+    })
+
     it('druckt ohne Einkauf den Leersatz und darunter die gebuchte Entnahme mit Zweck „Einkauf“', async () => {
       zeigen({ wareneingaenge: [], einkaeufeSummen: SUMMEN_LEER, entnahmenEinkaufCent: 4250 })
 
       expect(await screen.findByText(MONAT_LEER_LIEFERUNGEN)).toBeDefined()
       expect(screen.queryByRole('table', { name: 'Einkäufe' })).toBeNull()
-      expect(saetze()).toEqual(einkaufSaetze(SUMMEN_LEER, 4250, false))
+      expect(saetze()).toEqual(einkaufSaetze(SUMMEN_LEER, 4250, false, einkaufHerausgegeben([])))
       expect(saetze()).toHaveLength(2)
       expect(screen.queryByText(TRESOR_ZEILE)).toBeNull()
     })
@@ -464,7 +484,7 @@ describe('DruckMonatsabschluss', () => {
       zeigen({ wareneingaenge: [KASSE, TRESOR], einkaeufeSummen: SUMMEN_KASSE_TRESOR, entnahmenEinkaufCent: null })
 
       await screen.findByRole('table', { name: 'Einkäufe' })
-      expect(saetze()).toEqual(einkaufSaetze(SUMMEN_KASSE_TRESOR, null, true))
+      expect(saetze()).toEqual(einkaufSaetze(SUMMEN_KASSE_TRESOR, null, true, einkaufHerausgegeben([KASSE, TRESOR].map((w) => w.betraege!))))
       expect(saetze().some((satz) => satz?.includes('Entnommen'))).toBe(false)
     })
 
@@ -739,6 +759,35 @@ describe('DruckWochenuebersicht', () => {
       )
     },
   )
+
+  it('druckt das Herausgegebene statt einer Abweichung (Spez 3.81)', async () => {
+    vi.mocked(ladeWochenuebersicht).mockResolvedValue({
+      ...WOCHE,
+      geld: { ...WOCHE.geld, entnahmeCent: 13710, jeZweck: { ...WOCHE.geld.jeZweck, einkauf: 10210 } },
+      einkaeufe: [
+        { id: 'e2', lieferdatum: '2026-11-19', lieferant: 'Brauerei Huber', summeCent: 10000,
+          pfandCent: 360, pfandUnvollstaendig: false, leergutCent: 150, bezahltCent: 10210, bezahltAus: 'kasse' },
+        { id: 'e9', lieferdatum: '2026-11-20', lieferant: 'Getränke Meier', summeCent: 1600,
+          pfandCent: 310, pfandUnvollstaendig: false, leergutCent: 2480, bezahltCent: -570, bezahltAus: 'kasse' },
+      ],
+      einkaeufeSummeCent: 11600,
+      einkaeufeSummen: {
+        anzahl: 2, wareCent: 11600, pfandCent: 670, pfandUnvollstaendig: 0, leergutCent: 2630, leergutFehlt: 0,
+        bezahltCent: 9640, bezahltUnbekannt: 0, bezahltKasseCent: 9640, bezahltTresorCent: 0, ohneBezahltAus: 0,
+      },
+    })
+    zeigen('?von=2026-11-16&bis=2026-11-22')
+
+    await screen.findByRole('table', { name: 'Einkäufe' })
+    const block = screen.getByRole('heading', { name: 'Einkäufe' }).closest('section') as HTMLElement
+    expect(Array.from(block.querySelectorAll('p')).map((p) => p.textContent)).toEqual([
+      '„Bezahlt“ ist Warenwert plus Pfand minus Leergut.',
+      `Davon aus der Kasse ${formatCent(9640)}, aus dem Tresor ${formatCent(0)}.`,
+      `Als „Entnommen · Einkauf“ gebucht: ${formatCent(10210)}.`,
+      `Bei 1 Einkauf aus der Kasse hat das Geschäft ${formatCent(570)} herausgegeben. ` +
+        'Das Geld bitte unter „Geld ein- oder austragen“ als „Geld eingelegt“ eintragen; der Abgleich prüft das nicht.',
+    ])
+  })
 
   it('zeigt den Fehlersatz der Funktion', async () => {
     vi.mocked(ladeWochenuebersicht).mockRejectedValue(

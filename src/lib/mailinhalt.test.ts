@@ -452,6 +452,11 @@ function tabelleIn(teile: Teil[]): { kopf: string[]; zeilen: string[][] } {
   return tabelle
 }
 
+/** Der Satz zum Herausgegebenen fuer den Einkauf vom 26.11. aus BERICHT_V5 (Spez 3.81). */
+const HERAUS_2100 =
+  `Bei 1 Einkauf aus der Kasse hat das Geschäft ${formatCent(2100)} herausgegeben. ` +
+  'Das Geld bitte unter „Geld ein- oder austragen“ als „Geld eingelegt“ eintragen; der Abgleich prüft das nicht.'
+
 function saetze(teile: Teil[]): string[] {
   return teile.flatMap((t) => (t.art === 'satz' ? [t.text] : []))
 }
@@ -510,6 +515,25 @@ describe('Blatt der Monatsabrechnung in Fassung 5 (Spez 3.80)', () => {
     expect(saetze(abschnitt(abweichung, 'Summen'))).toEqual([`${EINKAUF_TRESOR_TITEL}: ${formatCent(-2100)}`])
   })
 
+  it('nennt das Herausgegebene statt einer Abweichung, wenn das Geschäft bei einem Einkauf aus der Kasse Geld herausgibt (Spez 3.81)', () => {
+    // Kasse: 209,10 und -21,00, Saldo 188,10; gebucht 209,10, die Entnahme fuer den ersten Einkauf.
+    const heraus = blattVon(mailinhalt(monatMit({
+      ...BERICHT_V5,
+      wareneingaenge: [BERICHT_V5.wareneingaenge[0], BERICHT_V5.wareneingaenge[3]],
+      einkaeufe_summen: {
+        anzahl: 2, ware_cent: 20190, pfand_cent: 3420, pfand_unvollstaendig: 0, leergut_cent: 4800, leergut_fehlt: 0,
+        bezahlt_cent: 18810, bezahlt_unbekannt: 0, bezahlt_kasse_cent: 18810, bezahlt_tresor_cent: 0, ohne_bezahlt_aus: 0,
+      },
+      entnahmen_einkauf_cent: 20910,
+    }), APP_URL))
+    expect(saetze(abschnitt(heraus, 'Einkäufe'))).toEqual([
+      '„Bezahlt“ ist Warenwert plus Pfand minus Leergut.',
+      `Davon aus der Kasse ${formatCent(18810)}, aus dem Tresor ${formatCent(0)}.`,
+      `Als „Entnommen · Einkauf“ gebucht: ${formatCent(20910)}.`,
+      HERAUS_2100,
+    ])
+  })
+
   it('laesst die Tresorzeile ohne Einkauf weg und wenn kein Einkauf „Bezahlt aus“ traegt', () => {
     expect(paare(abschnitt(ohneEinkauf, 'Summen')).at(-1)?.[0]).toBe('Insgesamt in den Tresor')
     expect(saetze(abschnitt(ohneEinkauf, 'Summen'))).toEqual([])
@@ -554,6 +578,8 @@ describe('Blatt der Monatsabrechnung in Fassung 5 (Spez 3.80)', () => {
       { art: 'satz', text: '„Bezahlt“ ist Warenwert plus Pfand minus Leergut.' },
       { art: 'satz', text: `Davon aus der Kasse ${formatCent(18810)}, aus dem Tresor unbekannt.` },
       { art: 'satz', text: `Als „Entnommen · Einkauf“ gebucht: ${formatCent(20000)}.` },
+      // Spez 3.81: Der Einkauf vom 26.11. aus der Kasse hat Bezahlt -21,00.
+      { art: 'satz', text: HERAUS_2100 },
       { art: 'satz', text: 'Bei 1 Einkauf fehlt, woher das Geld kam.' },
       { art: 'satz', text: 'Bei 2 Einkäufen fehlt Pfand oder Leergut; dort lässt sich „Bezahlt“ nicht ausrechnen.' },
     ])

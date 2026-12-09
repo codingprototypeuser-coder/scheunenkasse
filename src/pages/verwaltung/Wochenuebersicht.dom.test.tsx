@@ -587,6 +587,62 @@ describe('Wochenuebersicht: Einkaeufe', () => {
     ])
   })
 
+  // Spez 3.81: Gibt das Geschaeft bei einem Einkauf aus der Kasse Geld heraus,
+  // ist das keine Abweichung; der Satz nennt den Betrag.
+  it('nennt das Herausgegebene statt einer Abweichung, wenn das Geschäft Geld herausgibt', async () => {
+    // 16,00 Ware + 3,10 Pfand - 24,80 Leergut = -5,70; keine Entnahme gebucht.
+    geladen().mockResolvedValue(nurKasse(0, { summeCent: 1600, pfandCent: 310, leergutCent: 2480, bezahltCent: -570 }))
+
+    await bereit()
+
+    expect(saetze()).toEqual([
+      SATZ_BEZAHLT,
+      `Davon aus der Kasse ${formatCent(-570)}, aus dem Tresor ${formatCent(0)}.`,
+      `Als „Entnommen · Einkauf“ gebucht: ${formatCent(0)}.`,
+      `Bei 1 Einkauf aus der Kasse hat das Geschäft ${formatCent(570)} herausgegeben. ` +
+        'Das Geld bitte unter „Geld ein- oder austragen“ als „Geld eingelegt“ eintragen; der Abgleich prüft das nicht.',
+    ])
+  })
+
+  it('rechnet die Abweichung ohne den Einkauf, bei dem das Geschäft Geld herausgab', async () => {
+    const heraus: WochenEinkauf = { ...KASSE, id: 'e9', lieferant: 'Getränke Meier', summeCent: 1600, pfandCent: 310, leergutCent: 2480, bezahltCent: -570 }
+    const woche = (entnommen: number) => daten({
+      geld: { ...daten().geld, entnahmeCent: entnommen, jeZweck: { ...daten().geld.jeZweck, einkauf: entnommen } },
+      einkaeufe: [KASSE, heraus],
+      einkaeufeSummeCent: 11600,
+      einkaeufeSummen: {
+        anzahl: 2, wareCent: 11600, pfandCent: 670, pfandUnvollstaendig: 0, leergutCent: 2630, leergutFehlt: 0,
+        bezahltCent: 9640, bezahltUnbekannt: 0, bezahltKasseCent: 9640, bezahltTresorCent: 0, ohneBezahltAus: 0,
+      },
+    })
+    // Entnommen fuer KASSE: 102,10. Keine Abweichung.
+    geladen().mockResolvedValue(woche(10210))
+    await bereit()
+    expect(saetze().some((satz) => satz?.includes('weichen um'))).toBe(false)
+    expect(saetze()).toContain(`Als „Entnommen · Einkauf“ gebucht: ${formatCent(10210)}.`)
+  })
+
+  it('meldet weiter eine Abweichung, wenn nur der Saldo entnommen wurde', async () => {
+    const heraus: WochenEinkauf = { ...KASSE, id: 'e9', lieferant: 'Getränke Meier', summeCent: 1600, pfandCent: 310, leergutCent: 2480, bezahltCent: -570 }
+    geladen().mockResolvedValue(daten({
+      geld: { ...daten().geld, entnahmeCent: 9640, jeZweck: { ...daten().geld.jeZweck, einkauf: 9640 } },
+      einkaeufe: [KASSE, heraus],
+      einkaeufeSummeCent: 11600,
+      einkaeufeSummen: {
+        anzahl: 2, wareCent: 11600, pfandCent: 670, pfandUnvollstaendig: 0, leergutCent: 2630, leergutFehlt: 0,
+        bezahltCent: 9640, bezahltUnbekannt: 0, bezahltKasseCent: 9640, bezahltTresorCent: 0, ohneBezahltAus: 0,
+      },
+    }))
+    await bereit()
+    // Mit der verglichenen Zahl: Darueber stehen Saldo und Entnahme gleich (96,40).
+    expect(saetze().at(-1)).toBe(
+      `Ohne die Einkäufe, bei denen das Geschäft Geld herausgab, wurden aus der Kasse ${formatCent(10210)} ` +
+        `bezahlt; das weicht von „Entnommen · Einkauf“ um ${formatCent(570)} ab. ` +
+        'Vielleicht fehlt ein Einkauf oder ein Eintrag unter „Geld ein- oder austragen“, oder einer liegt in einem anderen Zeitraum.',
+    )
+    expect(saetze()).not.toContain(abweichung(570))
+  })
+
   it('schweigt zur Abweichung, wenn der Kassenanteil unbekannt ist', async () => {
     const ohneBezahlt = nurKasse(5000, { pfandCent: 360, pfandUnvollstaendig: true, bezahltCent: null })
     geladen().mockResolvedValue({

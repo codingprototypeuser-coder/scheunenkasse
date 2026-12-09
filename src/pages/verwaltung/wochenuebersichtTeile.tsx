@@ -3,7 +3,8 @@ import { ENTNAHMEZWECKE } from '../../abschluss/saetze'
 import type { WochenEinkauf, WochenEinkaufSummen, Wochenuebersicht } from '../../auswertung/typen'
 import { PAUSCHALEN_TITEL } from '../../lib/bargeldtext'
 import { BEZAHLQUELLE_NAME } from '../../lib/bezahlquelle'
-import { einkaufAbweichungCent, einkaufMitBezahltAus } from '../../lib/monatsbericht'
+import { einkaufAbweichungCent, einkaufHerausgegeben, einkaufMitBezahltAus } from '../../lib/monatsbericht'
+import type { EinkaufBezahltKern, EinkaufHerausgegeben } from '../../lib/monatsbericht'
 
 /**
  * Was Bildschirm und Druck der Wochenuebersicht wortgleich zeigen: der
@@ -20,8 +21,9 @@ import { einkaufAbweichungCent, einkaufMitBezahltAus } from '../../lib/monatsber
  * src/data/auswertung.test.ts). Das PDF der Monatsmail erreicht diese Datei
  * nicht; es sagt dieselben Saetze aus src/lib/monatsbericht.ts
  * (einkaufSaetze), und die Tests der Monatsseiten halten beide gleich. Die
- * Bedingungen der Saetze kommen von dort (einkaufMitBezahltAus,
- * einkaufAbweichungCent), damit Woche, Monat und PDF dieselbe Regel lesen.
+ * Bedingungen und Zahlen der Saetze kommen von dort (einkaufMitBezahltAus,
+ * einkaufAbweichungCent, einkaufHerausgegeben), damit Woche, Monat und PDF
+ * dieselbe Regel lesen.
  *
  * Unter src/pages/ und nicht unter src/auswertung/, weil der Geldblock die
  * Zwecke aus src/abschluss/ braucht und eine Domaene keine andere importiert.
@@ -136,12 +138,48 @@ function beiEinkaeufen(anzahl: number): string {
  * Einkauf fehlen (mehr entnommen als bezahlt) oder eine Entnahme (mehr
  * bezahlt als entnommen), und beides kann in einem anderen Zeitraum liegen.
  */
-function Abweichung({ cent }: { cent: number }) {
+function Abweichung({ cent, ohneHerausgegebenCent = null }: { cent: number; ohneHerausgegebenCent?: number | null }) {
+  // Spez 3.81: Wurde zugleich Geld herausgegeben, nennt der Satz die
+  // verglichene Zahl, nicht den Saldo aus „Davon aus der Kasse …“.
+  if (ohneHerausgegebenCent !== null) {
+    return (
+      <p>
+        Ohne die Einkäufe, bei denen das Geschäft Geld herausgab, wurden aus der Kasse{' '}
+        <Betrag cent={ohneHerausgegebenCent} /> bezahlt; das weicht von „Entnommen · Einkauf“ um{' '}
+        <Betrag cent={cent} /> ab. Vielleicht fehlt ein Einkauf oder ein Eintrag unter „Geld ein- oder
+        austragen“, oder einer liegt in einem anderen Zeitraum.
+      </p>
+    )
+  }
   return (
     <p>
       Aus der Kasse bezahlt und „Entnommen · Einkauf“ weichen um <Betrag cent={cent} /> voneinander ab.
       Vielleicht fehlt ein Einkauf oder ein Eintrag unter „Geld ein- oder austragen“, oder einer liegt in einem
       anderen Zeitraum.
+    </p>
+  )
+}
+
+/**
+ * Der Satz zum Herausgegebenen (Spez 3.81): Bei Einkaeufen aus der Kasse gab
+ * das Geschaeft Geld heraus. Der Betrag ohne Vorzeichen ueber <Betrag> wie bei
+ * Gebucht und Abweichung; wortgleich mit einkaufHerausgegebenSatz in
+ * src/lib/monatsbericht.ts, das ihn fuer das PDF sagt. Das halten die Tests
+ * der Monatsseiten fest.
+ */
+function Herausgegeben({ anzahl, cent }: EinkaufHerausgegeben) {
+  return (
+    <p>
+      {anzahl === 1 ? (
+        <>
+          Bei 1 Einkauf aus der Kasse hat das Geschäft <Betrag cent={cent} /> herausgegeben.
+        </>
+      ) : (
+        <>
+          Bei {anzahl} Einkäufen aus der Kasse hat das Geschäft zusammen <Betrag cent={cent} /> herausgegeben.
+        </>
+      )}{' '}
+      Das Geld bitte unter „Geld ein- oder austragen“ als „Geld eingelegt“ eintragen; der Abgleich prüft das nicht.
     </p>
   )
 }
@@ -173,6 +211,13 @@ function Gebucht({ cent }: { cent: number }) {
  * und der Kassenanteil bekannt ist (einkaufAbweichungCent); sonst waere jede
  * Zahl ein Raten.
  *
+ * `einkaeufe` (Spez 3.81): dieselben Einkaeufe wie die Tabelle, die Woche
+ * ihre Zeilen, der Monat deren `betraege`. Daraus zaehlt einkaufHerausgegeben
+ * die Einkaeufe aus der Kasse, bei denen das Geschaeft Geld herausgab; sie
+ * gehen nicht in die Abweichung, und der Satz dazu (Herausgegeben, wortgleich
+ * mit einkaufHerausgegebenSatz im PDF) steht nach „gebucht“. Gibt es zugleich
+ * eine Abweichung, nennt ihr Satz die verglichene Zahl (Abweichung).
+ *
  * `druck`: auf dem Blatt in voller Schriftfarbe, am Bildschirm ist der
  * erklaerende erste Satz schwach.
  *
@@ -185,14 +230,19 @@ function Gebucht({ cent }: { cent: number }) {
  */
 export function EinkaufSaetze({
   summen,
+  einkaeufe,
   entnommenEinkaufCent,
   druck = false,
 }: {
   summen: WochenEinkaufSummen
+  einkaeufe: readonly EinkaufBezahltKern[]
   entnommenEinkaufCent: number | null
   druck?: boolean
 }) {
-  const abweichungCent = einkaufAbweichungCent(summen, entnommenEinkaufCent)
+  const herausgegeben = einkaufHerausgegeben(einkaeufe)
+  const abweichungCent = einkaufAbweichungCent(summen, entnommenEinkaufCent, herausgegeben.cent)
+  // Nur bei einer Abweichung gelesen, und die setzt einen bekannten Kassenanteil voraus.
+  const ohneHerausgegebenCent = herausgegeben.anzahl > 0 ? (summen.bezahltKasseCent ?? 0) + herausgegeben.cent : null
   return (
     <div className="flex flex-col gap-1">
       <p className={druck ? undefined : 'text-text-schwach'}>„Bezahlt“ ist Warenwert plus Pfand minus Leergut.</p>
@@ -203,11 +253,12 @@ export function EinkaufSaetze({
         </p>
       )}
       {entnommenEinkaufCent !== null && <Gebucht cent={entnommenEinkaufCent} />}
+      {herausgegeben.anzahl > 0 && <Herausgegeben anzahl={herausgegeben.anzahl} cent={herausgegeben.cent} />}
       {summen.ohneBezahltAus > 0 && <p>{beiEinkaeufen(summen.ohneBezahltAus)} fehlt, woher das Geld kam.</p>}
       {summen.bezahltUnbekannt > 0 && (
         <p>{beiEinkaeufen(summen.bezahltUnbekannt)} fehlt Pfand oder Leergut; dort lässt sich „Bezahlt“ nicht ausrechnen.</p>
       )}
-      {abweichungCent !== null && <Abweichung cent={abweichungCent} />}
+      {abweichungCent !== null && <Abweichung cent={abweichungCent} ohneHerausgegebenCent={ohneHerausgegebenCent} />}
     </div>
   )
 }

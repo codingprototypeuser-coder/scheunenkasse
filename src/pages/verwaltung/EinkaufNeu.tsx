@@ -119,6 +119,16 @@ const SATZ_BEZAHLT_AUS = 'Bitte wählen, ob aus der Kasse oder aus dem Tresor be
 const SATZ_KASSE =
   'Das Geld bitte auch unter „Geld ein- oder austragen“ als „Geld entnommen“ mit dem Zweck „Einkauf“ eintragen.'
 
+/**
+ * Spez 3.81: Ist „Bezahlt“ ausgerechnet und unter 0 (mehr Leergut zurueck als
+ * Ware und Pfand), gibt das Geschaeft Geld heraus, und das kommt in die
+ * Kasse: dann „Geld eingelegt“ statt der Entnahme. Eine Einlage hat keinen
+ * Zweck; Wochenuebersicht und Monatsabrechnung nennen den Betrag deshalb
+ * eigens (einkaufHerausgegebenSatz), statt eine Abweichung zu melden.
+ */
+const SATZ_KASSE_HERAUS =
+  'Hier gibt das Geschäft Geld heraus. Das Geld bitte unter „Geld ein- oder austragen“ als „Geld eingelegt“ eintragen.'
+
 /*
  * Die Saetze unter dem Pfandfeld (Spez 3.79), je Herkunft genau einer. Der
  * Abgleich mit dem Getraenk steht darunter eigens, samt Knopf.
@@ -538,6 +548,9 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   const bezahltCent = pfandSumme === null || leergutCent === null ? null : wareSumme + pfandSumme - leergutCent
   // Der Hinweis zur 0 beim Leergut: nur, wenn allein das Leergut fehlt.
   const leergutHinweis = fertigePositionen.length > 0 && pfandSumme !== null && leergutText.trim() === ''
+  // Spez 3.81: Das Geschaeft gibt Geld heraus, solange „Bezahlt“ ausgerechnet und unter 0 ist. Ausgerechnet
+  // heisst wie in der Summenzeile: erst ab einer fertigen Position; ohne sie waere bezahltCent nur minus Leergut.
+  const geldHeraus = fertigePositionen.length > 0 && bezahltCent !== null && bezahltCent < 0
 
   /*
    * DIE NAVIGATIONSSPERRE WIRD UEBER DEN KONTEXT GELESEN UND NICHT UEBER
@@ -1661,7 +1674,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
               ))}
               {bezahltAus === 'kasse' && (
                 <p id={kasseHinweisId} className="text-sm text-text-schwach">
-                  {SATZ_KASSE}
+                  {geldHeraus ? SATZ_KASSE_HERAUS : SATZ_KASSE}
                 </p>
               )}
             </fieldset>

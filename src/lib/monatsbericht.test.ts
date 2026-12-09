@@ -4,7 +4,7 @@ import {
   MONAT_KOPF_EINKAEUFE_V5, MONAT_KOPF_LIEFERUNGEN, MONAT_KOPF_PAUSCHALEN, MONAT_LEER_LIEFERUNGEN, MONAT_LEER_PAUSCHALEN,
   MONAT_SUMMEN_EINKAEUFE_V5,
   anlassHinweis, berichtDatenAusRoh, berichtHinweise, einkaeufeAbFassung5, einkaufAbweichungCent, einkaufBezahltAusText,
-  einkaufBezahltText, einkaufLeergutText, einkaufMitBezahltAus, einkaufOhneBezahltAusKurz, einkaufOhneBezahltAusSatz,
+  einkaufBezahltText, einkaufHerausgegeben, einkaufLeergutText, einkaufMitBezahltAus, einkaufOhneBezahltAusKurz, einkaufOhneBezahltAusSatz,
   einkaufPfandText, einkaufSaetze, einkaufSummeBezahltText, einkaufSummeLeergutText, einkaufSummePfandText,
   einkaufTresorLueckeSatz, einkaufTresorZeigen, einkaufTresorZeile, jeArtikelAusRoh, jePreislisteAusRoh,
 } from './monatsbericht.ts'
@@ -489,6 +489,18 @@ const gebucht = (cent: number) => `Als „Entnommen · Einkauf“ gebucht: ${for
 const abweichung = (cent: number) =>
   `Aus der Kasse bezahlt und „Entnommen · Einkauf“ weichen um ${formatCent(cent)} voneinander ab. ` +
   'Vielleicht fehlt ein Einkauf oder ein Eintrag unter „Geld ein- oder austragen“, oder einer liegt in einem anderen Zeitraum.'
+/** Die Abweichung, wenn zugleich Geld herausgegeben wurde: mit der verglichenen Zahl (Spez 3.81). */
+const abweichungOhne = (kasse: number, cent: number) =>
+  `Ohne die Einkäufe, bei denen das Geschäft Geld herausgab, wurden aus der Kasse ${formatCent(kasse)} ` +
+  `bezahlt; das weicht von „Entnommen · Einkauf“ um ${formatCent(cent)} ab. ` +
+  'Vielleicht fehlt ein Einkauf oder ein Eintrag unter „Geld ein- oder austragen“, oder einer liegt in einem anderen Zeitraum.'
+/** Kein Einkauf aus der Kasse mit negativem „Bezahlt“ (Spez 3.81). */
+const KEINE = { anzahl: 0, cent: 0 } as const
+const herausgegeben = (anzahl: number, cent: number) =>
+  (anzahl === 1
+    ? `Bei 1 Einkauf aus der Kasse hat das Geschäft ${formatCent(cent)} herausgegeben. `
+    : `Bei ${anzahl} Einkäufen aus der Kasse hat das Geschäft zusammen ${formatCent(cent)} herausgegeben. `) +
+  'Das Geld bitte unter „Geld ein- oder austragen“ als „Geld eingelegt“ eintragen; der Abgleich prüft das nicht.'
 
 describe('Kopf und Zellwörter der Einkäufe ab Fassung 5', () => {
   it('stehen wörtlich fest, und der Kopf bis Fassung 4 bleibt', () => {
@@ -538,7 +550,7 @@ describe('Kopf und Zellwörter der Einkäufe ab Fassung 5', () => {
 
 describe('einkaufSaetze', () => {
   it('sagt bei vollständigen Einkäufen aus der Kasse ohne Abweichung genau drei Sätze', () => {
-    expect(einkaufSaetze(summen(), 4200, true)).toEqual([
+    expect(einkaufSaetze(summen(), 4200, true, KEINE)).toEqual([
       ERKLAERUNG,
       `Davon aus der Kasse ${formatCent(4200)}, aus dem Tresor ${formatCent(0)}.`,
       gebucht(4200),
@@ -547,7 +559,7 @@ describe('einkaufSaetze', () => {
 
   it('zählt in Einzahl und lässt die Abweichung weg, solange ein Einkauf nicht sagt, woher das Geld kam', () => {
     const s = summen({ ohneBezahltAus: 1, bezahltUnbekannt: 1, bezahltCent: null, bezahltKasseCent: 1000 })
-    expect(einkaufSaetze(s, 9999, true)).toEqual([
+    expect(einkaufSaetze(s, 9999, true, KEINE)).toEqual([
       ERKLAERUNG,
       `Davon aus der Kasse ${formatCent(1000)}, aus dem Tresor ${formatCent(0)}.`,
       gebucht(9999),
@@ -558,33 +570,33 @@ describe('einkaufSaetze', () => {
 
   it('zählt in Mehrzahl', () => {
     const s = summen({ anzahl: 5, ohneBezahltAus: 3, bezahltUnbekannt: 2, bezahltCent: null })
-    const saetze = einkaufSaetze(s, 4200, true)
+    const saetze = einkaufSaetze(s, 4200, true, KEINE)
     expect(saetze).toContain('Bei 3 Einkäufen fehlt, woher das Geld kam.')
     expect(saetze).toContain('Bei 2 Einkäufen fehlt Pfand oder Leergut; dort lässt sich „Bezahlt“ nicht ausrechnen.')
   })
 
   it('nennt die Abweichung ohne Vorzeichen in beide Richtungen', () => {
-    expect(einkaufSaetze(summen({ bezahltKasseCent: 4200 }), 3000, true).at(-1)).toBe(abweichung(1200))
-    expect(einkaufSaetze(summen({ bezahltKasseCent: 3000 }), 4200, true).at(-1)).toBe(abweichung(1200))
-    expect(einkaufAbweichungCent(summen({ bezahltKasseCent: 4200 }), 3000)).toBe(1200)
-    expect(einkaufAbweichungCent(summen({ bezahltKasseCent: 3000 }), 4200)).toBe(1200)
-    expect(einkaufAbweichungCent(summen({ bezahltKasseCent: 4200 }), 4200)).toBeNull()
+    expect(einkaufSaetze(summen({ bezahltKasseCent: 4200 }), 3000, true, KEINE).at(-1)).toBe(abweichung(1200))
+    expect(einkaufSaetze(summen({ bezahltKasseCent: 3000 }), 4200, true, KEINE).at(-1)).toBe(abweichung(1200))
+    expect(einkaufAbweichungCent(summen({ bezahltKasseCent: 4200 }), 3000, 0)).toBe(1200)
+    expect(einkaufAbweichungCent(summen({ bezahltKasseCent: 3000 }), 4200, 0)).toBe(1200)
+    expect(einkaufAbweichungCent(summen({ bezahltKasseCent: 4200 }), 4200, 0)).toBeNull()
   })
 
   it('rät nicht, wenn der Kassenanteil unbekannt ist: „unbekannt“ im Satz und keine Abweichung', () => {
     const s = summen({ bezahltCent: null, bezahltUnbekannt: 1, bezahltKasseCent: null, bezahltTresorCent: null })
-    expect(einkaufSaetze(s, 3000, true)).toEqual([
+    expect(einkaufSaetze(s, 3000, true, KEINE)).toEqual([
       ERKLAERUNG,
       'Davon aus der Kasse unbekannt, aus dem Tresor unbekannt.',
       gebucht(3000),
       'Bei 1 Einkauf fehlt Pfand oder Leergut; dort lässt sich „Bezahlt“ nicht ausrechnen.',
     ])
-    expect(einkaufAbweichungCent(s, 3000)).toBeNull()
+    expect(einkaufAbweichungCent(s, 3000, 0)).toBeNull()
   })
 
   it('lässt „Davon aus der Kasse …“ weg, wenn kein Einkauf „Bezahlt aus“ trägt', () => {
     const s = summen({ ohneBezahltAus: 2, bezahltKasseCent: 0, bezahltTresorCent: 0 })
-    expect(einkaufSaetze(s, 500, true)).toEqual([
+    expect(einkaufSaetze(s, 500, true, KEINE)).toEqual([
       ERKLAERUNG,
       gebucht(500),
       'Bei 2 Einkäufen fehlt, woher das Geld kam.',
@@ -593,31 +605,109 @@ describe('einkaufSaetze', () => {
 
   it('zeigt einen negativen Tresoranteil als negativen Betrag', () => {
     const s = summen({ bezahltKasseCent: 4200, bezahltTresorCent: -590 })
-    expect(einkaufSaetze(s, 4200, true)[1]).toBe(`Davon aus der Kasse ${formatCent(4200)}, aus dem Tresor ${formatCent(-590)}.`)
+    expect(einkaufSaetze(s, 4200, true, KEINE)[1]).toBe(`Davon aus der Kasse ${formatCent(4200)}, aus dem Tresor ${formatCent(-590)}.`)
   })
 
   it('sagt ohne Einkauf nichts, solange nichts entnommen ist, sonst „gebucht“ und die ganze Abweichung', () => {
     const leer = summen({
       anzahl: 0, wareCent: 0, pfandCent: 0, leergutCent: 0, bezahltCent: 0, bezahltKasseCent: 0, bezahltTresorCent: 0,
     })
-    expect(einkaufSaetze(leer, 0, false)).toEqual([])
-    expect(einkaufSaetze(leer, null, false)).toEqual([])
-    expect(einkaufSaetze(leer, 1500, false)).toEqual([gebucht(1500), abweichung(1500)])
+    expect(einkaufSaetze(leer, 0, false, KEINE)).toEqual([])
+    expect(einkaufSaetze(leer, null, false, KEINE)).toEqual([])
+    expect(einkaufSaetze(leer, 1500, false, KEINE)).toEqual([gebucht(1500), abweichung(1500)])
   })
 
   it('lässt bei unbekannter Buchung „gebucht“ und die Abweichung weg, statt mit 0 zu rechnen', () => {
-    expect(einkaufSaetze(summen({ bezahltKasseCent: 4200 }), null, true)).toEqual([
+    expect(einkaufSaetze(summen({ bezahltKasseCent: 4200 }), null, true, KEINE)).toEqual([
       ERKLAERUNG,
       `Davon aus der Kasse ${formatCent(4200)}, aus dem Tresor ${formatCent(0)}.`,
     ])
-    expect(einkaufAbweichungCent(summen({ bezahltKasseCent: 4200 }), null)).toBeNull()
+    expect(einkaufAbweichungCent(summen({ bezahltKasseCent: 4200 }), null, 0)).toBeNull()
   })
 
   it('schreibt keinen Gedankenstrich, kein null, kein NaN und kein undefined', () => {
     const alle = [
-      ...einkaufSaetze(summen({ ohneBezahltAus: 1, bezahltUnbekannt: 3, bezahltKasseCent: null }), 100, true),
-      ...einkaufSaetze(summen(), 100, true),
-      ...einkaufSaetze(summen(), 100, false),
+      ...einkaufSaetze(summen({ ohneBezahltAus: 1, bezahltUnbekannt: 3, bezahltKasseCent: null }), 100, true, KEINE),
+      ...einkaufSaetze(summen(), 100, true, KEINE),
+      ...einkaufSaetze(summen(), 100, false, KEINE),
+    ].join('\n')
+    expect(alle).not.toMatch(/[–—]|null|NaN|undefined/)
+  })
+})
+
+describe('einkaufHerausgegeben und der Satz dazu (Spez 3.81)', () => {
+  it('zählt nur Einkäufe aus der Kasse mit ausgerechnetem „Bezahlt“ unter 0, den Betrag ohne Vorzeichen', () => {
+    expect(einkaufHerausgegeben([])).toEqual(KEINE)
+    expect(
+      einkaufHerausgegeben([
+        { bezahltCent: -570, bezahltAus: 'kasse' },
+        { bezahltCent: 5420, bezahltAus: 'kasse' },
+        { bezahltCent: -250, bezahltAus: 'kasse' },
+        { bezahltCent: -900, bezahltAus: 'tresor' },
+        { bezahltCent: -100, bezahltAus: null },
+        { bezahltCent: null, bezahltAus: 'kasse' },
+        { bezahltCent: 0, bezahltAus: 'kasse' },
+      ]),
+    ).toEqual({ anzahl: 2, cent: 820 })
+  })
+
+  it('nennt den Betrag nach „gebucht“ und meldet keine Abweichung, wenn die Entnahmen die übrigen Kassen-Einkäufe decken', () => {
+    // Kasse: ein Einkauf 54,20, einer -5,70 (das Geschaeft gibt 5,70 heraus). Saldo 48,50, entnommen 54,20.
+    const s = summen({ bezahltKasseCent: 4850, bezahltCent: 4850 })
+    expect(einkaufSaetze(s, 5420, true, { anzahl: 1, cent: 570 })).toEqual([
+      ERKLAERUNG,
+      `Davon aus der Kasse ${formatCent(4850)}, aus dem Tresor ${formatCent(0)}.`,
+      gebucht(5420),
+      herausgegeben(1, 570),
+    ])
+    expect(einkaufAbweichungCent(s, 5420, 570)).toBeNull()
+  })
+
+  it('meldet weiter eine echte Abweichung, gerechnet ohne die herausgegebenen Einkäufe', () => {
+    // Nur den Saldo entnommen: 54,20 haetten es sein muessen.
+    const s = summen({ bezahltKasseCent: 4850, bezahltCent: 4850 })
+    expect(einkaufSaetze(s, 4850, true, { anzahl: 1, cent: 570 })).toEqual([
+      ERKLAERUNG,
+      `Davon aus der Kasse ${formatCent(4850)}, aus dem Tresor ${formatCent(0)}.`,
+      gebucht(4850),
+      herausgegeben(1, 570),
+      // Nicht „Aus der Kasse bezahlt … weichen ab“: Darueber stehen 48,50 und 48,50.
+      abweichungOhne(5420, 570),
+    ])
+    expect(einkaufAbweichungCent(s, 4850, 570)).toBe(570)
+    // Ein Einkauf, der nur herausgibt, und keine Entnahme: kein Fehler, den ein Eintrag beheben muesste.
+    expect(einkaufAbweichungCent(summen({ bezahltKasseCent: -570, bezahltCent: -570 }), 0, 570)).toBeNull()
+  })
+
+  it('zählt in Mehrzahl mit „zusammen“', () => {
+    const saetze = einkaufSaetze(summen({ bezahltKasseCent: 4600 }), 5420, true, { anzahl: 2, cent: 820 })
+    expect(saetze).toContain(herausgegeben(2, 820))
+    expect(saetze.at(-1)).toBe(herausgegeben(2, 820))
+  })
+
+  it('steht auch, wenn anderswo etwas fehlt und deshalb keine Abweichung gerechnet wird', () => {
+    const s = summen({ anzahl: 3, ohneBezahltAus: 1, bezahltKasseCent: -570 })
+    expect(einkaufSaetze(s, 0, true, { anzahl: 1, cent: 570 })).toEqual([
+      ERKLAERUNG,
+      `Davon aus der Kasse ${formatCent(-570)}, aus dem Tresor ${formatCent(0)}.`,
+      gebucht(0),
+      herausgegeben(1, 570),
+      'Bei 1 Einkauf fehlt, woher das Geld kam.',
+    ])
+  })
+
+  it('steht an der Stelle von „gebucht“, wenn der Bericht die Entnahmen nicht kennt', () => {
+    expect(einkaufSaetze(summen({ bezahltKasseCent: -570 }), null, true, { anzahl: 1, cent: 570 })).toEqual([
+      ERKLAERUNG,
+      `Davon aus der Kasse ${formatCent(-570)}, aus dem Tresor ${formatCent(0)}.`,
+      herausgegeben(1, 570),
+    ])
+  })
+
+  it('schreibt keinen Gedankenstrich, kein null, kein NaN und kein undefined', () => {
+    const alle = [
+      ...einkaufSaetze(summen(), 100, true, { anzahl: 1, cent: 570 }),
+      ...einkaufSaetze(summen(), 100, true, { anzahl: 3, cent: 1999 }),
     ].join('\n')
     expect(alle).not.toMatch(/[–—]|null|NaN|undefined/)
   })
@@ -635,7 +725,7 @@ describe('einkaufTresorZeile', () => {
 
   it('folgt derselben Regel wie „Davon aus der Kasse …“', () => {
     for (const s of [summen(), summen({ ohneBezahltAus: 1 }), summen({ ohneBezahltAus: 2 }), summen({ anzahl: 0 })]) {
-      const davonDa = einkaufSaetze(s, 0, true).some((satz) => satz.startsWith('Davon aus der Kasse'))
+      const davonDa = einkaufSaetze(s, 0, true, KEINE).some((satz) => satz.startsWith('Davon aus der Kasse'))
       expect(einkaufTresorZeigen(s)).toBe(davonDa)
       expect(einkaufMitBezahltAus(s)).toBe(davonDa)
     }
@@ -692,7 +782,7 @@ describe('Hinweis unter der Tresorzeile', () => {
   it('ist der Satz, den einkaufSaetze unter der Tabelle sagt, in Einzahl und Mehrzahl', () => {
     expect(einkaufOhneBezahltAusSatz(1)).toBe('Bei 1 Einkauf fehlt, woher das Geld kam.')
     expect(einkaufOhneBezahltAusSatz(3)).toBe('Bei 3 Einkäufen fehlt, woher das Geld kam.')
-    expect(einkaufSaetze(summen({ anzahl: 3, ohneBezahltAus: 2 }), null, true)).toContain(einkaufOhneBezahltAusSatz(2))
+    expect(einkaufSaetze(summen({ anzahl: 3, ohneBezahltAus: 2 }), null, true, KEINE)).toContain(einkaufOhneBezahltAusSatz(2))
   })
 
   it('steht nur mit der Tresorzeile und nur, solange bei einem Einkauf „Bezahlt aus“ fehlt', () => {

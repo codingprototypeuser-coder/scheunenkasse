@@ -444,7 +444,11 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                     </tr>
                   </tfoot>
                 </table>
-                <EinkaufSaetze summen={daten.einkaeufeSummen} entnommenEinkaufCent={daten.geld.jeZweck.einkauf} />
+                <EinkaufSaetze
+                  summen={daten.einkaeufeSummen}
+                  einkaeufe={daten.einkaeufe}
+                  entnommenEinkaufCent={daten.geld.jeZweck.einkauf}
+                />
               </>
             )}
           </section>
