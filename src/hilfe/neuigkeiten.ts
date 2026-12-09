@@ -35,10 +35,15 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Gibt das Geschäft bei einem Einkauf aus der Kasse Geld heraus, melden Wochenübersicht und Monatsabrechnung keine Abweichung mehr, sondern nennen den Betrag zum Eintragen als „Geld eingelegt“."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.8.1",
+      "datum": "2026-12-09",
+      "punkte": [
+        "Gibt das Geschäft bei einem Einkauf aus der Kasse Geld heraus, melden Wochenübersicht und Monatsabrechnung keine Abweichung mehr, sondern nennen den Betrag zum Eintragen als „Geld eingelegt“."
+      ]
+    },
     {
       "version": "1.8.0",
       "datum": "2026-12-08",

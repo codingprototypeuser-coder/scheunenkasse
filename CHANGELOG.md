@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.8.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.8.0...v1.8.1) (2026-12-09)
+
+### Behoben
+
+* **einkauf:** name cash paid out by the shop instead of a false deviation, spec 3.81 ([047d6f7](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/047d6f74bddee07bcc8917b51cff421a4d899519))
+
 ## [1.8.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.7.0...v1.8.0) (2026-12-08)
 
 ### Neu
