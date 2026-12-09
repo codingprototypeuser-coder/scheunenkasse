@@ -201,7 +201,7 @@ insert into tap (zeile) select is(
   'ein eingeschenktes Getraenk ohne Einkauf laesst sich speichern');
 insert into tap (zeile) select is(
   (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004501'), 75,
-  'p_einkaufspreis_cent wird ignoriert: ohne Einkauf bleiben die gespeicherten 75 (aus frueheren Einkaeufen)');
+  'p_einkaufspreis_cent wird ignoriert: ohne Einkauf bleiben die gespeicherten 75, die Maske sagt "Bisheriger Preis"');
 
 -- Der Einkauf: eine Flasche zu 9,90 vor fuenf Tagen.
 do $einkauf_990$
@@ -877,6 +877,48 @@ insert into tap (zeile) select is(
   (select code from befund where schluessel = 'wiederholung_kasten'), 'SK158',
   'Anlegepfad mit Kasten 6 auf ein eingeschenktes Getraenk: SK158');
 
+-- Derselbe Anlegepfad mit einem halben Pfandpaar. Seit dem Nachtrag sieht
+-- auch das Pfand den gespeicherten Stand: (15, NULL) wird mit dem
+-- gespeicherten Kastenpfand zu einem gueltigen Paar, wie im
+-- Bearbeitungsmodus (430_pfand_am_getraenk.sql, "nur das Flaschenpfand").
+-- Bis 20261209100000 scheiterte dieser Aufruf an artikel_pfand_beide (23514);
+-- ein wirklich neues Getraenk mit halbem Paar scheitert dort weiter
+-- (430, "halb"). Pils behaelt Kasten 20 und seine 100 Cent.
+update public.artikel set pfand_flasche_cent = 8, pfand_kasten_cent = 150
+ where id = '22222222-2222-4222-8222-000000004505';
+
+do $wiederholung_pfand$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform public.artikel_speichern(
+      p_artikel_id         => '22222222-2222-4222-8222-000000004505'::uuid,
+      p_bezeichnung        => 'zzz-test-GP-Pils',
+      p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+      p_bearbeitung        => false,
+      p_groesse            => '0,5 l',
+      p_gebinde_groesse    => 20,
+      p_einkaufspreis_cent => 100,
+      p_pfand_flasche_cent => 15);
+    code := null;
+  exception when others then
+    code := sqlstate || ' ' || sqlerrm;
+  end;
+  reset role;
+  insert into befund values ('wiederholung_pfand', code);
+end;
+$wiederholung_pfand$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'wiederholung_pfand'), null,
+  'Anlegepfad mit halbem Pfandpaar auf eine vergebene Kennung speichert');
+insert into tap (zeile) select is(
+  (select array[pfand_flasche_cent, pfand_kasten_cent, gebinde_groesse, einkaufspreis_cent]
+     from public.artikel where id = '22222222-2222-4222-8222-000000004505'),
+  array[15, 150, 20, 100],
+  'Anlegepfad mit (15, NULL): das gespeicherte Kastenpfand 150 ergaenzt das Paar');
+
 -- ---------------------------------------------------------------------------
 -- ...4509 Klein: Eine juengere Quelle, die auf 0 Cent rundet. 9,90 vor acht
 -- Tagen ergibt 62; eine Flasche zu 7 Cent vor sieben Tagen ergaebe
@@ -916,7 +958,7 @@ insert into tap (zeile) select is(
   'eine juengere Flasche zu 7 Cent rundet auf 0 und schreibt nicht fort: 62 bleiben');
 insert into tap (zeile) select is(
   (select count(*) from herkunft where artikel_id = '22222222-2222-4222-8222-000000004509'), 0::bigint,
-  'glaspreis_herkunft liefert dann keine Zeile, die Maske sagt "aus frueheren Einkaeufen"');
+  'glaspreis_herkunft liefert dann keine Zeile, die Maske sagt "Bisheriger Preis"');
 
 -- ---------------------------------------------------------------------------
 -- ...4508 Gleicher Tag: zwei Einkaeufe am selben Lieferdatum in derselben
