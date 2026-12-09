@@ -2,6 +2,18 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.9.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.8.2...v1.9.0) (2026-12-09)
+
+### Neu
+
+* **getraenke:** derive the purchase price per glass from the purchase, spec 3.82 ([557215f](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/557215f480bba4882fdbea1a6c58fee0ea07f3aa))
+
+### Behoben
+
+* **getraenke:** count whole-bottle purchases and drop the 16 = 16 exception, spec 3.82 ([0a61bde](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/0a61bde8e7bc0ac9b1a65461f9c855eea7fc17f7))
+* **getraenke:** name a stored per-glass price without purchase as entered, spec 3.82 ([b1a7922](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/b1a7922bf66cdb3f4374e8f987d04566d161fd78))
+* **getraenke:** read the stored state on the create path too, spec 3.82 ([7048d37](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/7048d3734a2dc268fb45a0d2979e86e45f2864bd))
+
 ## [1.8.2](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.8.1...v1.8.2) (2026-12-09)
 
 ### Behoben
