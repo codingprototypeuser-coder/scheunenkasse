@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.8.2](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.8.1...v1.8.2) (2026-12-09)
+
+### Behoben
+
+* **kamera:** attach the file button listeners at mount, not in a passive effect ([397cb03](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/397cb034dbc22aef7cc3ab4e9cfdfd6ff1c00ae0))
+
 ## [1.8.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.8.0...v1.8.1) (2026-12-09)
 
 ### Behoben
