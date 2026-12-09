@@ -1672,6 +1672,14 @@ export type Database = {
         }[]
       }
       gegenzeichner_auswahl: { Args: Record<PropertyKey, never>; Returns: Json }
+      glaspreis_herkunft: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          artikel_id: string
+          flaschenpreis_cent: number
+          lieferdatum: string
+        }[]
+      }
       inventur_bericht: { Args: { p_inventur_id: string }; Returns: Json }
       inventur_buchen: {
         Args: {

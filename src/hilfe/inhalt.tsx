@@ -655,7 +655,7 @@ export const HILFE = {
       <ol>
         <li>„Neu“ antippen oder in der Zeile „Bearbeiten“.</li>
         <li>„Bezeichnung“ eintragen, „Gruppe“ wählen, dazu die Mengen in Flaschen.</li>
-        <li>„Verkaufspreis“ und „Einkaufspreis je Flasche“ eintragen.</li>
+        <li>„Verkaufspreis“ eintragen, bei einer ganzen Flasche auch „Einkaufspreis je Flasche“.</li>
         <li>„Speichern“.</li>
       </ol>
     ),
@@ -674,7 +674,8 @@ export const HILFE = {
         <li>
           Schnaps aus der Flasche: „Aus der Flasche eingeschenkt“ wählen und
           „Gläser je Flasche“ eintragen, etwa 16 Doppelte aus 0,7 l. Eine Flasche
-          bringt dann 16 Stück in den Bestand.
+          bringt dann 16 Stück in den Bestand. Den Einkaufspreis je Glas rechnet
+          die App aus dem Einkauf: 9,90 je Flasche durch 16 sind 0,62.
         </li>
         <li>
           Pfand bei „Pfand je Flasche“ und „Pfand je Kasten oder Karton“ wählen;

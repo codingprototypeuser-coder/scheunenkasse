@@ -1,0 +1,669 @@
+-- ---------------------------------------------------------------------------
+-- Einkaufspreis je Glas fest aus dem Einkauf (Spezifikation 3.82;
+-- 20261209100000_glaspreis_aus_einkauf.sql).
+--
+-- Gebaut wie 420_glaeser_je_flasche.sql: literale Kennungen, Einkaufsdaten
+-- relativ zum heutigen Tag in Berlin, jeder RPC-Aufruf im do-Block mit
+-- exception-Zweig, Anna erst als Tresenkraft (Guard), dann nur innerhalb
+-- dieser Transaktion Verwalterin.
+--
+-- Die Fixturen haengen nur an eigenen Kennungen (...45xx); kein Ergebnis
+-- haengt am uebrigen Tabelleninhalt. Jeder Einkauf eines Getraenks hat ein
+-- EIGENES Lieferdatum, ausser im Fall "gleicher Tag": erstellt_am ist die
+-- Transaktionszeit und in dieser Datei fuer alle Einkaeufe gleich, die Wahl
+-- faellt dann auf die Kennung des Einkaufs (w.id), und genau das misst der
+-- Fall.
+--
+-- Die Getraenke:
+--   ...4501 Goldkrone, eingeschenkt 16, von Hand 75 Cent (Stand vor 3.82)
+--   ...4502 Korn, neu angelegt eingeschenkt, ohne Einkauf
+--   ...4503 Goldkrone wie in prod: ganze Flasche, Kasten 16, 62 Cent, ein
+--           Einkauf als Kasten zu 9,90
+--   ...4504 Likoer: ganze Flasche, Kasten 1, 9,90 als Flaschenpreis
+--   ...4505 Pils: ganze Flasche, Kasten 20
+--   ...4506 Karton: eingeschenkt 16, ein 6er Karton zu 59,94
+--   ...4507 Wodka: eingeschenkt 16, 60 Cent ohne Einkauf
+--   ...4508 Gleicher Tag: eingeschenkt 16, zwei Einkaeufe am selben Tag
+-- ---------------------------------------------------------------------------
+begin;
+
+create temporary table tap (nr serial primary key, zeile text);
+insert into tap (zeile) select no_plan();
+
+create temporary table befund (schluessel text primary key, code text);
+create temporary table herkunft (artikel_id uuid primary key, flaschenpreis_cent integer, lieferdatum date);
+grant insert, select on befund   to authenticated;
+grant insert, select, delete on herkunft to authenticated;
+
+insert into public.kategorie (id, bezeichnung)
+values ('11111111-1111-4111-8111-000000004501', 'zzz-test-GP');
+
+insert into public.artikel (id, bezeichnung, groesse, kategorie_id, gebinde_groesse,
+                            glaeser_je_flasche, einkaufspreis_cent)
+values ('22222222-2222-4222-8222-000000004501', 'zzz-test-GP-Goldkrone', '4 cl',
+        '11111111-1111-4111-8111-000000004501', 1, 16, 75),
+       ('22222222-2222-4222-8222-000000004503', 'zzz-test-GP-Goldkrone-prod', '4 cl',
+        '11111111-1111-4111-8111-000000004501', 16, 1, 62),
+       ('22222222-2222-4222-8222-000000004504', 'zzz-test-GP-Likoer', '0,7 l',
+        '11111111-1111-4111-8111-000000004501', 1, 1, 990),
+       ('22222222-2222-4222-8222-000000004505', 'zzz-test-GP-Pils', '0,5 l',
+        '11111111-1111-4111-8111-000000004501', 20, 1, null),
+       ('22222222-2222-4222-8222-000000004506', 'zzz-test-GP-Karton', '4 cl',
+        '11111111-1111-4111-8111-000000004501', 1, 16, null),
+       ('22222222-2222-4222-8222-000000004507', 'zzz-test-GP-Wodka', '4 cl',
+        '11111111-1111-4111-8111-000000004501', 1, 16, 60),
+       ('22222222-2222-4222-8222-000000004508', 'zzz-test-GP-Gleicher-Tag', '4 cl',
+        '11111111-1111-4111-8111-000000004501', 1, 16, null);
+
+insert into public.lieferant (id, name)
+values ('33333333-3333-4333-8333-000000004501', 'zzz-test-GP-Getraenkehaus');
+
+-- ---------------------------------------------------------------------------
+-- Form und Rechte
+-- ---------------------------------------------------------------------------
+
+insert into tap (zeile) select ok(
+  not has_function_privilege('authenticated', 'private.glaspreis_quelle(uuid)', 'EXECUTE')
+  and not has_function_privilege('anon', 'private.glaspreis_quelle(uuid)', 'EXECUTE'),
+  'private.glaspreis_quelle: weder authenticated noch anon darf sie aufrufen');
+insert into tap (zeile) select ok(
+  not has_function_privilege('authenticated', 'private.glaspreis_aus_einkauf(uuid,integer)', 'EXECUTE')
+  and not has_function_privilege('anon', 'private.glaspreis_aus_einkauf(uuid,integer)', 'EXECUTE'),
+  'private.glaspreis_aus_einkauf ebenso nicht');
+insert into tap (zeile) select ok(
+  has_function_privilege('authenticated', 'public.glaspreis_herkunft()', 'EXECUTE'),
+  'authenticated darf glaspreis_herkunft aufrufen; den Rest entscheidet ihr Guard');
+insert into tap (zeile) select ok(
+  not has_function_privilege('anon', 'public.glaspreis_herkunft()', 'EXECUTE'),
+  'anon darf glaspreis_herkunft nicht aufrufen');
+
+insert into tap (zeile) select is(
+  (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where (n.nspname, p.proname) in (('private', 'glaspreis_quelle'),
+                                     ('private', 'glaspreis_aus_einkauf'),
+                                     ('public', 'glaspreis_herkunft'))
+      and p.prosecdef
+      and p.proconfig @> array['search_path=""']),
+  3::bigint,
+  'alle drei neuen Funktionen sind security definer mit leerem search_path');
+
+insert into tap (zeile) select is(
+  (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'artikel_speichern'),
+  1::bigint,
+  'es gibt weiter genau eine artikel_speichern');
+
+-- ---------------------------------------------------------------------------
+-- Der Guard von glaspreis_herkunft, BEVOR Anna Verwalterin wird.
+-- ---------------------------------------------------------------------------
+
+-- Ein Konto ohne Profil: private.aktuelle_rolle() ist NULL, also SK001.
+select set_config('request.jwt.claims',
+  json_build_object('sub', '00000000-0000-4000-8000-000000004599',
+                    'role', 'authenticated')::text, true);
+
+do $ohne_profil$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform * from public.glaspreis_herkunft();
+    code := 'kein Fehler';
+  exception when others then code := sqlstate;
+  end;
+  reset role;
+  insert into befund values ('ohne_profil', code);
+end;
+$ohne_profil$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'ohne_profil'), 'SK001',
+  'ein Konto ohne freigeschaltetes Profil bekommt SK001');
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select id::text from auth.users
+                             where email = 'anna.tresen@example.org'),
+                    'role', 'authenticated')::text, true);
+
+do $tresen$
+declare code text;
+begin
+  set local role authenticated;
+  begin
+    perform * from public.glaspreis_herkunft();
+    code := 'kein Fehler';
+  exception when others then code := sqlstate || ' ' || sqlerrm;
+  end;
+  reset role;
+  insert into befund values ('tresen', code);
+end;
+$tresen$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'tresen'),
+  'SK002 Einkaufspreise sind Verwaltersache.',
+  'die Tresenkraft bekommt SK002 mit dem Satz von einkaufspreise');
+
+-- ---------------------------------------------------------------------------
+-- Ab hier ist Anna Verwalterin. Der rollback am Dateiende nimmt das zurueck.
+-- ---------------------------------------------------------------------------
+update public.nutzer_profil set rolle = 'verwalter'
+ where auth_user_id = (select id from auth.users
+                        where email = 'anna.tresen@example.org');
+
+-- ---------------------------------------------------------------------------
+-- ...4501 Goldkrone: von Hand 75 Cent, noch kein Einkauf.
+-- ---------------------------------------------------------------------------
+
+do $vor_einkauf$
+begin
+  set local role authenticated;
+  perform public.artikel_speichern(
+    p_artikel_id         => '22222222-2222-4222-8222-000000004501'::uuid,
+    p_bezeichnung        => 'zzz-test-GP-Goldkrone',
+    p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+    p_bearbeitung        => true,
+    p_groesse            => '4 cl',
+    p_gebinde_groesse    => 1,
+    p_einkaufspreis_cent => 99,
+    p_glaeser_je_flasche => 16);
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('vor_einkauf', sqlstate || ' ' || sqlerrm);
+end;
+$vor_einkauf$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'vor_einkauf'), null,
+  'ein eingeschenktes Getraenk ohne Einkauf laesst sich speichern');
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004501'), 75,
+  'p_einkaufspreis_cent wird ignoriert: ohne Einkauf bleiben die gespeicherten 75 (aus frueheren Einkaeufen)');
+
+-- Der Einkauf: eine Flasche zu 9,90 vor fuenf Tagen.
+do $einkauf_990$
+begin
+  set local role authenticated;
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004501'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 5),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004501","anzahl_gebinde":1,"preis_je_gebinde_cent":990,"gebinde_groesse":1}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('einkauf_990', sqlstate || ' ' || sqlerrm);
+end;
+$einkauf_990$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'einkauf_990'), null,
+  'der Einkauf zu 9,90 bucht');
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004501'), 62,
+  'der Einkauf schreibt den Preis je Glas fort: round(990 / 16) = round(61,875) = 62');
+
+do $ignoriert$
+begin
+  set local role authenticated;
+  perform public.artikel_speichern(
+    p_artikel_id         => '22222222-2222-4222-8222-000000004501'::uuid,
+    p_bezeichnung        => 'zzz-test-GP-Goldkrone',
+    p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+    p_bearbeitung        => true,
+    p_groesse            => '4 cl',
+    p_gebinde_groesse    => 1,
+    p_einkaufspreis_cent => 10,
+    p_glaeser_je_flasche => 16);
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('ignoriert', sqlstate || ' ' || sqlerrm);
+end;
+$ignoriert$;
+
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004501'), 62,
+  'artikel_speichern ignoriert p_einkaufspreis_cent bei einem eingeschenkten Getraenk: 10 geschickt, 62 bleiben');
+
+-- glaspreis_herkunft nennt Flaschenpreis und Einkaufstag.
+do $herkunft_1$
+begin
+  set local role authenticated;
+  insert into herkunft select * from public.glaspreis_herkunft();
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('herkunft_1', sqlstate || ' ' || sqlerrm);
+end;
+$herkunft_1$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'herkunft_1'), null,
+  'die Verwalterin darf glaspreis_herkunft aufrufen');
+insert into tap (zeile) select is(
+  (select array[h.flaschenpreis_cent::text, h.lieferdatum::text] from herkunft h
+    where h.artikel_id = '22222222-2222-4222-8222-000000004501'),
+  array['990', ((now() at time zone 'Europe/Berlin')::date - 5)::text],
+  'glaspreis_herkunft nennt den Flaschenpreis 990 und den Tag des Einkaufs');
+
+-- Sofort neu rechnen: 16 -> 20 Glaeser.
+do $zwanzig$
+begin
+  set local role authenticated;
+  perform public.artikel_speichern(
+    p_artikel_id         => '22222222-2222-4222-8222-000000004501'::uuid,
+    p_bezeichnung        => 'zzz-test-GP-Goldkrone',
+    p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+    p_bearbeitung        => true,
+    p_groesse            => '4 cl',
+    p_gebinde_groesse    => 1,
+    p_glaeser_je_flasche => 20);
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('zwanzig', sqlstate || ' ' || sqlerrm);
+end;
+$zwanzig$;
+
+insert into tap (zeile) select is(
+  (select array[glaeser_je_flasche, einkaufspreis_cent] from public.artikel
+    where id = '22222222-2222-4222-8222-000000004501'), array[20, 50],
+  'aus 16 werden 20 Glaeser, und der Preis je Glas wird sofort neu gerechnet: round(990 / 20) = round(49,5) = 50');
+
+do $sechzehn$
+begin
+  set local role authenticated;
+  perform public.artikel_speichern(
+    p_artikel_id         => '22222222-2222-4222-8222-000000004501'::uuid,
+    p_bezeichnung        => 'zzz-test-GP-Goldkrone',
+    p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+    p_bearbeitung        => true,
+    p_groesse            => '4 cl',
+    p_gebinde_groesse    => 1,
+    p_glaeser_je_flasche => 16);
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('sechzehn', sqlstate || ' ' || sqlerrm);
+end;
+$sechzehn$;
+
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004501'), 62,
+  'und zurueck auf 16: wieder 62');
+
+-- Ein 0-EUR-Einkauf vor zwei Tagen zaehlt nicht.
+do $null_euro$
+begin
+  set local role authenticated;
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004502'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 2),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004501","anzahl_gebinde":1,"preis_je_gebinde_cent":0,"gebinde_groesse":1}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('null_euro', sqlstate || ' ' || sqlerrm);
+end;
+$null_euro$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'null_euro'), null,
+  'der 0-EUR-Einkauf bucht');
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004501'), 62,
+  'ein Einkauf zu 0 EUR ist keine Quelle: 62 bleiben');
+
+-- Rueckdatiert UNTER den 0-EUR-Einkauf: vor drei Tagen, 11,00 je Flasche.
+-- Bis 3.81 sperrte der juengere 0-EUR-Einkauf die Fortschreibung, das
+-- naechste Speichern in der Pflege haette aber die Quelle genommen. Seit 3.82
+-- rechnen beide gleich.
+do $rueckdatiert$
+begin
+  set local role authenticated;
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004503'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 3),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004501","anzahl_gebinde":1,"preis_je_gebinde_cent":1100,"gebinde_groesse":1}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('rueckdatiert', sqlstate || ' ' || sqlerrm);
+end;
+$rueckdatiert$;
+
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004501'), 69,
+  'ein rueckdatierter Einkauf unter einem juengeren 0-EUR-Einkauf schreibt fort: round(1100 / 16) = round(68,75) = 69');
+
+do $nach_rueckdatiert$
+begin
+  set local role authenticated;
+  perform public.artikel_speichern(
+    p_artikel_id         => '22222222-2222-4222-8222-000000004501'::uuid,
+    p_bezeichnung        => 'zzz-test-GP-Goldkrone',
+    p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+    p_bearbeitung        => true,
+    p_groesse            => '4 cl',
+    p_gebinde_groesse    => 1,
+    p_glaeser_je_flasche => 16);
+  delete from herkunft;
+  insert into herkunft select * from public.glaspreis_herkunft();
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('nach_rueckdatiert', sqlstate || ' ' || sqlerrm);
+end;
+$nach_rueckdatiert$;
+
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004501'), 69,
+  'und das naechste Speichern in der Pflege rechnet dasselbe: Speichern und Einkauf laufen nicht auseinander');
+insert into tap (zeile) select is(
+  (select array[h.flaschenpreis_cent::text, h.lieferdatum::text] from herkunft h
+    where h.artikel_id = '22222222-2222-4222-8222-000000004501'),
+  array['1100', ((now() at time zone 'Europe/Berlin')::date - 3)::text],
+  'glaspreis_herkunft nennt jetzt 11,00 vom rueckdatierten Einkauf');
+
+-- ---------------------------------------------------------------------------
+-- ...4502 Korn: neu angelegt eingeschenkt, ohne Einkauf.
+-- ---------------------------------------------------------------------------
+
+do $neu$
+begin
+  set local role authenticated;
+  perform public.artikel_speichern(
+    p_artikel_id         => '22222222-2222-4222-8222-000000004502'::uuid,
+    p_bezeichnung        => 'zzz-test-GP-Korn',
+    p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+    p_bearbeitung        => false,
+    p_groesse            => '2 cl',
+    p_gebinde_groesse    => 1,
+    p_einkaufspreis_cent => 75,
+    p_glaeser_je_flasche => 35);
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('neu', sqlstate || ' ' || sqlerrm);
+end;
+$neu$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'neu'), null,
+  'ein eingeschenktes Getraenk wird angelegt');
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004502'), null,
+  'ohne Einkauf ohne Preis: 75 geschickt, NULL gespeichert');
+
+-- ---------------------------------------------------------------------------
+-- ...4503 Goldkrone wie in prod: Kasten 16, Glaeser 1, 62 Cent. Ihr Einkauf
+-- als Kasten zu 9,90 traegt den Schnappschuss Glaeser 1 und ist deshalb
+-- keine Quelle. Umgestellt auf 16 Glaeser: 16 = 16, die 62 bleiben.
+-- ---------------------------------------------------------------------------
+
+do $prod_einkauf$
+begin
+  set local role authenticated;
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004504'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 6),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004503","anzahl_gebinde":1,"preis_je_gebinde_cent":990}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('prod_einkauf', sqlstate || ' ' || sqlerrm);
+end;
+$prod_einkauf$;
+
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004503'), 62,
+  'der Einkauf als Kasten zu 16 schreibt wie bisher fort: round(990 / 16) = 62');
+
+do $umstellung_16$
+begin
+  set local role authenticated;
+  perform public.artikel_speichern(
+    p_artikel_id         => '22222222-2222-4222-8222-000000004503'::uuid,
+    p_bezeichnung        => 'zzz-test-GP-Goldkrone-prod',
+    p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+    p_bearbeitung        => true,
+    p_groesse            => '4 cl',
+    p_gebinde_groesse    => 1,
+    p_einkaufspreis_cent => 990,
+    p_glaeser_je_flasche => 16);
+  delete from herkunft;
+  insert into herkunft select * from public.glaspreis_herkunft();
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('umstellung_16', sqlstate || ' ' || sqlerrm);
+end;
+$umstellung_16$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'umstellung_16'), null,
+  'die Umstellung von Kasten 16 auf 16 Glaeser speichert');
+insert into tap (zeile) select is(
+  (select array[gebinde_groesse, glaeser_je_flasche, einkaufspreis_cent] from public.artikel
+    where id = '22222222-2222-4222-8222-000000004503'), array[1, 16, 62],
+  'alter Kasten 16 = neue Glaeser 16: der gespeicherte Preis je Glas 62 bleibt bis zum naechsten Einkauf');
+insert into tap (zeile) select is(
+  (select count(*) from herkunft where artikel_id = '22222222-2222-4222-8222-000000004503'), 0::bigint,
+  'ein Einkauf aus der Zeit als ganze Flasche ist keine Herkunft');
+
+-- ---------------------------------------------------------------------------
+-- ...4504 Likoer: Kasten 1, 9,90 ist ein Flaschenpreis. Umgestellt auf 16:
+-- 1 ist nicht 16, also NULL.
+-- ---------------------------------------------------------------------------
+
+do $umstellung_1$
+begin
+  set local role authenticated;
+  perform public.artikel_speichern(
+    p_artikel_id         => '22222222-2222-4222-8222-000000004504'::uuid,
+    p_bezeichnung        => 'zzz-test-GP-Likoer',
+    p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+    p_bearbeitung        => true,
+    p_groesse            => '0,7 l',
+    p_gebinde_groesse    => 1,
+    p_einkaufspreis_cent => 990,
+    p_glaeser_je_flasche => 16);
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('umstellung_1', sqlstate || ' ' || sqlerrm);
+end;
+$umstellung_1$;
+
+insert into tap (zeile) select is(
+  (select array[glaeser_je_flasche::text, coalesce(einkaufspreis_cent::text, 'NULL')] from public.artikel
+    where id = '22222222-2222-4222-8222-000000004504'), array['16', 'NULL'],
+  'alter Kasten 1 ist nicht 16: die 990 waren ein Flaschenpreis und werden NULL');
+
+-- ---------------------------------------------------------------------------
+-- ...4505 Pils, ganze Flasche: alles wie bisher.
+-- ---------------------------------------------------------------------------
+
+do $pils_80$
+begin
+  set local role authenticated;
+  perform public.artikel_speichern(
+    p_artikel_id         => '22222222-2222-4222-8222-000000004505'::uuid,
+    p_bezeichnung        => 'zzz-test-GP-Pils',
+    p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+    p_bearbeitung        => true,
+    p_groesse            => '0,5 l',
+    p_gebinde_groesse    => 20,
+    p_einkaufspreis_cent => 80,
+    p_glaeser_je_flasche => 1);
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('pils_80', sqlstate || ' ' || sqlerrm);
+end;
+$pils_80$;
+
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004505'), 80,
+  'bei einer ganzen Flasche schreibt p_einkaufspreis_cent wie bisher');
+
+do $pils_null$
+begin
+  set local role authenticated;
+  perform public.artikel_speichern(
+    p_artikel_id         => '22222222-2222-4222-8222-000000004505'::uuid,
+    p_bezeichnung        => 'zzz-test-GP-Pils',
+    p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+    p_bearbeitung        => true,
+    p_groesse            => '0,5 l',
+    p_gebinde_groesse    => 20,
+    p_einkaufspreis_cent => null);
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('pils_null', sqlstate || ' ' || sqlerrm);
+end;
+$pils_null$;
+
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004505'), null,
+  'und NULL ueberschreibt wie bisher (F-62)');
+
+-- Die Fortschreibung fuer ganze Flaschen behaelt beide Sperren: Ein Kasten
+-- zu 20,00 gestern setzt 100, ein rueckdatierter zu 30,00 nicht mehr.
+do $pils_einkauf$
+begin
+  set local role authenticated;
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004505'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 1),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004505","anzahl_gebinde":1,"preis_je_gebinde_cent":2000}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004506'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 4),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004505","anzahl_gebinde":1,"preis_je_gebinde_cent":3000}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('pils_einkauf', sqlstate || ' ' || sqlerrm);
+end;
+$pils_einkauf$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'pils_einkauf'), null,
+  'beide Einkaeufe Pils buchen');
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004505'), 100,
+  'ganze Flasche: der rueckdatierte Kasten schreibt nicht rueckwaerts fort, 2000 / 20 = 100 bleibt');
+
+-- ---------------------------------------------------------------------------
+-- ...4506 Karton: 6 Flaschen zu 59,94, eingeschenkt 16.
+-- ---------------------------------------------------------------------------
+
+do $karton$
+begin
+  set local role authenticated;
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004507'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 1),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004506","anzahl_gebinde":1,"preis_je_gebinde_cent":5994,"gebinde_groesse":6}]'::jsonb,
+    p_bezahlt_aus     => 'kasse');
+  delete from herkunft;
+  insert into herkunft select * from public.glaspreis_herkunft();
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('karton', sqlstate || ' ' || sqlerrm);
+end;
+$karton$;
+
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004506'), 62,
+  'ein Karton mit 6 Flaschen zu 59,94 bei 16 Glaesern: round(5994 / 96) = 62');
+insert into tap (zeile) select is(
+  (select flaschenpreis_cent from herkunft where artikel_id = '22222222-2222-4222-8222-000000004506'), 999,
+  'glaspreis_herkunft nennt den Preis je Flasche: 5994 / 6 = 999');
+
+-- ---------------------------------------------------------------------------
+-- ...4507 Wodka: 60 Cent ohne Einkauf, 16 -> 20 Glaeser. Ohne Flaschenpreis
+-- rechnet nichts um; der Entwurf laesst den gespeicherten Preis stehen, bis
+-- ein Einkauf ihn ersetzt.
+-- ---------------------------------------------------------------------------
+
+do $wodka$
+begin
+  set local role authenticated;
+  perform public.artikel_speichern(
+    p_artikel_id         => '22222222-2222-4222-8222-000000004507'::uuid,
+    p_bezeichnung        => 'zzz-test-GP-Wodka',
+    p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+    p_bearbeitung        => true,
+    p_groesse            => '4 cl',
+    p_gebinde_groesse    => 1,
+    p_glaeser_je_flasche => 20);
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('wodka', sqlstate || ' ' || sqlerrm);
+end;
+$wodka$;
+
+insert into tap (zeile) select is(
+  (select array[glaeser_je_flasche, einkaufspreis_cent] from public.artikel
+    where id = '22222222-2222-4222-8222-000000004507'), array[20, 60],
+  'eingeschenkt ohne Einkauf, 16 -> 20 Glaeser: der gespeicherte Preis bleibt (behalten bis Einkauf)');
+
+-- ---------------------------------------------------------------------------
+-- ...4508 Gleicher Tag: zwei Einkaeufe am selben Lieferdatum in derselben
+-- Transaktion. erstellt_am ist gleich, also entscheidet die Kennung des
+-- Einkaufs: ...4509 (32,00) gewinnt gegen ...4508 (16,00), gleich in welcher
+-- Reihenfolge gebucht wird. In der App liegen zwei Buchungen nie in einer
+-- Transaktion; dort gewinnt die spaeter erfasste (erstellt_am).
+-- ---------------------------------------------------------------------------
+
+do $gleicher_tag$
+begin
+  set local role authenticated;
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004509'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 1),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004508","anzahl_gebinde":1,"preis_je_gebinde_cent":3200,"gebinde_groesse":1}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004508'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 1),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004508","anzahl_gebinde":1,"preis_je_gebinde_cent":1600,"gebinde_groesse":1}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('gleicher_tag', sqlstate || ' ' || sqlerrm);
+end;
+$gleicher_tag$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'gleicher_tag'), null,
+  'beide Einkaeufe desselben Tages buchen');
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004508'), 200,
+  'gleicher Tag, gleiche erstellt_am: die groessere Kennung des Einkaufs entscheidet, 3200 / 16 = 200');
+
+insert into tap (zeile) select * from finish();
+select string_agg(zeile, E'\n' order by nr) as tap from tap;
+rollback;

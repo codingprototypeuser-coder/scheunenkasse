@@ -228,6 +228,52 @@ export async function ladeEinkaufspreise(client: Kassenclient): Promise<Map<stri
 }
 
 /**
+ * Woraus der Einkaufspreis je Glas eines eingeschenkten Getraenks folgt
+ * (Spez 3.82): Flaschenpreis und Tag des Einkaufs, aus dem
+ * private.glaspreis_aus_einkauf rechnet. Die Division (Preis je Einheit durch
+ * Flaschen je Einheit) steht in public.glaspreis_herkunft, nicht hier.
+ */
+export interface Glaspreisherkunft {
+  flaschenpreisCent: number
+  /** Lieferdatum des Einkaufs, 'JJJJ-MM-TT'. */
+  lieferdatum: string
+}
+
+/**
+ * Die Zeile, wie public.glaspreis_herkunft() sie liefert. Anders als bei
+ * einkaufspreise stimmt der erzeugte Typ hier: Die Funktion liefert nur
+ * Getraenke mit Quelle, und dann stehen beide Werte fest.
+ */
+type GlaspreisherkunftZeile =
+  Database['public']['Functions']['glaspreis_herkunft']['Returns'][number]
+
+/**
+ * Herkunft des Preises je Glas je Getraenk, als Map wie ladeEinkaufspreise.
+ * Ein Getraenk ohne Eintrag hat keinen eingeschenkt gebuchten Einkauf, aus
+ * dem sein Preis folgt; die Pflegemaske sagt das in einem Satz.
+ *
+ * Fehler gehen wie bei ladeEinkaufspreise unveraendert nach oben, auch SK002
+ * fuer jemanden unter Verwalter: kein catch, keine stille leere Map.
+ */
+export async function ladeGlaspreisHerkunft(
+  client: Kassenclient,
+): Promise<Map<string, Glaspreisherkunft>> {
+  const { data, error, status } = await client.rpc('glaspreis_herkunft')
+
+  if (error !== null && error !== undefined) throw zuAppError(error, status)
+
+  const ergebnis = new Map<string, Glaspreisherkunft>()
+  const zeilen: GlaspreisherkunftZeile[] = data ?? []
+  for (const zeile of zeilen) {
+    ergebnis.set(zeile.artikel_id, {
+      flaschenpreisCent: zeile.flaschenpreis_cent,
+      lieferdatum: zeile.lieferdatum,
+    })
+  }
+  return ergebnis
+}
+
+/**
  * `preisliste` ist Teil der Zeile, weil ladePreishistorie sie zum Filtern
  * einbettet (siehe dort) — sie wird in zuPreisstand bewusst NICHT gelesen.
  */

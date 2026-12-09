@@ -4,6 +4,7 @@ import {
   ladeArtikel,
   ladeEinArtikel,
   ladeEinkaufspreise,
+  ladeGlaspreisHerkunft,
   ladePreishistorie,
   ladeStandardverkaufspreise,
   ladeVerkaufspreise,
@@ -392,6 +393,65 @@ describe('ladeEinkaufspreise', () => {
     })
 
     const fehler = await ladeEinkaufspreise(client).catch((f: unknown) => f)
+
+    expect((fehler as AppError).klasse).toBe('auth')
+    expect((fehler as AppError).status).toBe(401)
+  })
+})
+
+/**
+ * Spez 3.82: Flaschenpreis und Einkaufstag, aus denen der Preis je Glas
+ * folgt. Zwei Zeilen mit verschiedenen Werten, damit ein vertauschtes Paar
+ * oder eine fest verdrahtete Zeile auffiele.
+ */
+describe('ladeGlaspreisHerkunft', () => {
+  it('uebersetzt die RPC-Zeilen in eine Map je Getränk', async () => {
+    const { client, protokoll } = fakeClient({
+      data: [
+        { artikel_id: 'a1', flaschenpreis_cent: 990, lieferdatum: '2026-12-04' },
+        { artikel_id: 'a2', flaschenpreis_cent: 999, lieferdatum: '2026-11-21' },
+      ],
+      error: null,
+      status: 200,
+    })
+
+    const ergebnis = await ladeGlaspreisHerkunft(client)
+
+    expect(ergebnis.get('a1')).toEqual({ flaschenpreisCent: 990, lieferdatum: '2026-12-04' })
+    expect(ergebnis.get('a2')).toEqual({ flaschenpreisCent: 999, lieferdatum: '2026-11-21' })
+    expect(ergebnis.size).toBe(2)
+    expect(protokoll.rpcName).toBe('glaspreis_herkunft')
+    expect(protokoll.rpcArgs).toBeUndefined()
+  })
+
+  it('liefert eine leere Map, wenn kein Getränk eingeschenkt eingekauft wurde', async () => {
+    const { client } = fakeClient({ data: [], error: null, status: 200 })
+
+    expect((await ladeGlaspreisHerkunft(client)).size).toBe(0)
+  })
+
+  it('reicht SK002 unveraendert weiter, statt eine leere Map zu liefern', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'Einkaufspreise sind Verwaltersache.', code: 'SK002' },
+      status: 400,
+    })
+
+    const fehler = await ladeGlaspreisHerkunft(client).catch((f: unknown) => f)
+
+    expect(fehler).toBeInstanceOf(AppError)
+    expect((fehler as AppError).message).toBe('Einkaufspreise sind Verwaltersache.')
+    expect((fehler as AppError).code).toBe('SK002')
+  })
+
+  it('klassifiziert 401 als auth, weil der Status an zuAppError weitergereicht wird', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { message: 'JWT expired', code: 'PGRST301' },
+      status: 401,
+    })
+
+    const fehler = await ladeGlaspreisHerkunft(client).catch((f: unknown) => f)
 
     expect((fehler as AppError).klasse).toBe('auth')
     expect((fehler as AppError).status).toBe(401)

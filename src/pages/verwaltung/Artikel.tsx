@@ -7,6 +7,7 @@ import { weiterMitEingabetaste } from '../../components/eingabetaste'
 import { Ganzzahlfeld } from '../../components/Ganzzahlfeld'
 import { Geldfeld } from '../../components/Geldfeld'
 import { GELD_SATZ, leseGeldfeld } from '../../components/geldwert'
+import type { Geldwert } from '../../components/geldwert'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
@@ -16,12 +17,13 @@ import { Zeilenaktionen } from '../../components/Zeilenaktionen'
 import {
   ladeArtikel,
   ladeEinkaufspreise,
+  ladeGlaspreisHerkunft,
   ladePreishistorie,
   ladeStandardverkaufspreise,
   loescheArtikel,
   speichereArtikel,
 } from '../../data/artikel'
-import type { Artikel as Artikelsatz, Preisstand } from '../../data/artikel'
+import type { Artikel as Artikelsatz, Glaspreisherkunft, Preisstand } from '../../data/artikel'
 import { ladeKategorien } from '../../data/kategorie'
 import type { Kategorie } from '../../data/kategorie'
 import { artikelName } from '../../lib/artikelname'
@@ -55,6 +57,8 @@ import { Seitenzweck } from '../../hilfe/Seitenzweck'
  *   - die beiden PFANDGRUPPEN (Spez 3.79), die anders als „Verkauft als“
  *     ohne Vorauswahl beginnen koennen, weil null hier „nicht eingetragen“
  *     heisst und keine Wahl ist
+ *   - der EINKAUFSPREIS JE GLAS (Spez 3.82), der bei einem eingeschenkten
+ *     Getraenk kein Feld mehr ist, sondern eine Anzeige mit seiner Herkunft
  *
  * Diese Maske ist KEINE Sicherheitsgrenze. Wer schreiben darf, entscheiden
  * die Guards in artikel_speichern und artikel_loeschen; RequireRolle blendet
@@ -125,9 +129,23 @@ interface Entwurf {
   zielbestand: string
   aktiv: boolean
   verkaufspreis: string
+  /**
+   * Der Text im Feld „Einkaufspreis je Flasche“. Das Feld steht nur bei
+   * „Ganze Flasche“; bei einem eingeschenkten Getraenk setzt allein der
+   * Einkauf den Preis (Spez 3.82), und dieser Text geht nicht hinaus. Er
+   * bleibt fuer den Rueckweg stehen wie gebindeGroesse.
+   */
   einstandspreis: string
   /** Bereits absteigend sortiert (ladePreishistorie), der aktuelle zuoberst. */
   historie: Preisstand[]
+  /**
+   * Spez 3.82: was die Anzeige „Einkaufspreis je Glas“ braucht, beim Oeffnen
+   * aus der Liste genommen wie die Historie; beim Anlegen null. Der
+   * gespeicherte Preis (null heisst unbekannt, F-62) und, falls es einen
+   * eingeschenkt gebuchten Einkauf gibt, dessen Flaschenpreis und Tag.
+   */
+  glaspreisCent: number | null
+  glaspreisHerkunft: Glaspreisherkunft | null
 }
 
 /**
@@ -154,8 +172,8 @@ const EINS: Zahlwert = { ok: true, wert: 1 }
  * darueber. Es bekommt deshalb denselben Satz wie eine Zahl ausserhalb, nach
  * dem Muster der Bonmenge (src/kasse/menge.ts) und von flaschenSatz in
  * GetraenkNeuDialog.tsx. Dieselbe Funktion prueft beim Verlassen, beim
- * Absenden und fuer den Nebensatz am Einkaufspreis, damit die drei nie
- * Verschiedenes sagen.
+ * Absenden und fuer die Anzeige „Einkaufspreis je Glas“ (glaspreisFall,
+ * Spez 3.82), damit die drei nie Verschiedenes sagen.
  */
 function leseGlaeser(text: string): Zahlwert {
   if (text.trim() === '') return { ok: false, satz: ganzzahlBereichSatz(GLAESER_MIN, GLAESER_MAX) }
@@ -168,26 +186,123 @@ function satzZuGlaesern(text: string): string | null {
 }
 
 /**
- * Die Erklaerung am Einkaufspreis eines eingeschenkten Getraenks. Die Zahl
- * steht nur drin, wenn das Feld darueber eine zulaessige traegt; sonst ohne
- * den Nebensatz, denn „geteilt durch“ ohne Zahl waere ein halber Satz.
- * Gerechnet wird hier nichts: Der Satz sagt, was einzutragen ist.
- */
-function glaspreisErklaerung(glaeserText: string): string {
-  const glaeser = leseGlaeser(glaeserText)
-  return glaeser.ok
-    ? `Was ein Glas im Einkauf kostet, also der Flaschenpreis geteilt durch ${String(glaeser.wert)}.`
-    : 'Was ein Glas im Einkauf kostet.'
-}
-
-/**
  * Der Satz zur Umstellung (Spez 3.78). Eine Konstante und kein mehrzeiliger
  * JSX-Text, damit der Satz im Baum genau so steht wie hier: JSX faltet
  * Zeilenumbrueche im Text zu Leerzeichen, und ein Test auf den Wortlaut
  * hinge sonst an der Zeilenlaenge.
  */
 const UMSTELLUNG_SATZ =
-  'Gilt ab dem nächsten Einkauf. Bestand, Einkaufspreis, „Nachbestellen ab“ und „Auffüllen auf“ werden nicht umgerechnet; nach einer Umstellung bitte nachzählen und die Werte prüfen.'
+  'Gilt ab dem nächsten Einkauf. Bestand, „Nachbestellen ab“ und „Auffüllen auf“ werden nicht umgerechnet; nach einer Umstellung bitte nachzählen und die Werte prüfen.'
+
+/**
+ * Die Saetze an der Anzeige „Einkaufspreis je Glas“ (Spez 3.82), als
+ * Konstanten wie UMSTELLUNG_SATZ. Die beiden mit Betrag und Datum baut
+ * GlaspreisSatz unten.
+ */
+const GLASPREIS_REGEL = 'Flaschenpreis geteilt durch die Gläser je Flasche'
+const GLASPREIS_FRUEHER_SATZ = `Aus früheren Einkäufen. Ab dem nächsten Einkauf gilt: ${GLASPREIS_REGEL}.`
+const GLASPREIS_KOMMT_SATZ = `Kommt mit dem nächsten Einkauf: ${GLASPREIS_REGEL}.`
+
+/**
+ * Welcher Satz an der Anzeige „Einkaufspreis je Glas“ steht (Spez 3.82).
+ * Gerechnet wird hier nichts: Den Preis je Glas setzen artikel_speichern und
+ * wareneingang_buchen ueber private.glaspreis_aus_einkauf. Die Anzeige sagt,
+ * was gespeichert ist und woher es kommt, oder was beim Speichern geschieht.
+ *
+ *   einkauf        Gespeichert eingeschenkt, die Zahl Glaeser unveraendert,
+ *                  und es gibt den Einkauf, aus dem der Preis folgt.
+ *   neu_gerechnet  Es gibt diesen Einkauf, aber die Zahl Glaeser im
+ *                  Formular ist eine andere (oder das Getraenk war eine
+ *                  ganze Flasche): artikel_speichern rechnet beim Speichern
+ *                  neu. Das Ergebnis nennt die Anzeige nicht, denn das waere
+ *                  eine Division im Browser.
+ *   frueher        Gespeichert eingeschenkt mit Preis, aber ohne
+ *                  eingeschenkt gebuchten Einkauf: Der Preis bleibt, bis der
+ *                  naechste Einkauf ihn ersetzt, auch bei einer anderen Zahl
+ *                  Glaeser.
+ *   bleibt         Umstellung von „Ganze Flasche“ mit Preis, und die alte
+ *                  Kastengroesse ist die neue Zahl Glaeser (Goldkrone in
+ *                  prod: Kasten 16, 16 Glaeser). artikel_speichern laesst
+ *                  den Preis dann stehen. Hier nur verglichen, damit die
+ *                  Anzeige nicht „noch keiner“ sagt, wo 62 Cent bleiben; die
+ *                  Entscheidung trifft die Datenbank.
+ *   kommt          Alles andere: Anlegen, eine Umstellung ohne passenden
+ *                  Preis, kein Preis. Nach dem Speichern steht keiner da.
+ *
+ * Ein leeres oder unzulaessiges Feld „Gläser je Flasche“ traegt keine Zahl
+ * (leseGlaeser); es zaehlt als unveraendert, wie in istUmgestellt.
+ */
+type Glaspreisfall =
+  | { art: 'einkauf'; preisCent: number | null; herkunft: Glaspreisherkunft; glaeser: number }
+  | { art: 'neu_gerechnet'; herkunft: Glaspreisherkunft; glaeser: number }
+  | { art: 'frueher'; preisCent: number }
+  | { art: 'bleibt'; preisCent: number; kasten: number }
+  | { art: 'kommt' }
+
+function glaspreisFall(entwurf: Entwurf): Glaspreisfall {
+  const original = entwurf.original
+  if (original === null) return { art: 'kommt' }
+  const glaeser = leseGlaeser(entwurf.glaeserJeFlasche)
+  const warEingeschenkt = original.glaeserJeFlasche > 1
+  const gleicheZahl = !glaeser.ok || glaeser.wert === original.glaeserJeFlasche
+  const herkunft = entwurf.glaspreisHerkunft
+  const preis = entwurf.glaspreisCent
+
+  if (herkunft !== null) {
+    if (warEingeschenkt && gleicheZahl) {
+      return { art: 'einkauf', preisCent: preis, herkunft, glaeser: original.glaeserJeFlasche }
+    }
+    if (glaeser.ok) return { art: 'neu_gerechnet', herkunft, glaeser: glaeser.wert }
+  }
+  if (warEingeschenkt && preis !== null) return { art: 'frueher', preisCent: preis }
+  if (!warEingeschenkt && preis !== null && glaeser.ok && original.gebindeGroesse === glaeser.wert) {
+    return { art: 'bleibt', preisCent: preis, kasten: original.gebindeGroesse }
+  }
+  return { art: 'kommt' }
+}
+
+/**
+ * Der Betrag der Anzeige; null steht als „noch keiner“ da. Bei
+ * neu_gerechnet steht keiner (undefined): Der gespeicherte gilt nach dem
+ * Speichern nicht mehr, und den neuen rechnet erst die Datenbank.
+ */
+function glaspreisBetrag(fall: Glaspreisfall): number | null | undefined {
+  if (fall.art === 'einkauf' || fall.art === 'frueher' || fall.art === 'bleibt') return fall.preisCent
+  if (fall.art === 'neu_gerechnet') return undefined
+  return null
+}
+
+/**
+ * Der Satz unter dem Betrag. Betraege ueber <Betrag />, das Datum ueber
+ * formatiereDatum (Europe/Berlin). „Kasten“ steht dabei immer mit „ oder
+ * Karton“ in einer Zeile (Woertersperre, siehe pfandInDerListe).
+ */
+function GlaspreisSatz({ fall }: { fall: Glaspreisfall }) {
+  switch (fall.art) {
+    case 'einkauf':
+      return (
+        <>
+          <Betrag cent={fall.herkunft.flaschenpreisCent} /> je Flasche geteilt durch {fall.glaeser} Gläser, aus dem Einkauf vom {formatiereDatum(fall.herkunft.lieferdatum)}.
+        </>
+      )
+    case 'neu_gerechnet':
+      return (
+        <>
+          Beim Speichern neu gerechnet: <Betrag cent={fall.herkunft.flaschenpreisCent} /> je Flasche geteilt durch {fall.glaeser} Gläser.
+        </>
+      )
+    case 'frueher':
+      return <>{GLASPREIS_FRUEHER_SATZ}</>
+    case 'bleibt':
+      return (
+        <>
+          Bleibt aus früheren Einkäufen, weil „Flaschen je Kasten oder Karton“ bisher auch {fall.kasten} war. Ab dem nächsten Einkauf gilt: {GLASPREIS_REGEL}.
+        </>
+      )
+    case 'kommt':
+      return <>{GLASPREIS_KOMMT_SATZ}</>
+  }
+}
 
 /**
  * Weicht die Wahl im Formular von dem Getraenk ab, wie es gespeichert ist?
@@ -362,12 +477,14 @@ function pfandInDerListe(a: Artikelsatz): ReactNode {
 
 export function Artikel({ client }: { client: Kassenclient }) {
   /**
-   * Vier Lader in EINEM useAsync ueber Promise.all: So gibt es einen
-   * Ladezustand und einen Fehlerzustand, nicht vier — und die Liste rendert
-   * nie mit Artikeln, aber ohne Preise.
+   * Fuenf Lader in EINEM useAsync ueber Promise.all: So gibt es einen
+   * Ladezustand und einen Fehlerzustand, nicht fuenf — und die Liste rendert
+   * nie mit Artikeln, aber ohne Preise. glaspreisHerkunft kam mit Spez 3.82
+   * dazu; sie braucht erst das Formular, aber ein eigener Ladevorgang beim
+   * Oeffnen haette einen zweiten Fehlerweg neben dem der Historie.
    */
   const zustand = useAsync(async () => {
-    const [artikel, verkaufspreise, einkaufspreise, kategorien] = await Promise.all([
+    const [artikel, verkaufspreise, einkaufspreise, glaspreisHerkunft, kategorien] = await Promise.all([
       ladeArtikel(client),
       // ladeStandardverkaufspreise und NICHT ladeVerkaufspreise
       // (Schlussdurchsicht-Fixrunde, Teil 2): Diese Seite ist die
@@ -382,9 +499,10 @@ export function Artikel({ client }: { client: Kassenclient }) {
       // Sonderlisten-Preis dauerhaft in die Standardliste schreibt.
       ladeStandardverkaufspreise(client),
       ladeEinkaufspreise(client),
+      ladeGlaspreisHerkunft(client),
       ladeKategorien(client),
     ])
-    return { artikel, verkaufspreise, einkaufspreise, kategorien }
+    return { artikel, verkaufspreise, einkaufspreise, glaspreisHerkunft, kategorien }
   }, [client])
 
   const [entwurf, setEntwurf] = useState<Entwurf | null>(null)
@@ -417,6 +535,9 @@ export function Artikel({ client }: { client: Kassenclient }) {
   const pfandOffenId = useId()
   const pfandKartonId = useId()
   const pfandFehlerId = useId()
+  /** Spez 3.82: Kennungen fuer Name und Satz der Anzeige „Einkaufspreis je Glas“. */
+  const glaspreisTitelId = useId()
+  const glaspreisSatzId = useId()
 
   /** Fehler beim Laden der Historie — der Dialog ist dann noch gar nicht auf. */
   const [oeffnenFehler, setOeffnenFehler] = useState<string | null>(null)
@@ -668,6 +789,9 @@ export function Artikel({ client }: { client: Kassenclient }) {
       verkaufspreis: '',
       einstandspreis: '',
       historie: [],
+      // Spez 3.82: Ein neues Getraenk hat weder Preis noch Einkauf.
+      glaspreisCent: null,
+      glaspreisHerkunft: null,
     })
   }
 
@@ -683,6 +807,13 @@ export function Artikel({ client }: { client: Kassenclient }) {
    * `einkaufspreisCent: null` UEBERSCHREIBT einen bekannten Einstandspreis
    * mit "unbekannt" (F-62). Wer nur den Mindestbestand aendert, muss den
    * alten Wert also zurueckschicken.
+   *
+   * BEI EINEM EINGESCHENKTEN GETRAENK (Spez 3.82) ist der gespeicherte Preis
+   * einer je Glas, und das Feld „Einkaufspreis je Flasche“ steht erst nach dem
+   * Umschalten auf „Ganze Flasche“ da. Vorbelegt wird es dann mit dem
+   * Flaschenpreis des Einkaufs, aus dem der Preis je Glas folgt, oder leer,
+   * nie mit dem Preis je Glas: 0,62 als Preis einer Flasche gespeichert waere
+   * ein stiller Fehler um den Faktor 16.
    */
   async function oeffneAendern(a: Artikelsatz) {
     // DIE WACHE AUS RULING R35, seit Ruling R46 hier statt am Knopf: Die
@@ -722,6 +853,9 @@ export function Artikel({ client }: { client: Kassenclient }) {
       const aktuell = historie[0]
       const einstand =
         zustand.phase === 'bereit' ? (zustand.daten.einkaufspreise.get(a.id) ?? null) : null
+      const herkunft =
+        zustand.phase === 'bereit' ? (zustand.daten.glaspreisHerkunft.get(a.id) ?? null) : null
+      const eingeschenkt = a.glaeserJeFlasche > 1
 
       // Die neue Oeffnungskennung entsteht HIER und nicht oben vor dem
       // Ladevorgang (Ruling R79): Gezaehlt wird das Formular, das gleich
@@ -770,8 +904,12 @@ export function Artikel({ client }: { client: Kassenclient }) {
         // centAlsDezimal und nicht formatCent: Das Feld muss wieder parsbar
         // sein, also ohne Eurozeichen und ohne Tausenderpunkt.
         verkaufspreis: centAlsDezimal(aktuell?.preisCent),
-        einstandspreis: centAlsDezimal(einstand),
+        einstandspreis: eingeschenkt
+          ? centAlsDezimal(herkunft?.flaschenpreisCent)
+          : centAlsDezimal(einstand),
         historie,
+        glaspreisCent: einstand,
+        glaspreisHerkunft: herkunft,
       })
     } catch (fehler) {
       // Kein leeres Formular auf Verdacht: Ohne Historie waere der
@@ -914,6 +1052,8 @@ export function Artikel({ client }: { client: Kassenclient }) {
    *
    * Spez 3.79: Mit dem Kastenfeld verschwindet die Gruppe „Pfand je Kasten
    * oder Karton“ und mit ihr die halbe Wahl, also geht auch pfandFehler.
+   * Spez 3.82: ebenso das Feld „Einkaufspreis je Flasche“ und mit ihm
+   * einstandFehler.
    * Die Kastenwahl selbst bleibt in beide Richtungen stehen. Dass ein
    * gespeichertes eingeschenktes Getraenk beim Zurueck auf „Ganze Flasche“
    * ohne Kastenwahl dasteht, regelt oeffneAendern, nicht diese Funktion: Hier
@@ -925,6 +1065,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
     if (eingeschenkt) {
       setGebindeFehler(null)
       setPfandFehler(null)
+      setEinstandFehler(null)
     } else {
       setGlaeserFehler(null)
     }
@@ -1012,7 +1153,14 @@ export function Artikel({ client }: { client: Kassenclient }) {
     // und schickte die Verwalterin durch so viele Versuche, wie sie
     // Tippfehler hat.
     const preis = leseGeldfeld(entwurf.verkaufspreis)
-    const einstand = leseGeldfeld(entwurf.einstandspreis)
+    // Spez 3.82: „Einkaufspreis je Flasche“ nur lesen, wenn das Feld dasteht.
+    // Bei einem eingeschenkten Getraenk geht null hinaus; artikel_speichern
+    // ignoriert den Wert dort ohnehin und nimmt den Preis aus dem Einkauf.
+    // Ein unlesbarer Text im versteckten Feld sperrte sonst „Speichern“ ohne
+    // sichtbaren Grund, wie beim Kasten (EINS).
+    const einstand: Geldwert = entwurf.eingeschenkt
+      ? { ok: true, cent: null }
+      : leseGeldfeld(entwurf.einstandspreis)
     // Ruecklage und Untergrenze fallen an allen drei Feldern zusammen — die
     // Ruecklage IST die kleinste zulaessige Zahl. Sie stehen trotzdem
     // getrennt da: Die eine sagt, was ein LEERES Feld bedeutet, die andere,
@@ -1081,6 +1229,9 @@ export function Artikel({ client }: { client: Kassenclient }) {
         groesse: groesse === '' ? null : groesse,
         kategorieId: entwurf.kategorieId,
         gebindeGroesse: gebinde.wert,
+        // Bei einem eingeschenkten Getraenk null (siehe einstand oben): Die
+        // Datenbank ignoriert den Wert dann und rechnet aus dem Einkauf
+        // (Spez 3.82).
         einkaufspreisCent: einstand.cent,
         mindestbestand: mindest.wert,
         zielbestand: ziel.wert,
@@ -1183,6 +1334,9 @@ export function Artikel({ client }: { client: Kassenclient }) {
    * hier, weil beide Gruppen den Satz ueber aria-describedby anbinden.
    */
   const pfandNochOffen = entwurf !== null && pfandOffen(entwurf)
+
+  /** Spez 3.82: der Fall der Anzeige „Einkaufspreis je Glas“ (glaspreisFall). */
+  const glaspreis: Glaspreisfall = entwurf === null ? { art: 'kommt' } : glaspreisFall(entwurf)
 
   return (
     <div className="flex flex-col gap-6">
@@ -1461,7 +1615,8 @@ export function Artikel({ client }: { client: Kassenclient }) {
           // mehr; es geht also nichts verloren.
           //
           // Enter springt von Textfeld zu Textfeld und schickt erst am letzten
-          // ab, dem Einkaufspreis (Spez 3.50).
+          // ab, dem Einkaufspreis je Flasche (Spez 3.50); bei einem
+          // eingeschenkten Getraenk ist das der Verkaufspreis (Spez 3.82).
           <form
             onSubmit={(ereignis) => void speichern(ereignis)}
             onKeyDown={weiterMitEingabetaste}
@@ -1585,10 +1740,11 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 SPEZ 3.78: Kasten ODER Glaeser, je nach der Wahl darueber.
                 Beide Felder tragen einen eigenen key, damit React sie nicht
                 als dasselbe Element weiterverwendet (eigene Kennungen fuer
-                Satz und Erklaerung). Es bleiben in beiden Faellen sieben
-                Textfelder, und „Gläser je Flasche“ steht an der Stelle des
-                Kastens: Die Kette der Eingabetaste (Spez 3.50) aendert sich
-                nicht.
+                Satz und Erklaerung). „Gläser je Flasche“ steht an der Stelle
+                des Kastens. Seit Spez 3.82 entfaellt bei eingeschenkt das
+                Feld „Einkaufspreis je Flasche“; die Kette der Eingabetaste
+                (Spez 3.50) hat dann sechs Textfelder und endet am
+                Verkaufspreis.
 
                 Der Satz zur Umstellung haengt an der Erklaerung des Feldes,
                 das gerade dasteht, und nur, wenn die Wahl vom gespeicherten
@@ -1757,7 +1913,8 @@ export function Artikel({ client }: { client: Kassenclient }) {
 
             <Geldfeld
               beschriftung="Verkaufspreis"
-              enterKeyHint="next"
+              // Bei einem eingeschenkten Getraenk das letzte Textfeld (Spez 3.82).
+              enterKeyHint={entwurf.eingeschenkt ? 'go' : 'next'}
               wert={entwurf.verkaufspreis}
               fehler={preisFehler}
               onWert={(wert) => setEntwurf({ ...entwurf, verkaufspreis: wert })}
@@ -1788,26 +1945,44 @@ export function Artikel({ client }: { client: Kassenclient }) {
               </div>
             </Geldfeld>
 
-            {/* Spez 3.78: Bei einem eingeschenkten Getraenk ist ein Stueck
-                ein Glas, also ist auch der Einkaufspreis einer je Glas. Der
-                Text im Feld bleibt beim Umschalten stehen und wird nicht
-                umgerechnet: Eine Division hier waere eine zweite Rechnung
-                neben money.ts, und was gemeint war, weiss nur, wer es
-                eingetragen hat. Dasselbe Element in beiden Faellen, nur
-                Beschriftung und Erklaerung wechseln. */}
-            <Geldfeld
-              beschriftung={entwurf.eingeschenkt ? 'Einkaufspreis je Glas' : 'Einkaufspreis je Flasche'}
-              erklaerung={
-                entwurf.eingeschenkt
-                  ? glaspreisErklaerung(entwurf.glaeserJeFlasche)
-                  : 'Was eine Flasche im Einkauf kostet. Daraus rechnet die App den Verdienst.'
-              }
-              enterKeyHint="go"
-              wert={entwurf.einstandspreis}
-              fehler={einstandFehler}
-              onWert={(wert) => setEntwurf({ ...entwurf, einstandspreis: wert })}
-              onFehler={setEinstandFehler}
-            />
+            {/* Spez 3.82: Bei einem eingeschenkten Getraenk ist der
+                Einkaufspreis einer je Glas, und er folgt allein aus dem
+                Einkauf (Flaschenpreis geteilt durch die Glaeser je Flasche).
+                Es gibt dafuer kein Feld, nur die Anzeige mit ihrer Herkunft
+                (glaspreisFall). Eine Gruppe mit Namen und Beschreibung, damit
+                ein Screenreader Wert und Satz als EINE Angabe ansagt; kein
+                <input readonly>, denn das hielte die Eingabetaste fuer ein
+                Textfeld und wuerde fokussierbar, ohne etwas zu tun.
+
+                Bei einer ganzen Flasche bleibt das Geldfeld wie bisher. */}
+            {entwurf.eingeschenkt ? (
+              <div
+                role="group"
+                aria-labelledby={glaspreisTitelId}
+                aria-describedby={glaspreisSatzId}
+                className="flex flex-col gap-1"
+              >
+                <span id={glaspreisTitelId}>Einkaufspreis je Glas</span>
+                {glaspreisBetrag(glaspreis) !== undefined && (
+                  <p className="flex min-h-touch items-center">
+                    <Betrag cent={glaspreisBetrag(glaspreis)} unbekannt="noch keiner" />
+                  </p>
+                )}
+                <p id={glaspreisSatzId} className="text-sm text-text-schwach">
+                  <GlaspreisSatz fall={glaspreis} />
+                </p>
+              </div>
+            ) : (
+              <Geldfeld
+                beschriftung="Einkaufspreis je Flasche"
+                erklaerung="Was eine Flasche im Einkauf kostet. Daraus rechnet die App den Verdienst."
+                enterKeyHint="go"
+                wert={entwurf.einstandspreis}
+                fehler={einstandFehler}
+                onWert={(wert) => setEntwurf({ ...entwurf, einstandspreis: wert })}
+                onFehler={setEinstandFehler}
+              />
+            )}
 
             {/* Gleich breite Rasterspalten (Spezifikation 3.7). Mit „Löschen“
                 drei Spalten ab sm, am Telefon Speichern/Abbrechen als Paar

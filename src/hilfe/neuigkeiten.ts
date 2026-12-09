@@ -35,7 +35,9 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Bei Schnaps aus der Flasche rechnet die App den „Einkaufspreis je Glas“ jetzt selbst aus dem Einkauf, etwa 9,90 je Flasche durch 16 Gläser sind 0,62."
+  ],
   "versionen": [
     {
       "version": "1.8.1",
