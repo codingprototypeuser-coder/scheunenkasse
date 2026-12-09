@@ -22,7 +22,12 @@ Die Helfer prüfen, verknüpfen und messen (siehe Dateiköpfe). Eingespielt, dep
 
 ## Ablauf
 
-- `<checkout>`: Wurzel des Checkouts mit dem Etappenbranch, **nie** auf `main`; der Deploy bündelt den Arbeitsbaum. Ist es der Hauptordner, dort vor Schritt 9 `git switch main`.
+- `<checkout>`: Wurzel des Checkouts mit dem Etappenbranch, **nie** auf `main`; der Deploy bündelt den Arbeitsbaum. Ist es der Hauptordner, dort vor Schritt 9 `git switch main`. Ein frischer Worktree braucht vor Schritt 1 die Verknüpfung und die Links (sonst bricht `ausflug.sh` ab); der Block lässt Vorhandenes stehen:
+
+  ```sh
+  cd <checkout> && for d in ae_localdocs node_modules; do [ -e "$d" ] || ln -s "../Scheunenkasse/$d" "$d"; done && mkdir -p supabase/.temp && { [ -s supabase/.temp/project-ref ] || cp ../Scheunenkasse/supabase/.temp/project-ref supabase/.temp/; } && x="$(git rev-parse --git-path info/exclude)" && for e in /ae_localdocs /node_modules; do grep -qx "$e" "$x" || echo "$e" >> "$x"; done
+  ```
+
 - `<hauptordner>`: erste Zeile von `git -C <checkout> worktree list --porcelain` hinter `worktree `.
 - `<branch>`, `<nr>`, `<headRefOid>` aus Schritt 1, `<versionen>` aus Schritt 2, `<scratchpad>` für Rumpfdateien (32 MB).
 
@@ -279,13 +284,27 @@ Den Lauf mit `headSha` gleich `<headRefOid>`; sonst warten, neu listen.
 cd <hauptordner> && gh run watch <id> --exit-status && git pull --ff-only && git log -1 --format=%s && { grep -q '"unveroeffentlicht": \[\]' src/hilfe/neuigkeiten.ts && echo "ok unveroeffentlicht leer" || { echo "ABBRUCH unveroeffentlicht ist nach dem Release nicht leer"; false; }; }
 ```
 
-Erwartet `chore(release): X.Y.Z` und `ok unveroeffentlicht leer`. Gemessen wird mit dem Satz dieses PR:
+Erwartet `chore(release): X.Y.Z` und `ok unveroeffentlicht leer`. Hat der PR einen Satz unter „Was ist neu“, wird mit ihm gemessen:
 
 ```sh
 cd <hauptordner> && npm run live:messen -- X.Y.Z --satz "<Satz>" --warten 540
 ```
 
-Bash-Timeout 600000. 0 live; 1 nicht live (Netlify baut noch: warten, erneut messen, nie `netlify deploy`); 2 Aufruf falsch; 3 Site unlesbar. Danach `gh run list --branch main --limit 4`. Nur `docs`, `test`, `ci`: nichts zu messen.
+Ohne Satz (etwa ein `fix` ohne sichtbare Änderung) nur die Nummer, nie mit einem leeren oder älteren Satz:
+
+```sh
+cd <hauptordner> && npm run live:messen -- X.Y.Z --warten 540
+```
+
+Bash-Timeout 600000. 0 live; 1 nicht live (Netlify baut noch: warten, erneut messen, nie `netlify deploy`); 2 Aufruf falsch; 3 Site unlesbar. Nur `docs`, `test`, `ci`: nichts zu messen.
+
+**Erst die Läufe auf `main` zu Ende warten, dann berichten.** Ein Test kann auf `main` rot werden, obwohl er im PR grün war:
+
+```sh
+cd <hauptordner> && gh run list --branch main --limit 6 --json databaseId,name,headSha,status,conclusion --jq '.[] | select(.headSha == "<headRefOid>") | "\(.databaseId) \(.name) \(.status) \(.conclusion)"'
+```
+
+Für „CI“ und „Smoke nach Deploy“ je `cd <hauptordner> && gh run watch <id> --exit-status` (Bash-Timeout 600000 oder Hintergrund). Fertig ist der Rollout erst, wenn beide `success` sind. Rot: `gh run view <id> --log-failed` lesen, im Bericht nennen und klären, nicht „fertig“ melden.
 
 ### 11. Aufräumen und berichten
 
