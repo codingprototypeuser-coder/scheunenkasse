@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { ChangeEvent, ReactNode } from 'react'
 import { Handlungssymbol } from './Handlungssymbol'
 import type { Symbolname } from './Handlungssymbol'
@@ -68,11 +68,15 @@ export function Dateiknopf({
   const verdeckt = useRef<boolean | null>(null)
   const angetipptUm = useRef(0)
   const rueckrufe = useRef({ onNichtGeoeffnet, onAngetippt })
-  useEffect(() => {
+  // Beide als Layout-Effekt, also im selben Durchlauf wie das Einhaengen: Ein
+  // passiver Effekt laeuft erst spaeter, und ein Tipp davor kaeme nirgends an
+  // (in der CI am 09.12.2026 einmal rot, gezeigt im Test „Lauscher beim
+  // Einhaengen“ in Dateiknopf.dom.test.tsx).
+  useLayoutEffect(() => {
     rueckrufe.current = { onNichtGeoeffnet, onAngetippt }
   })
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const eingabe = feld.current
     if (eingabe === null) return
     const merkeVerdeckt = () => {

@@ -1727,7 +1727,10 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
   // nach dem Tipp (Dateiknopf.tsx, performance.now). Unter Last in der vollen
   // Suite lag ein Render dazwischen einmal laenger (03.12.2026, einmal rot in
   // drei Laeufen). Die Uhr steht deshalb fest; die Zeitgrenze selbst pruefen
-  // die Faelle in src/components/Dateiknopf.dom.test.tsx.
+  // die Faelle in src/components/Dateiknopf.dom.test.tsx. Der Fall wurde am
+  // 09.12.2026 trotzdem noch einmal rot: Die eigentliche Ursache waren die
+  // Lauscher im passiven Effekt (ein Tipp direkt nach dem Aufbau kam nicht an);
+  // seitdem haengt Dateiknopf sie als Layout-Effekt an.
   beforeEach(() => {
     vi.spyOn(performance, 'now').mockReturnValue(1000)
   })

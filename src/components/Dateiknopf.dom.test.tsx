@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { createRoot } from 'react-dom/client'
 import { Dateiknopf } from './Dateiknopf'
 
 afterEach(cleanup)
@@ -176,6 +177,53 @@ describe('Dateiknopf', () => {
     const klassen = feld().closest('label')?.className ?? ''
     for (const k of ['min-h-touch', 'inline-flex', 'items-center', 'justify-center', 'has-focus-visible:outline-primaer']) {
       expect(klassen).toContain(k)
+    }
+  })
+})
+
+/*
+ * DER WETTLAUF AUS DER CI (09.12.2026): Ein Test tippte direkt nach dem
+ * Aufbau der Seite auf „Scannen“, und der Hinweis „Die Kamera ging nicht auf“
+ * blieb einmal aus. Haengen die Lauscher in einem passiven Effekt, kommt ein
+ * Tipp, der vor diesem Effekt eintrifft, nirgends an. Gemessen wird ohne act:
+ * Der MutationObserver feuert als Mikrotask direkt nach dem Einhaengen, also
+ * nach den Layout-Effekten und vor den passiven Effekten (die React fuer ein
+ * gewoehnliches root.render erst in einer spaeteren Aufgabe ausfuehrt).
+ */
+describe('Dateiknopf: Lauscher beim Einhaengen', () => {
+  it('meldet einen Tipp und das Abbrechen, die direkt nach dem Einhaengen kommen', async () => {
+    const umgebung = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    const vorher = umgebung.IS_REACT_ACT_ENVIRONMENT
+    umgebung.IS_REACT_ACT_ENVIRONMENT = false
+    const behaelter = document.createElement('div')
+    document.body.append(behaelter)
+    const wurzel = createRoot(behaelter)
+    const angetippt = vi.fn()
+    const nichtGeoeffnet = vi.fn()
+    const eingehaengt = new Promise<void>((fertig) => {
+      const beobachter = new MutationObserver(() => {
+        const eingabe = behaelter.querySelector('input[type="file"]')
+        if (eingabe === null) return
+        beobachter.disconnect()
+        eingabe.dispatchEvent(new MouseEvent('click'))
+        eingabe.dispatchEvent(new Event('cancel'))
+        fertig()
+      })
+      beobachter.observe(behaelter, { childList: true, subtree: true })
+    })
+    try {
+      wurzel.render(
+        <Dateiknopf accept="image/*" kamera onDatei={() => {}} onAngetippt={angetippt} onNichtGeoeffnet={nichtGeoeffnet}>
+          Scannen
+        </Dateiknopf>,
+      )
+      await eingehaengt
+      expect(angetippt).toHaveBeenCalledTimes(1)
+      expect(nichtGeoeffnet).toHaveBeenCalledTimes(1)
+    } finally {
+      wurzel.unmount()
+      behaelter.remove()
+      umgebung.IS_REACT_ACT_ENVIRONMENT = vorher
     }
   })
 })
