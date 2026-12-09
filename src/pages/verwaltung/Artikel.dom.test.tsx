@@ -113,7 +113,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(ladeArtikel).mockResolvedValue([])
   vi.mocked(ladeEinkaufspreise).mockResolvedValue(new Map())
-  // Spez 3.82: kein Getraenk mit eingeschenkt gebuchtem Einkauf.
+  // Spez 3.82: kein Getraenk mit einem Einkauf, aus dem ein Preis je Glas folgt.
   vi.mocked(ladeGlaspreisHerkunft).mockResolvedValue(new Map())
   vi.mocked(ladeStandardverkaufspreise).mockResolvedValue(new Map())
   vi.mocked(ladeKategorien).mockResolvedValue([KAT_BIER, KAT_WEIN])
@@ -2541,7 +2541,7 @@ describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
   const GLASPREIS_KOMMT_SATZ =
     'Kommt mit dem nächsten Einkauf: Flaschenpreis geteilt durch die Gläser je Flasche.'
   const GLASPREIS_FRUEHER_SATZ =
-    'Bisher eingetragener Preis. Ab dem nächsten Einkauf gilt: Flaschenpreis geteilt durch die Gläser je Flasche.'
+    'Bisheriger Preis. Ab dem nächsten Einkauf gilt: Flaschenpreis geteilt durch die Gläser je Flasche.'
   /** Goldkrone aus dem Einkauf vom 04.12.2026: 9,90 je Flasche. */
   const HERKUNFT_990: Glaspreisherkunft = { flaschenpreisCent: 990, lieferdatum: '2026-12-04' }
 
@@ -2995,7 +2995,7 @@ describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
   })
 
   describe('der Einkaufspreis je Glas (Spezifikation 3.82)', () => {
-    /** Goldkrone wie in prod vor der Umstellung: ganze Flasche, Kasten 16, 62 Cent. */
+    /** Ganze Flasche, Kasten 16, 62 Cent: die bis 3.82 angenommene Goldkrone in prod. */
     const GOLDKRONE_PROD: Artikelsatz = {
       ...GOLDKRONE,
       id: 'a-goldkrone-prod',
@@ -3033,7 +3033,7 @@ describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
       expect(gespeicherteWerte()?.einkaufspreisCent).toBeNull()
     })
 
-    it('sagt „Bisher eingetragener Preis“, wenn ein Preis gespeichert ist, aber kein eingeschenkt gebuchter Einkauf', async () => {
+    it('sagt „Bisheriger Preis“, wenn ein Preis gespeichert ist, aber kein Einkauf, aus dem er folgt', async () => {
       await baueMitListe([GOLDKRONE], new Map(), new Map([['a-goldkrone', 75]]))
       await oeffneBearbeiten('Goldkrone 4 cl')
 
@@ -3055,29 +3055,67 @@ describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
       expect(glaspreisSatz()).toBe(GLASPREIS_KOMMT_SATZ)
     })
 
-    it('lässt bei der Umstellung von Kasten 16 auf 16 Gläser den Preis stehen und sagt warum', async () => {
+    it('lässt bei der Umstellung von Kasten 16 auf 16 Gläser ohne Einkauf keinen Preis stehen', async () => {
+      // Bis 20261209100200 blieben hier die 62 („alter Kasten = neue
+      // Glaeser“). Gestrichen am 09.12.2026: Ohne Einkauf mit eindeutigem
+      // Flaschenpreis speichert artikel_speichern NULL, und die Anzeige sagt
+      // das, gleich welche Zahl Glaeser im Feld steht.
       await baueMitListe([GOLDKRONE_PROD], new Map(), new Map([['a-goldkrone-prod', 62]]))
       await oeffneBearbeiten('Goldkrone alt 4 cl')
 
       fireEvent.click(radio('Aus der Flasche eingeschenkt'))
-      // Noch keine Zahl Glaeser: nichts, was bleiben koennte.
+      expect(glaspreisBetrag()).toBe('noch keiner')
+      expect(glaspreisSatz()).toBe(GLASPREIS_KOMMT_SATZ)
+
+      for (const zahl of ['16', '20']) {
+        fireEvent.change(screen.getByLabelText('Gläser je Flasche'), { target: { value: zahl } })
+        expect(glaspreisBetrag()).toBe('noch keiner')
+        expect(glaspreisSatz()).toBe(GLASPREIS_KOMMT_SATZ)
+      }
+      expect(screen.queryByText(/Bleibt stehen/)).toBeNull()
+
+      fireEvent.click(speichernKnopf())
+      await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+      expect(gespeicherteWerte()?.glaeserJeFlasche).toBe(20)
+      expect(gespeicherteWerte()?.einkaufspreisCent).toBeNull()
+    })
+
+    it('nennt bei der Umstellung einer ganzen Flasche mit Flascheneinkauf die Neuberechnung', async () => {
+      // Seit 20261209100200 ist auch ein Einkauf als ganze Flasche mit
+      // Flaschen je Einheit 1 eine Quelle, und glaspreis_herkunft liefert
+      // dafuer eine Zeile: eine Flasche zu 12,00, gekauft, als der Likoer noch
+      // eine ganze Flasche war.
+      const LIKOER: Artikelsatz = { ...GOLDKRONE_PROD, id: 'a-likoer', bezeichnung: 'Likör', gebindeGroesse: 1 }
+      const HERKUNFT_1200: Glaspreisherkunft = { flaschenpreisCent: 1200, lieferdatum: '2026-11-29' }
+      await baueMitListe(
+        [LIKOER],
+        new Map(),
+        new Map([['a-likoer', 1200]]),
+        new Map([['a-likoer', HERKUNFT_1200]]),
+      )
+      await oeffneBearbeiten('Likör 4 cl')
+      expect(feldwert('Einkaufspreis je Flasche')).toBe('12,00')
+
+      fireEvent.click(radio('Aus der Flasche eingeschenkt'))
+      // Noch keine Zahl Glaeser: Wie geteilt wird, steht noch nicht fest.
       expect(glaspreisBetrag()).toBe('noch keiner')
       expect(glaspreisSatz()).toBe(GLASPREIS_KOMMT_SATZ)
 
       fireEvent.change(screen.getByLabelText('Gläser je Flasche'), { target: { value: '16' } })
-      expect(glaspreisBetrag()).toBe(formatCent(62))
       expect(glaspreisSatz()).toBe(
-        'Bleibt stehen, weil „Flaschen je Kasten oder Karton“ bisher auch 16 war. Ab dem nächsten Einkauf gilt: Flaschenpreis geteilt durch die Gläser je Flasche.',
+        `Beim Speichern neu gerechnet: ${formatCent(1200)} je Flasche geteilt durch 16 Gläser.`,
       )
+      // Kein Betrag: 75 rechnet die Datenbank, nicht der Browser.
+      expect(glaspreisBetrag()).toBe('')
 
-      // 20 ist nicht der alte Kasten: Die 62 waren dann kein Preis je Glas.
-      fireEvent.change(screen.getByLabelText('Gläser je Flasche'), { target: { value: '20' } })
-      expect(glaspreisBetrag()).toBe('noch keiner')
-      expect(glaspreisSatz()).toBe(GLASPREIS_KOMMT_SATZ)
+      fireEvent.click(speichernKnopf())
+      await waitFor(() => expect(speichereArtikel).toHaveBeenCalled())
+      expect(gespeicherteWerte()?.glaeserJeFlasche).toBe(16)
+      expect(gespeicherteWerte()?.einkaufspreisCent).toBeNull()
     })
 
     it('sagt „noch keiner“ bei der Umstellung einer Flasche, deren Preis ein Flaschenpreis war', async () => {
-      // Kasten 1 ist nicht 16: Die gespeicherte Zahl war der Preis einer Flasche.
+      // Ohne Einkauf: Die gespeicherte Zahl war der Preis einer Flasche.
       const LIKOER: Artikelsatz = { ...GOLDKRONE_PROD, id: 'a-likoer', bezeichnung: 'Likör', gebindeGroesse: 1 }
       await baueMitListe([LIKOER], new Map(), new Map([['a-likoer', 990]]))
       await oeffneBearbeiten('Likör 4 cl')
@@ -3089,10 +3127,10 @@ describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
       expect(glaspreisSatz()).toBe(GLASPREIS_KOMMT_SATZ)
     })
 
-    it('nennt bei einer ganzen Flasche mit früheren eingeschenkt gebuchten Einkäufen nach dem Umstellen die Neuberechnung', async () => {
-      // War schon einmal eingeschenkt und wurde so eingekauft (Herkunft 9,90),
-      // steht jetzt als ganze Flasche mit ihrem Flaschenpreis 12,00. Nach dem
-      // Umstellen rechnet artikel_speichern aus der Herkunft, nicht aus 12,00.
+    it('nennt bei einer ganzen Flasche mit einer Herkunft, die nicht ihr Flaschenpreis ist, nach dem Umstellen die Neuberechnung', async () => {
+      // Die Herkunft (9,90 vom 04.12.) weicht vom gespeicherten Flaschenpreis
+      // 12,00 ab, etwa weil der von Hand geaendert wurde. Nach dem Umstellen
+      // rechnet artikel_speichern aus der Herkunft, nicht aus 12,00.
       const LIKOER: Artikelsatz = { ...GOLDKRONE_PROD, id: 'a-likoer', bezeichnung: 'Likör', gebindeGroesse: 1 }
       await baueMitListe(
         [LIKOER],
@@ -3137,7 +3175,7 @@ describe('Artikel — Verkauft als (Spezifikation 3.78)', () => {
       expect(gespeicherteWerte()?.glaeserJeFlasche).toBe(1)
     })
 
-    it('lässt den Einkaufspreis je Flasche leer, wenn es keinen eingeschenkt gebuchten Einkauf gibt', async () => {
+    it('lässt den Einkaufspreis je Flasche leer, wenn es keinen Einkauf mit Flaschenpreis gibt', async () => {
       await baueMitListe([GOLDKRONE], new Map(), new Map([['a-goldkrone', 62]]))
       await oeffneBearbeiten('Goldkrone 4 cl')
 

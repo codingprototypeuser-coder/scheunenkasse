@@ -142,7 +142,9 @@ interface Entwurf {
    * Spez 3.82: was die Anzeige „Einkaufspreis je Glas“ braucht, beim Oeffnen
    * aus der Liste genommen wie die Historie; beim Anlegen null. Der
    * gespeicherte Preis (null heisst unbekannt, F-62) und, falls es einen
-   * eingeschenkt gebuchten Einkauf gibt, dessen Flaschenpreis und Tag.
+   * Einkauf mit eindeutigem Flaschenpreis gibt (eingeschenkt gebucht, oder
+   * als ganze Flasche mit Flaschen je Einheit 1), dessen Flaschenpreis und
+   * Tag.
    */
   glaspreisCent: number | null
   glaspreisHerkunft: Glaspreisherkunft | null
@@ -200,7 +202,7 @@ const UMSTELLUNG_SATZ =
  * GlaspreisSatz unten.
  */
 const GLASPREIS_REGEL = 'Flaschenpreis geteilt durch die Gläser je Flasche'
-const GLASPREIS_FRUEHER_SATZ = `Bisher eingetragener Preis. Ab dem nächsten Einkauf gilt: ${GLASPREIS_REGEL}.`
+const GLASPREIS_FRUEHER_SATZ = `Bisheriger Preis. Ab dem nächsten Einkauf gilt: ${GLASPREIS_REGEL}.`
 const GLASPREIS_KOMMT_SATZ = `Kommt mit dem nächsten Einkauf: ${GLASPREIS_REGEL}.`
 
 /**
@@ -209,25 +211,27 @@ const GLASPREIS_KOMMT_SATZ = `Kommt mit dem nächsten Einkauf: ${GLASPREIS_REGEL
  * wareneingang_buchen ueber private.glaspreis_aus_einkauf. Die Anzeige sagt,
  * was gespeichert ist und woher es kommt, oder was beim Speichern geschieht.
  *
+ * „Der Einkauf“ ist hier immer der aus public.glaspreis_herkunft: der
+ * letzte mit eindeutigem Flaschenpreis, eingeschenkt gebucht oder als ganze
+ * Flasche mit Flaschen je Einheit 1 (private.glaspreis_quelle). Ob es ihn
+ * gibt, sagt die Datenbank; hier wird nur gefragt, ob eine Zeile da ist.
+ *
  *   einkauf        Gespeichert eingeschenkt, die Zahl Glaeser unveraendert,
  *                  und es gibt den Einkauf, aus dem der Preis folgt.
  *   neu_gerechnet  Es gibt diesen Einkauf, aber die Zahl Glaeser im
- *                  Formular ist eine andere (oder das Getraenk war eine
- *                  ganze Flasche): artikel_speichern rechnet beim Speichern
- *                  neu. Das Ergebnis nennt die Anzeige nicht, denn das waere
- *                  eine Division im Browser.
- *   frueher        Gespeichert eingeschenkt mit Preis, aber ohne
- *                  eingeschenkt gebuchten Einkauf: Der Preis bleibt, bis der
- *                  naechste Einkauf ihn ersetzt, auch bei einer anderen Zahl
- *                  Glaeser.
- *   bleibt         Umstellung von „Ganze Flasche“ mit Preis, und die alte
- *                  Kastengroesse ist die neue Zahl Glaeser (Goldkrone in
- *                  prod: Kasten 16, 16 Glaeser). artikel_speichern laesst
- *                  den Preis dann stehen. Hier nur verglichen, damit die
- *                  Anzeige nicht „noch keiner“ sagt, wo 62 Cent bleiben; die
- *                  Entscheidung trifft die Datenbank.
- *   kommt          Alles andere: Anlegen, eine Umstellung ohne passenden
- *                  Preis, kein Preis. Nach dem Speichern steht keiner da.
+ *                  Formular ist eine andere, oder das Getraenk war eine
+ *                  ganze Flasche (etwa mit einer Flasche zu 12,00 gekauft):
+ *                  artikel_speichern rechnet beim Speichern neu. Das
+ *                  Ergebnis nennt die Anzeige nicht, denn das waere eine
+ *                  Division im Browser.
+ *   frueher        Gespeichert eingeschenkt mit Preis, aber ohne diesen
+ *                  Einkauf: Der Preis bleibt, bis der naechste Einkauf ihn
+ *                  ersetzt, auch bei einer anderen Zahl Glaeser.
+ *   kommt          Alles andere: Anlegen, eine Umstellung von „Ganze
+ *                  Flasche“ ohne diesen Einkauf (ihr Preis galt je Flasche
+ *                  oder Kasten, artikel_speichern speichert NULL; seit
+ *                  20261209100200 auch bei Kasten 16 und 16 Glaesern), kein
+ *                  Preis. Nach dem Speichern steht keiner da.
  *
  * Ein leeres oder unzulaessiges Feld „Gläser je Flasche“ traegt keine Zahl
  * (leseGlaeser); es zaehlt als unveraendert, wie in istUmgestellt.
@@ -236,7 +240,6 @@ type Glaspreisfall =
   | { art: 'einkauf'; preisCent: number | null; herkunft: Glaspreisherkunft; glaeser: number }
   | { art: 'neu_gerechnet'; herkunft: Glaspreisherkunft; glaeser: number }
   | { art: 'frueher'; preisCent: number }
-  | { art: 'bleibt'; preisCent: number; kasten: number }
   | { art: 'kommt' }
 
 function glaspreisFall(entwurf: Entwurf): Glaspreisfall {
@@ -255,9 +258,6 @@ function glaspreisFall(entwurf: Entwurf): Glaspreisfall {
     if (glaeser.ok) return { art: 'neu_gerechnet', herkunft, glaeser: glaeser.wert }
   }
   if (warEingeschenkt && preis !== null) return { art: 'frueher', preisCent: preis }
-  if (!warEingeschenkt && preis !== null && glaeser.ok && original.gebindeGroesse === glaeser.wert) {
-    return { art: 'bleibt', preisCent: preis, kasten: original.gebindeGroesse }
-  }
   return { art: 'kommt' }
 }
 
@@ -267,7 +267,7 @@ function glaspreisFall(entwurf: Entwurf): Glaspreisfall {
  * Speichern nicht mehr, und den neuen rechnet erst die Datenbank.
  */
 function glaspreisBetrag(fall: Glaspreisfall): number | null | undefined {
-  if (fall.art === 'einkauf' || fall.art === 'frueher' || fall.art === 'bleibt') return fall.preisCent
+  if (fall.art === 'einkauf' || fall.art === 'frueher') return fall.preisCent
   if (fall.art === 'neu_gerechnet') return undefined
   return null
 }
@@ -293,12 +293,6 @@ function GlaspreisSatz({ fall }: { fall: Glaspreisfall }) {
       )
     case 'frueher':
       return <>{GLASPREIS_FRUEHER_SATZ}</>
-    case 'bleibt':
-      return (
-        <>
-          Bleibt stehen, weil „Flaschen je Kasten oder Karton“ bisher auch {fall.kasten} war. Ab dem nächsten Einkauf gilt: {GLASPREIS_REGEL}.
-        </>
-      )
     case 'kommt':
       return <>{GLASPREIS_KOMMT_SATZ}</>
   }

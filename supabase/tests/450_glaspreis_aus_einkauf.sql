@@ -1,7 +1,8 @@
 -- ---------------------------------------------------------------------------
 -- Einkaufspreis je Glas fest aus dem Einkauf (Spezifikation 3.82;
 -- 20261209100000_glaspreis_aus_einkauf.sql, Nachtrag
--- 20261209100100_glaspreis_nachtrag.sql).
+-- 20261209100100_glaspreis_nachtrag.sql, Regel nach dem prod-Befund
+-- 20261209100200_glaspreis_regel.sql).
 --
 -- Gebaut wie 420_glaeser_je_flasche.sql: literale Kennungen, Einkaufsdaten
 -- relativ zum heutigen Tag in Berlin, jeder RPC-Aufruf im do-Block mit
@@ -18,14 +19,21 @@
 -- Die Getraenke:
 --   ...4501 Goldkrone, eingeschenkt 16, von Hand 75 Cent (Stand vor 3.82)
 --   ...4502 Korn, neu angelegt eingeschenkt, ohne Einkauf
---   ...4503 Goldkrone wie in prod: ganze Flasche, Kasten 16, 62 Cent, ein
---           Einkauf als Kasten zu 9,90
---   ...4504 Likoer: ganze Flasche, Kasten 1, 9,90 als Flaschenpreis
+--   ...4503 Kasten 16: ganze Flasche, Kasten 16, 62 Cent, ein Einkauf als
+--           Kasten zu 9,90 (die bis 20261209100200 angenommene Goldkrone in
+--           prod; gemessen steht sie dort schon eingeschenkt, ohne Einkauf)
+--   ...4504 Likoer: ganze Flasche, Kasten 1, 9,90 von Hand, ohne Einkauf
 --   ...4505 Pils: ganze Flasche, Kasten 20
 --   ...4506 Karton: eingeschenkt 16, ein 6er Karton zu 59,94
 --   ...4507 Wodka: eingeschenkt 16, 60 Cent ohne Einkauf
 --   ...4508 Gleicher Tag: eingeschenkt 16, zwei Einkaeufe am selben Tag
 --   ...4509 Klein: eingeschenkt 16, erst 9,90, dann eine Flasche zu 7 Cent
+--   ...4510 Flasche: ganze Flasche, Kasten 1, eine Flasche zu 12,00
+--   ...4511 Kasten 6: ganze Flasche, Kasten 6, ein Kasten zu 6,00
+--   ...4512 Packung 6: ganze Flasche, Kasten 1, eine Packung mit 6 zu 59,94
+--   ...4513 Einzeln: ganze Flasche, Kasten 6, eine einzelne Flasche zu 9,60
+--   ...4514 Schatten: ganze Flasche, Kasten 6, erst eine Flasche zu 12,00,
+--           dann ein Kasten zu 6,00
 -- ---------------------------------------------------------------------------
 begin;
 
@@ -44,7 +52,7 @@ insert into public.artikel (id, bezeichnung, groesse, kategorie_id, gebinde_groe
                             glaeser_je_flasche, einkaufspreis_cent)
 values ('22222222-2222-4222-8222-000000004501', 'zzz-test-GP-Goldkrone', '4 cl',
         '11111111-1111-4111-8111-000000004501', 1, 16, 75),
-       ('22222222-2222-4222-8222-000000004503', 'zzz-test-GP-Goldkrone-prod', '4 cl',
+       ('22222222-2222-4222-8222-000000004503', 'zzz-test-GP-Kasten16', '4 cl',
         '11111111-1111-4111-8111-000000004501', 16, 1, 62),
        ('22222222-2222-4222-8222-000000004504', 'zzz-test-GP-Likoer', '0,7 l',
         '11111111-1111-4111-8111-000000004501', 1, 1, 990),
@@ -57,7 +65,17 @@ values ('22222222-2222-4222-8222-000000004501', 'zzz-test-GP-Goldkrone', '4 cl',
        ('22222222-2222-4222-8222-000000004508', 'zzz-test-GP-Gleicher-Tag', '4 cl',
         '11111111-1111-4111-8111-000000004501', 1, 16, null),
        ('22222222-2222-4222-8222-000000004509', 'zzz-test-GP-Klein', '4 cl',
-        '11111111-1111-4111-8111-000000004501', 1, 16, null);
+        '11111111-1111-4111-8111-000000004501', 1, 16, null),
+       ('22222222-2222-4222-8222-000000004510', 'zzz-test-GP-Flasche', '0,7 l',
+        '11111111-1111-4111-8111-000000004501', 1, 1, null),
+       ('22222222-2222-4222-8222-000000004511', 'zzz-test-GP-Kasten6', '0,7 l',
+        '11111111-1111-4111-8111-000000004501', 6, 1, null),
+       ('22222222-2222-4222-8222-000000004512', 'zzz-test-GP-Packung6', '0,7 l',
+        '11111111-1111-4111-8111-000000004501', 1, 1, null),
+       ('22222222-2222-4222-8222-000000004513', 'zzz-test-GP-Einzeln', '0,7 l',
+        '11111111-1111-4111-8111-000000004501', 6, 1, null),
+       ('22222222-2222-4222-8222-000000004514', 'zzz-test-GP-Schatten', '0,7 l',
+        '11111111-1111-4111-8111-000000004501', 6, 1, null);
 
 insert into public.lieferant (id, name)
 values ('33333333-3333-4333-8333-000000004501', 'zzz-test-GP-Getraenkehaus');
@@ -407,9 +425,13 @@ insert into tap (zeile) select is(
   'ohne Einkauf ohne Preis: 75 geschickt, NULL gespeichert');
 
 -- ---------------------------------------------------------------------------
--- ...4503 Goldkrone wie in prod: Kasten 16, Glaeser 1, 62 Cent. Ihr Einkauf
--- als Kasten zu 9,90 traegt den Schnappschuss Glaeser 1 und ist deshalb
--- keine Quelle. Umgestellt auf 16 Glaeser: 16 = 16, die 62 bleiben.
+-- ...4503 Kasten 16: Glaeser 1, 62 Cent. Ihr Einkauf als Kasten zu 9,90
+-- traegt den Schnappschuss Glaeser 1 und Flaschen je Einheit 16 und ist
+-- deshalb keine Quelle (kein eindeutiger Flaschenpreis). Umgestellt auf 16
+-- Glaeser: Bis 20261209100200 blieben die 62, weil der alte Kasten die neue
+-- Zahl Glaeser war (16 = 16). Die Ausnahme ist gestrichen (Entscheidung
+-- "Streichen" vom 09.12.2026): NULL, der Preis kommt mit dem naechsten
+-- Einkauf.
 -- ---------------------------------------------------------------------------
 
 do $prod_einkauf$
@@ -437,7 +459,7 @@ begin
   set local role authenticated;
   perform public.artikel_speichern(
     p_artikel_id         => '22222222-2222-4222-8222-000000004503'::uuid,
-    p_bezeichnung        => 'zzz-test-GP-Goldkrone-prod',
+    p_bezeichnung        => 'zzz-test-GP-Kasten16',
     p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
     p_bearbeitung        => true,
     p_groesse            => '4 cl',
@@ -457,16 +479,17 @@ insert into tap (zeile) select is(
   (select code from befund where schluessel = 'umstellung_16'), null,
   'die Umstellung von Kasten 16 auf 16 Glaeser speichert');
 insert into tap (zeile) select is(
-  (select array[gebinde_groesse, glaeser_je_flasche, einkaufspreis_cent] from public.artikel
-    where id = '22222222-2222-4222-8222-000000004503'), array[1, 16, 62],
-  'alter Kasten 16 = neue Glaeser 16: der gespeicherte Preis je Glas 62 bleibt bis zum naechsten Einkauf');
+  (select array[gebinde_groesse::text, glaeser_je_flasche::text, coalesce(einkaufspreis_cent::text, 'NULL')]
+     from public.artikel where id = '22222222-2222-4222-8222-000000004503'),
+  array['1', '16', 'NULL'],
+  'alter Kasten 16, neue Glaeser 16, ohne Quelle: die 62 bleiben nicht mehr, NULL bis zum naechsten Einkauf');
 insert into tap (zeile) select is(
   (select count(*) from herkunft where artikel_id = '22222222-2222-4222-8222-000000004503'), 0::bigint,
-  'ein Einkauf aus der Zeit als ganze Flasche ist keine Herkunft');
+  'ein Einkauf als Kasten 16 bei Glaeser 1 ist keine Herkunft');
 
 -- ---------------------------------------------------------------------------
--- ...4504 Likoer: Kasten 1, 9,90 ist ein Flaschenpreis. Umgestellt auf 16:
--- 1 ist nicht 16, also NULL.
+-- ...4504 Likoer: Kasten 1, 9,90 von Hand, kein Einkauf. Umgestellt auf 16:
+-- ohne Quelle NULL. Die 990 waren ein Flaschenpreis.
 -- ---------------------------------------------------------------------------
 
 do $umstellung_1$
@@ -491,7 +514,155 @@ $umstellung_1$;
 insert into tap (zeile) select is(
   (select array[glaeser_je_flasche::text, coalesce(einkaufspreis_cent::text, 'NULL')] from public.artikel
     where id = '22222222-2222-4222-8222-000000004504'), array['16', 'NULL'],
-  'alter Kasten 1 ist nicht 16: die 990 waren ein Flaschenpreis und werden NULL');
+  'ganze Flasche ohne Einkauf umgestellt: die 990 waren ein Flaschenpreis und werden NULL');
+
+-- ---------------------------------------------------------------------------
+-- Flascheneinkaeufe als Quelle (Entscheidung "Ja, mitzaehlen" vom
+-- 09.12.2026, 20261209100200): Eine Position mit eindeutigem Flaschenpreis
+-- zaehlt, auch aus der Zeit als ganze Flasche: Glaeser 1 und Flaschen je
+-- Einheit 1. Ein Kasten oder eine Packung mit mehr als einer Flasche bei
+-- Glaeser 1 zaehlt nicht. Alle Einkaeufe als ganze Flasche, jedes Getraenk
+-- mit eigenen Daten; umgestellt wird danach in einem Block.
+-- ---------------------------------------------------------------------------
+
+do $flascheneinkauf$
+begin
+  set local role authenticated;
+  -- ...4510 Flasche: eine Flasche zu 12,00 vor zehn Tagen.
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004512'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 10),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004510","anzahl_gebinde":1,"preis_je_gebinde_cent":1200,"gebinde_groesse":1}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  -- ...4511 Kasten 6: ein Kasten zu 6,00 (ohne Angabe gilt die Kastengroesse 6).
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004513'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 10),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004511","anzahl_gebinde":1,"preis_je_gebinde_cent":600}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  -- ...4512 Packung 6: eine Packung mit 6 Flaschen zu 59,94 an Kasten 1.
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004514'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 10),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004512","anzahl_gebinde":1,"preis_je_gebinde_cent":5994,"gebinde_groesse":6}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  -- ...4513 Einzeln: eine einzelne Flasche zu 9,60 von einem Getraenk mit Kasten 6.
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004515'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 10),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004513","anzahl_gebinde":1,"preis_je_gebinde_cent":960,"gebinde_groesse":1}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  -- ...4514 Schatten: erst eine Flasche zu 12,00 vor zehn Tagen, dann ein
+  -- Kasten zu 6,00 vor fuenf Tagen. Der juengere Kasten ist keine Quelle und
+  -- verdeckt die aeltere Flasche nicht.
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004516'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 10),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004514","anzahl_gebinde":1,"preis_je_gebinde_cent":1200,"gebinde_groesse":1}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004517'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 5),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004514","anzahl_gebinde":1,"preis_je_gebinde_cent":600}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  delete from herkunft;
+  insert into herkunft select * from public.glaspreis_herkunft();
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('flascheneinkauf', sqlstate || ' ' || sqlerrm);
+end;
+$flascheneinkauf$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'flascheneinkauf'), null,
+  'alle Einkaeufe als ganze Flasche buchen');
+insert into tap (zeile) select is(
+  (select array[h.flaschenpreis_cent::text, h.lieferdatum::text] from herkunft h
+    where h.artikel_id = '22222222-2222-4222-8222-000000004510'),
+  array['1200', ((now() at time zone 'Europe/Berlin')::date - 10)::text],
+  'glaspreis_herkunft nennt auch fuer eine ganze Flasche mit Flascheneinkauf Preis und Tag');
+insert into tap (zeile) select is(
+  (select count(*) from herkunft
+    where artikel_id in ('22222222-2222-4222-8222-000000004511',
+                         '22222222-2222-4222-8222-000000004512')),
+  0::bigint,
+  'fuer Kasten 6 und Packung 6 bei Glaeser 1 gibt es keine Herkunft');
+
+-- Umstellen auf 16 Glaeser, alle fuenf mit Kasten 1.
+do $flaschen_umstellen$
+declare
+  v_id text;
+begin
+  set local role authenticated;
+  foreach v_id in array array['4510', '4511', '4512', '4513', '4514'] loop
+    perform public.artikel_speichern(
+      p_artikel_id         => ('22222222-2222-4222-8222-00000000' || v_id)::uuid,
+      p_bezeichnung        => 'zzz-test-GP-' || v_id,
+      p_kategorie_id       => '11111111-1111-4111-8111-000000004501'::uuid,
+      p_bearbeitung        => true,
+      p_groesse            => '0,7 l',
+      p_gebinde_groesse    => 1,
+      p_einkaufspreis_cent => 999,
+      p_glaeser_je_flasche => 16);
+  end loop;
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('flaschen_umstellen', sqlstate || ' ' || sqlerrm);
+end;
+$flaschen_umstellen$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'flaschen_umstellen'), null,
+  'alle fuenf lassen sich auf 16 Glaeser umstellen');
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004510'), 75,
+  'eine Flasche zu 12,00 aus der Zeit als ganze Flasche ist Quelle: round(1200 / 16) = 75');
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004511'), null,
+  'ein Kasten mit 6 Flaschen bei Glaeser 1 ist keine Quelle: NULL, nicht round(600 / 96) = 6');
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004512'), null,
+  'eine Packung mit 6 Flaschen bei Glaeser 1 ist keine Quelle: NULL, nicht round(5994 / 96) = 62');
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004513'), 60,
+  'eine einzeln gekaufte Flasche eines Getraenks mit Kasten 6 ist Quelle (Schnappschuss 1): round(960 / 16) = 60');
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004514'), 75,
+  'ein juengerer Kasten verdeckt die aeltere Flasche nicht: round(1200 / 16) = 75');
+
+-- Danach zaehlen eingeschenkte und Flascheneinkaeufe in EINER Reihe: Ein
+-- eingeschenkt gebuchter Einkauf, rueckdatiert unter die Flasche zu 12,00,
+-- verliert gegen sie.
+do $flasche_rueckdatiert$
+begin
+  set local role authenticated;
+  perform public.wareneingang_buchen(
+    p_wareneingang_id => '99999999-9999-4999-8999-000000004518'::uuid,
+    p_lieferant_id    => '33333333-3333-4333-8333-000000004501'::uuid,
+    p_lieferdatum     => ((now() at time zone 'Europe/Berlin')::date - 12),
+    p_positionen      => '[{"artikel_id":"22222222-2222-4222-8222-000000004510","anzahl_gebinde":1,"preis_je_gebinde_cent":1600,"gebinde_groesse":1}]'::jsonb,
+    p_bezahlt_aus     => 'tresor');
+  reset role;
+exception when others then
+  reset role;
+  insert into befund values ('flasche_rueckdatiert', sqlstate || ' ' || sqlerrm);
+end;
+$flasche_rueckdatiert$;
+
+insert into tap (zeile) select is(
+  (select code from befund where schluessel = 'flasche_rueckdatiert'), null,
+  'der rueckdatierte eingeschenkte Einkauf bucht');
+insert into tap (zeile) select is(
+  (select einkaufspreis_cent from public.artikel where id = '22222222-2222-4222-8222-000000004510'), 75,
+  'ein aelterer eingeschenkter Einkauf verliert gegen die juengere Flasche: 75 bleiben, nicht 100');
 
 -- ---------------------------------------------------------------------------
 -- ...4505 Pils, ganze Flasche: alles wie bisher.

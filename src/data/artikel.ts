@@ -230,8 +230,11 @@ export async function ladeEinkaufspreise(client: Kassenclient): Promise<Map<stri
 /**
  * Woraus der Einkaufspreis je Glas eines eingeschenkten Getraenks folgt
  * (Spez 3.82): Flaschenpreis und Tag des Einkaufs, aus dem
- * private.glaspreis_aus_einkauf rechnet. Die Division (Preis je Einheit durch
- * Flaschen je Einheit) steht in public.glaspreis_herkunft, nicht hier.
+ * private.glaspreis_aus_einkauf rechnet. Das ist der letzte Einkauf mit
+ * eindeutigem Flaschenpreis, eingeschenkt gebucht oder als ganze Flasche mit
+ * Flaschen je Einheit 1; eine ganze Flasche kann also auch einen Eintrag
+ * haben. Die Division (Preis je Einheit durch Flaschen je Einheit) steht in
+ * public.glaspreis_herkunft, nicht hier.
  */
 export interface Glaspreisherkunft {
   flaschenpreisCent: number
@@ -249,8 +252,8 @@ type GlaspreisherkunftZeile =
 
 /**
  * Herkunft des Preises je Glas je Getraenk, als Map wie ladeEinkaufspreise.
- * Ein Getraenk ohne Eintrag hat keinen eingeschenkt gebuchten Einkauf, aus
- * dem sein Preis folgt; die Pflegemaske sagt das in einem Satz.
+ * Ein Getraenk ohne Eintrag hat keinen Einkauf mit eindeutigem Flaschenpreis,
+ * aus dem sein Preis je Glas folgt; die Pflegemaske sagt das in einem Satz.
  *
  * Fehler gehen wie bei ladeEinkaufspreise unveraendert nach oben, auch SK002
  * fuer jemanden unter Verwalter: kein catch, keine stille leere Map.
