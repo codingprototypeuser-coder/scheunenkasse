@@ -18,7 +18,10 @@ jobs:
   pruefen:
     name: Tests, Typen und Lint
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Am 09.12.2026 brauchte allein der Schritt „Tests“ 9 Minuten, und der Lauf
+    # brach an der alten Grenze von 10 Minuten ab, obwohl alles gruen war; der
+    # zweite Lauf brauchte 8. Die Grenze faengt Haenger, nicht langsame Laeufe.
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v6

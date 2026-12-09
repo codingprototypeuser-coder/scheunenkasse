@@ -141,6 +141,8 @@ npx supabase@latest functions deploy mail-versand --use-api --remote=swgzdjwxeds
 EOF
 ```
 
+Der Deploy dauert mitunter mehrere Minuten: Bash-Timeout 600000. Endet er mit `FunctionsApiTransportError` mit `request timed out`, kann er trotzdem angekommen sein (einmal gemessen, 09.12.2026). Das ist ein Exit 1 der CLI, keine `ABBRUCH`-Zeile eines Helfers: nicht sofort neu deployen, sondern erst „Stand über den Rumpf“ unten; erst `suchen` entscheidet. Finden sich die Wörter, ist der Deploy da. Meldet `suchen` `ABBRUCH Der Rumpf trägt nicht den erwarteten Stand`, denselben Block einmal noch; endet auch er so, stehen bleiben und fragen. Jeder andere `FunctionsApiTransportError` ist ein gewöhnlicher Abbruch.
+
 Gegenprobe der JWT-Prüfung (nicht des Stands):
 
 ```sh
@@ -167,6 +169,8 @@ pa_token_laden
 npx supabase@latest functions deploy mail-versand --use-api --remote=cvyvclvxoiozyskdlgxg --yes </dev/null
 EOF
 ```
+
+Bash-Timeout 600000. Bei `FunctionsApiTransportError` mit `request timed out` wie in Schritt 4 zuerst den Rumpf lesen (letzter Block hier); erst `suchen` entscheidet. Meldet es `ABBRUCH Der Rumpf trägt nicht den erwarteten Stand`, stehen bleiben, die Zeile im Wortlaut berichten und fragen: Ein zweiter Deploy nach prod braucht ein neues Wort.
 
 ```sh
 curl -sS -o /dev/null -w '%{http_code} %{size_download}\n' -X POST https://cvyvclvxoiozyskdlgxg.supabase.co/functions/v1/mail-versand && curl -sS -o /dev/null -w '%{http_code} %{size_download}\n' https://cvyvclvxoiozyskdlgxg.supabase.co/functions/v1/mail-versand
@@ -304,6 +308,7 @@ Jede `ABBRUCH`-Zeile nennt Ursache und Abhilfe selbst. Hier steht nur, was darü
 | `HostedMutationConsentRequiredError`, `AccessTokenRequiredError` | `--yes` bzw. `pa_token_laden` fehlt |
 | B brach nach dem Einspielen ab | nie wiederholen. „prod-Liste neu lesen“ sagt, ob eingespielt ist (außerhalb eines Ausflugs käme die Liste von dev); „prod-Abbild neu ziehen“ holt das Abbild |
 | Rumpf: `fehlt`, `steht noch drin` | der alte Stand läuft; aus dem Branch-Checkout neu deployen |
+| `FunctionsApiTransportError` mit `request timed out` beim Deploy (Exit 1 der CLI, keine `ABBRUCH`-Zeile) | kann trotzdem angekommen sein: erst den Rumpf lesen (`rumpf.mjs holen`, `suchen`), erst `suchen` entscheidet. Fehlen die Wörter: in dev denselben Block einmal noch, in prod nur mit neuem Wort |
 | Abbild: „trägt pgtap“ oder andere Zeilen | nach dem `trap` gezogen (neu ziehen), oder Drift (erst erklären) |
 | `git pull --ff-only` oder `git push origin main` abgelehnt | fremder Commit. Berichten; ein lokales `main` mit PR-Commits nur nach Rückfrage zurückstellen. Dann rebasen, ab Schritt 1, neues Wort |
 | Gegenprobe weicht ab, Test, Workflow oder CI rot | erst klären |
@@ -355,4 +360,5 @@ EOF
 - **Projekteinstellungen und Secrets** (`scripts/auth-konfig.mjs`, `mail-konfig.mjs`, `ki-konfig.mjs`, KI-Schalter) stehen im Runbook 1.1. **Jeder Aufruf mit `prod`, auch der lesende, braucht das Wort** (`mail-konfig` liest Vault, `auth-konfig` die Auth-Konfiguration). `db push` bringt keine Vault-Secrets mit: `[db.vault]` ist in `config.toml` auskommentiert.
 - **REST-Probe nach einem Signaturwechsel** (von Hand, Gedächtnis `scheunenkasse-nachtlauf-werkzeug`): anonymer `POST` auf `/rest/v1/rpc/<funktion>`, neue **und** alte Argumentform, nur bei Funktionen ohne Recht für `anon`; erwartet 401 oder 42501, nie PGRST202 oder PGRST203. Schlüssel nie ausgeben; prod mit Wort.
 - **Gemessen am 08.12.2026:** `db push --remote --dry-run` und `db push --remote --yes` (PR 1; PR 3 mit `--linked … --yes`, laut Hilfe der CLI 3.5.0 dasselbe). Der Trockenlauf nennt `Target: project scheunenkasse-prod (cvyvclvxoiozyskdlgxg)` und die Referenz im JSON, nie die von dev. `migration list --linked` schreibt im Agentenmodus eine JSON-Zeile mit `target.project_ref` nach stdout, `Target: …` nach stderr; `--projekt prod` prüft die Herkunft.
+- **Gemessen am 09.12.2026** (PR #176, erster echter Einsatz für Funktion und Merge, ohne Migration): Schritte 1, 2, 4, 5 und 9 bis 11 gegen dev und prod wie beschrieben. `functions deploy` nach dev endete nach über 5 Minuten mit `request timed out` (Exit 1, `trap` stellte dev her), der Rumpf trug trotzdem den neuen Stand; der Deploy nach prod ging in einem Zug durch, der Rumpf war bytegleich.
 - **Nicht gemessen:** die Blöcke 6 und 7 gegen das echte prod (nur mit nachgebautem `npx`, mit den Ausgaben vom 08.12.); `db:abbild --read-only` im Workflow (lokal gegen dev bytegleich mit `--yes`, 1234 Zeilen).
