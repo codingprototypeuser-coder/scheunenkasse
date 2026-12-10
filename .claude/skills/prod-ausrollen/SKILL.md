@@ -309,7 +309,19 @@ Für „CI“ und „Smoke nach Deploy“ je `cd <hauptordner> && gh run watch <
 ### 11. Aufräumen und berichten
 
 - `project-ref` zeigt `swgzdjwxedstqaednphx`. Rumpfdateien löschen; `ae_localdocs` nie ins Repository.
-- `git -C <hauptordner> worktree remove <checkout>` und `git -C <hauptordner> branch -d <branch>`.
+- Worktree entfernen, wenn `<checkout>` nicht der Hauptordner ist. Ohne `--force` lehnt Git ab („enthält geänderte oder nicht versionierte Dateien“): Dort liegen die Links `ae_localdocs` und `node_modules` sowie die Kopien unter `supabase/.temp/` (`project-ref`, `pooler-url`). Vorher lesen:
+
+  ```sh
+  git -C <checkout> status --porcelain
+  ```
+
+  Weiter nur, wenn jede Zeile mit `??` beginnt und `ae_localdocs`, `node_modules` oder `supabase/` nennt. Steht dort etwas anderes (` M`, eine eigene neue Datei), ist Arbeit nicht eingecheckt: stehen bleiben und fragen. `--force` löscht von einem Link nur den Link, nicht sein Ziel (gemessen 10.12.2026).
+
+  ```sh
+  git -C <hauptordner> worktree remove --force <checkout> && git -C <hauptordner> branch -d <branch>
+  ```
+
+  `branch -d` (nicht `-D`) schlägt fehl, wenn der Branch nicht in `main` steckt; dann ebenfalls fragen.
 - Berichten: Schritte mit Uhrzeit, Versionen, Wortzählungen, Abbild-Vergleich, App-Version, `live:messen`, Nacharbeit; Geräte vor der nächsten Veranstaltung neu laden.
 - Gedächtnisnotiz der Etappe per Edit: Stand und Wort mit Uhrzeit, PR, Versionen, App-Version.
 
