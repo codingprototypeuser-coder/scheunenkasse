@@ -1,7 +1,8 @@
 import { defineConfig } from '@playwright/test'
 
 // Der Smoke-Test laeuft gegen die LIVE-URL nach dem Deploy, nicht gegen einen
-// lokalen Dev-Server. Grund: Netlifys SPA-Catch-all liefert fuer JEDEN Pfad ein
+// lokalen Dev-Server. Grund: Der SPA-Catch-all des Servers (Nginx unter Coolify,
+// frueher Netlify) liefert fuer JEDEN Pfad ein
 // HTTP 200 mit index.html. Ein curl beweist deshalb gar nichts — ein Bundle mit
 // Laufzeitfehler, eine fehlende VITE_SUPABASE_URL oder ein kaputter Import
 // liefern alle 200 und eine weisse Seite. Nur ein echter Browser sieht, dass
@@ -19,7 +20,7 @@ if (!zielUrl) {
       'veroeffentlichte Seite und braucht deren Adresse. Im CI als ' +
       'Repository-Variable hinterlegen (Settings > Secrets and variables > ' +
       'Actions > Variables), lokal als Umgebungsvariable voranstellen: ' +
-      'SCHEUNENKASSE_URL=https://beispiel.netlify.app npm run e2e',
+      'SCHEUNENKASSE_URL=https://kasse.opulo.de npm run e2e',
   )
 }
 

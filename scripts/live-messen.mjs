@@ -16,7 +16,7 @@
  *     nicht, endet das Skript mit 3, statt zu raten.
  *  2. optional einen Satz aus „Was ist neu“, als Teilzeichenkette.
  *
- * Netlify baut den Release-Commit erst nach der Action; bis dahin liefert die
+ * Coolify baut den Release-Commit erst nach der Action; bis dahin liefert die
  * Site den vorigen Stand. Deshalb wird wiederholt, bis beides da ist oder die
  * Wartezeit um ist.
  *
@@ -33,7 +33,7 @@
 import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-export const LIVE_URL = 'https://scheunenkasse.netlify.app'
+export const LIVE_URL = 'https://kasse.opulo.de'
 
 /** Pfade der Skripte unter /assets/, die ein HTML- oder JS-Text nennt. */
 export function skriptPfade(text) {

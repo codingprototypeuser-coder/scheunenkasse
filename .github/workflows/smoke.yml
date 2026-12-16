@@ -5,7 +5,7 @@ on:
     branches: [main]
   schedule:
     # Taeglich. Faengt auch das, was ohne Deploy kaputtgeht: ein pausiertes
-    # Supabase-Projekt, eine abgelaufene Netlify-Konfiguration, ein Ausfall.
+    # Supabase-Projekt, eine kaputte Server-Konfiguration, ein Ausfall.
     - cron: '43 5 * * *'
   workflow_dispatch:
     inputs:
@@ -49,11 +49,16 @@ jobs:
       - name: Browser installieren
         run: npx playwright install --with-deps chromium
 
-      # Netlify baut nach dem Push noch. Ohne diese Wartezeit prueft der Smoke
-      # die VORIGE Fassung und ist gruen, obwohl der neue Build kaputt ist.
+      # Coolify baut nach dem Push noch (eigener Server, https://kasse.opulo.de).
+      # Ohne diese Wartezeit prueft der Smoke die VORIGE Fassung und ist gruen,
+      # obwohl der neue Build kaputt ist. Gemessen am 16.12.2026: ein Build
+      # samt Container-Wechsel 52 s. Der Rest ist Reserve fuer die Warteschlange:
+      # Direkt nach dem Merge-Commit schiebt release.yml den Release-Commit nach,
+      # und Coolify baut beide nacheinander. Waehrend des zweiten Builds laeuft
+      # der erste Container weiter, der Smoke sieht also nie eine Luecke.
       - name: Auf den Deploy warten
         if: github.event_name == 'push'
-        run: sleep 90
+        run: sleep 120
 
       - name: Rauchtest
         run: npx playwright test
@@ -74,7 +79,7 @@ jobs:
       # NUR BEIM GEPLANTEN LAUF, und das ist eine Entscheidung, keine
       # Nachlaessigkeit. Nach einem Push steht ein Mensch am Rechner, der gerade
       # gemergt hat und das rote Kreuz sieht — und der haeufigste Fehlschlag
-      # dort ist gar keiner: Netlify baut noch. Die Wartezeit oben faengt den
+      # dort ist gar keiner: Coolify baut noch. Die Wartezeit oben faengt den
       # Normalfall ab, aber nicht jeden langsamen Build. Ein Issue dafuer waere
       # ein Fehlalarm, und ein Melder, der Fehlalarme gibt, wird ignoriert —
       # womit er auch den echten Fall nicht mehr meldet.

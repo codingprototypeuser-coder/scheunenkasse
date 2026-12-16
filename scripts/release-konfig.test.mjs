@@ -3,8 +3,9 @@
 //
 // Jede Probe haelt eine Entscheidung fest, deren Bruch nicht auffaellt, bis
 // es zu spaet ist:
-//   (a) Die Release-Nachricht traegt kein [skip ci] und kein [skip netlify].
-//       Netlify ueberspraenge den Release-Commit, und die Nummer in der App
+//   (a) Die Release-Nachricht traegt kein [skip ci], [skip cd] oder
+//       [skip netlify]. Coolify (wie zuvor Netlify) ueberspraenge den
+//       Release-Commit, und die Nummer in der App
 //       bliebe dauerhaft eine Version zurueck, ohne dass ein Lauf rot wird.
 //   (b) Der Release-Commit nimmt package.json, package-lock.json,
 //       CHANGELOG.md und src/hilfe/neuigkeiten.ts (seit 3.64) mit. Fehlt die Lockdatei, stehen zwei Versionen im Repo.
@@ -28,10 +29,10 @@ const plugin = (name) => {
   return Array.isArray(eintrag) ? (eintrag[1] ?? {}) : {}
 }
 
-test('(a) die Release-Nachricht laesst Netlify bauen', () => {
+test('(a) die Release-Nachricht laesst Coolify bauen', () => {
   const { message } = plugin('@semantic-release/git')
   assert.equal(typeof message, 'string', 'message muss gesetzt sein, die Vorgabe traegt [skip ci]')
-  assert.doesNotMatch(message, /\[\s*(skip|ci)[\s-]*(ci|skip|netlify)\s*\]/i)
+  assert.doesNotMatch(message, /\[\s*(skip|ci|cd)[\s-]*(ci|cd|skip|netlify)\s*\]/i)
   assert.match(message, /^chore\(release\): \$\{nextRelease\.version\}/)
 })
 

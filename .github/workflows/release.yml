@@ -12,16 +12,18 @@ name: Release
 # Zwei Dinge sind Absicht und duerfen nicht "aufgeraeumt" werden:
 #
 # 1. Die Release-Nachricht traegt KEIN [skip ci] (.releaserc.json, message).
-#    Die Vorgabe von @semantic-release/git setzt es, und Netlify ueberspringt
-#    jeden Commit mit diesem Kuerzel. Dann baute Netlify den Release-Commit
-#    nie, und die Nummer in der App liefe dauerhaft eine Version hinterher.
+#    Die Vorgabe von @semantic-release/git setzt es, und Coolify ueberspringt
+#    jeden Push, dessen Commits [skip ci] oder [skip cd] tragen (Webhook-
+#    Controller, nachgelesen am 16.12.2026; Netlify tat dasselbe). Dann baute
+#    Coolify den Release-Commit nie, und die Nummer in der App liefe dauerhaft
+#    eine Version hinterher.
 #    Eine Schleife entsteht trotzdem nicht: Ein Push mit GITHUB_TOKEN loest
 #    keine weiteren Workflows aus (GitHub-Doku "Triggering a workflow from a
 #    workflow").
 #
 # 2. Das Werkzeug hat sein eigenes Paket in .github/release/ mit eigener
 #    Lockdatei. semantic-release bringt npm mit, also Hunderte Pakete, die
-#    weder der Netlify-Build noch die CI brauchen. In package.json der Wurzel
+#    weder der Coolify-Build noch die CI brauchen. In package.json der Wurzel
 #    stuenden sie bei jedem npm ci mit.
 #
 # Folge fuer die Arbeit am Rechner: Nach einem Merge, der eine Version

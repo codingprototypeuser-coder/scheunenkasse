@@ -36,7 +36,7 @@ test('bewerte: live erst mit der Konstanten, der Satz allein reicht nicht', () =
 })
 
 test('leseArgumente: Vorgaben, Optionen und falsche Aufrufe', () => {
-  assert.deepEqual(leseArgumente(['1.3.8']), { version: '1.3.8', satz: null, url: 'https://scheunenkasse.netlify.app', warten: 600, abstand: 30 })
+  assert.deepEqual(leseArgumente(['1.3.8']), { version: '1.3.8', satz: null, url: 'https://kasse.opulo.de', warten: 600, abstand: 30 })
   assert.deepEqual(
     leseArgumente(['1.3.8', '--satz', 'Text', '--url', 'https://beispiel.test/', '--warten', '0', '--abstand', '5']),
     { version: '1.3.8', satz: 'Text', url: 'https://beispiel.test', warten: 0, abstand: 5 },
