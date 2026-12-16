@@ -296,7 +296,7 @@ Ohne Satz (etwa ein `fix` ohne sichtbare Änderung) nur die Nummer, nie mit eine
 cd <hauptordner> && npm run live:messen -- X.Y.Z --warten 540
 ```
 
-Bash-Timeout 600000. 0 live; 1 nicht live (Netlify baut noch: warten, erneut messen, nie `netlify deploy`); 2 Aufruf falsch; 3 Site unlesbar. Nur `docs`, `test`, `ci`: nichts zu messen.
+Bash-Timeout 600000. 0 live; 1 nicht live (Coolify baut noch: warten, erneut messen, nie von Hand deployen); 2 Aufruf falsch; 3 Site unlesbar. Nur `docs`, `test`, `ci`: nichts zu messen.
 
 **Erst die Läufe auf `main` zu Ende warten, dann berichten.** Ein Test kann auf `main` rot werden, obwohl er im PR grün war:
 

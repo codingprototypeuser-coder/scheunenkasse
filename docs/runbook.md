@@ -282,7 +282,8 @@ führt: PostgREST gibt nur `public` und `graphql_public` frei. Das prüft
    64 Hex-Zeichen, nie überschrieben), setzt die Adresse der Funktion und
    schickt die Secrets per Management-API: `MAIL_SCHLUESSEL`, `MAIL_UMGEBUNG`
    (genau `dev` oder `prod`), in prod `MAIL_APP_URL`
-   (`https://scheunenkasse.netlify.app`), in dev `MAIL_POSITIVLISTE` aus
+   (`https://kasse.opulo.de`, seit 16.12.2026; vorher die Netlify-Adresse), in
+   dev `MAIL_POSITIVLISTE` aus
    `ae_localdocs/mail-positivliste-dev.txt` (eine Adresse je Zeile) und mit
    `ae_localdocs/mail-postfach.json` die fünf `SMTP_*`. Ausgegeben werden nur
    Namen und je Name „gesetzt“, „fehlt“ oder „weicht ab“; verglichen wird über
@@ -411,7 +412,7 @@ auf ausdrückliches Wort des Projektinhabers:
    schon fern steht (ob der Fehler A mit zurückrollt, ist ebenfalls nicht
    gemessen); steht A schon da, entfällt dieser Push. Der Trockenlauf nennt
    dann genau die Versionen, die noch fehlen.
-3. **Erst dann der Merge.** Bis zum Netlify-Deploy beschriftet ein Gerät mit
+3. **Erst dann der Merge.** Bis zum Deploy beschriftet ein Gerät mit
    altem Stand eine Pauschale als „Trinkgeld“; das ist kosmetisch.
 
 **Monatsabrechnung mit Pfand (Spez 3.80): Reihenfolge für diesen Merge.** Der
@@ -472,7 +473,7 @@ in prod nur auf ausdrückliches Wort des Projektinhabers:
    Version `20261208110000`; vorher der Workflow „Datenbanktests“. Die
    Signatur von `monatsabschluss_buchen` bleibt, die Funktion wird per
    `create or replace` ersetzt.
-4. **Sofort danach der Merge.** Bis zum Netlify-Deploy zeigt ein Tab mit altem
+4. **Sofort danach der Merge.** Bis zum Deploy zeigt ein Tab mit altem
    Stand einen neu erzeugten Monat wie Fassung 4, mit drei Spalten und ohne
    die neuen Zeilen; falsch ist dabei nichts, und nach dem Neuladen steht die
    neue Ansicht da.
@@ -562,8 +563,10 @@ durchprobiert (Entwurf, Abschnitt 7). Die Schritte, falls es nötig wird:
    Doku von Supabase verlangt die Einstellung das Token auch bei der
    Anmeldung (`signInWithPassword`); das gehört vor dem Einschalten
    nachgemessen.
-4. Die CSP in `netlify.toml` um die Adressen des Anbieters erweitern
-   (Skript und Frame), sonst blockiert der Browser das Widget lautlos.
+4. Die CSP um die Adressen des Anbieters erweitern (Skript und Frame), sonst
+   blockiert der Browser das Widget lautlos. Seit 16.12.2026 an zwei Stellen:
+   `netlify.toml` (für die Prüfungen) und live `nginx/scheunenkasse.conf` im
+   Server-Repo `hostinger-vps` (siehe Abschnitt 1.2).
 5. Erst Frontend ausliefern, dann die Einstellung einschalten. Andersherum
    scheitert jede Anforderung bis zum Deploy.
 
@@ -916,8 +919,9 @@ ein pgTAP-Test haelt beide Wege zusammen.
 
 #### Eine Etappe nach prod bringen
 
-**Der Merge auf `main` deployt die Oberflaeche, nicht die Datenbank.** Netlify
-baut aus dem Repository; `supabase db push` laeuft in keinem Automatismus. Die
+**Der Merge auf `main` deployt die Oberflaeche, nicht die Datenbank.** Coolify
+baut aus dem Repository (seit 16.12.2026, vorher Netlify); `supabase db push`
+laeuft in keinem Automatismus. Die
 Migrationen muessen deshalb **vor** dem Merge nach prod, nicht danach — sonst
 laedt eine Oberflaeche, die Tabellen erwartet, die es dort nicht gibt.
 
@@ -1014,7 +1018,7 @@ Wort des Projektinhabers:
    auf `artikel` und `wareneingang` nehmen kurz ACCESS EXCLUSIVE, und die Kasse
    liest `artikel`.
 2. **Direkt danach der Merge.** Dazwischen bekommt jeder offene Tab beim
-   Speichern eines Einkaufs SK159; nach dem Netlify-Deploy und dem Neuladen ist
+   Speichern eines Einkaufs SK159; nach dem Deploy und dem Neuladen ist
    das behoben. Einkäufe also erst nach dem Neuladen wieder erfassen.
 3. **Kein Redeploy** einer Edge Function: Kein geteiltes Modul von
    `mail-versand` ändert sich, `src/lib/kassenzettelki.ts` auch nicht.
@@ -1219,7 +1223,35 @@ das eine noch nicht angewandte Spalte selektiert, bekommt einen 400er.
 
 **Eine angewandte Migration nie nachtraeglich aendern.** Immer eine neue Datei.
 
-### 1.2 Netlify
+### 1.2 Auslieferung (seit 16.12.2026 Coolify, vorher Netlify)
+
+**Stand seit 16.12.2026.** Das Frontend liefert ein eigener Server aus: ein
+virtueller Server bei Hostinger, betrieben mit Coolify, unter
+`https://kasse.opulo.de`. Ein Push oder Merge auf `main` löst über die
+GitHub-App von Coolify den Build aus (gemessen: 52 s samt Containerwechsel).
+Coolify überspringt Pushes, deren Commits `[skip ci]` oder `[skip cd]` tragen;
+deshalb trägt die Release-Nachricht nie `[skip ci]`. Supabase bleibt
+unverändert in der Cloud (Frankfurt).
+
+- **Kopfzeilen, CSP, Cache-Regeln und SPA-Rückfall** kommen live aus der
+  Nginx-Konfiguration im Server-Repo `hostinger-vps`:
+  `nginx/scheunenkasse.conf`, gesetzt mit
+  `scripts/set-nginx-config.sh oyafbaui4xgnpfgjvovds1q8 nginx/scheunenkasse.conf`,
+  danach in Coolify neu deployen.
+- **`netlify.toml` bleibt im Repository:** für die 301-Umleitung von
+  `https://scheunenkasse.netlify.app` auf denselben Pfad unter
+  `https://kasse.opulo.de` (PR #183) und weil `scripts/texterkennung-build.mjs`
+  und Tests die CSP daraus lesen. Netlify liefert die App nicht mehr aus.
+- **Eine CSP-Änderung gehört deshalb an zwei Stellen:** in `netlify.toml` (für
+  die Prüfungen) und in `nginx/scheunenkasse.conf` (für live). Fehlt in der
+  Nginx-CSP `wss:` oder `'wasm-unsafe-eval'`, bricht es lautlos.
+- **Deploy-Vorschauen gibt es derzeit nicht.** Die Netlify-Deploy-Previews
+  gegen dev sind mit dem Umzug weggefallen, Vorschauen in Coolify sind nicht
+  eingerichtet (offene Entscheidung). Wo dieses Runbook eine Vorschau verlangt,
+  bleibt bis dahin der lokale Build gegen dev.
+
+Der Rest dieses Abschnitts beschreibt die Einrichtung bei Netlify, wie sie bis
+16.12.2026 galt.
 
 Site aus dem GitHub-Repository anlegen, Zweig `main`. Build-Befehl,
 Publish-Verzeichnis und Node-Version kommen aus `netlify.toml` — die Felder im
@@ -1247,7 +1279,9 @@ Die Content-Security-Policy in `netlify.toml` traegt bereits beide
 Supabase-Hosts, jeweils mit `https:` **und** `wss:`. Wird je ein Projekt neu
 angelegt, muss sie mit — fehlt `wss:`, funktioniert alles ausser den
 Live-Bestandsaktualisierungen, und zwar ohne Meldung am Bildschirm (nur eine
-Warnung in der Konsole, siehe Abschnitt 4).
+Warnung in der Konsole, siehe Abschnitt 4). Seit 16.12.2026 gilt das live für
+`nginx/scheunenkasse.conf` im Server-Repo; `netlify.toml` wird mitgezogen
+(siehe oben).
 
 Der erste Deploy zeigt die Platzhalterseite aus Etappe 1. Das ist richtig so:
 Der Durchstich beweist die Kette aus Push, Build, Auslieferung und Rauchtest,
@@ -1269,12 +1303,13 @@ Die Dateinamen tragen Hashes. Welche es gerade sind, steht nach
 | Sprachdatei | `assets/tessdata-<hash>/deu.traineddata.gz` (fester Name, weil tesseract.js ihn selbst zusammensetzt) |
 | tesseract.js selbst | der nachgeladene Chunk `assets/src-<hash>.js` |
 
-**Kopfzeilen prüfen**, nur lesend, gegen die Deploy-Vorschau (echte
-Kopfzeilen, baut gegen dev) oder gegen die Live-Site. Es ist kein Geheimnis im
-Spiel:
+**Kopfzeilen prüfen**, nur lesend, gegen die Live-Site. Eine Deploy-Vorschau
+gibt es seit dem Umzug auf Coolify (16.12.2026) derzeit nicht (Abschnitt 1.2);
+der lokale Build zeigt die Kopfzeilen des Servers nicht. Es ist kein Geheimnis
+im Spiel:
 
 ```bash
-SITE=https://deploy-preview-<nr>--<site>.netlify.app
+SITE=https://kasse.opulo.de
 curl -sI "$SITE/assets/worker.min-<hash>.js"
 curl -sI -H 'Accept-Encoding: gzip, br' "$SITE/assets/tessdata-<hash>/deu.traineddata.gz"
 curl -sI "$SITE/assets/tessdata-gibtesnicht/deu.traineddata.gz"
@@ -1286,16 +1321,20 @@ Erwartet:
 - **Worker:** `content-security-policy` mit `'wasm-unsafe-eval'` und ohne
   `'unsafe-eval'`, dazu `cache-control: public, max-age=31536000, immutable`.
   Der Worker setzt die CSP seiner eigenen Antwort durch; deshalb steht das
-  Token im Block `/*` und nicht pfadweise.
+  Token im Block `/*` und nicht pfadweise (live in `nginx/scheunenkasse.conf`
+  in jedem `location`-Block wiederholt).
 - **Sprachdatei:** `content-type` und `content-encoding` notieren, dazu
   `immutable`. Gefragt wird wie beim Kern mit `Accept-Encoding`, hier
   `gzip, br` wie ein Browser: Ohne den Kopf zeigte die Probe womöglich einen
   Weg, den kein Browser nimmt. Die Antwortprüfung (`pruefeAntwort` in
   `src/lib/texterkennung.ts`) trägt beide Wege: eine Datei, die der Browser
   schon entpackt hat, und eine rohe gzip-Datei mit dem Kopf `1f 8b`.
-- **Falscher Ordner:** **200 mit `text/html`**. Das ist der SPA-Rückfall von
-  Netlify und der Grund für die Typprüfung; ohne sie hinge tesseract.js still
-  an `index.html`, statt mit einem Satz zu scheitern.
+- **Falscher Ordner:** seit 16.12.2026 **404** (Nginx beantwortet unter
+  `/assets/` unbekannte Pfade nicht mit `index.html`; gemessen am 16.12.2026).
+  Bei Netlify kam hier **200 mit `text/html`**, der SPA-Rückfall. Die
+  Typprüfung bleibt trotzdem: Ohne sie hinge tesseract.js still an
+  `index.html`, sobald ein Server so zurückfällt, statt mit einem Satz zu
+  scheitern.
 - **Kern mit `Accept-Encoding: br`:** Kodierung und Länge notieren. Mit
   Kodierung zählt `content-length` die komprimierten Bytes; der Fortschritt
   rechnet dann mit den Rohgrößen aus `ROHGROESSE` in
@@ -1373,7 +1412,7 @@ Variables*):
 
 | Name | Wert |
 | --- | --- |
-| `SCHEUNENKASSE_URL` | Live-URL der Netlify-Site |
+| `SCHEUNENKASSE_URL` | Live-URL, seit 16.12.2026 `https://kasse.opulo.de` (Coolify) |
 | `SUPABASE_URL` | URL des **Prod**-Projekts |
 | `SUPABASE_DEV_PROJECT_REF` | Projektkennung von `scheunenkasse-dev` (20 Zeichen, steht in der API-URL) |
 
@@ -1508,7 +1547,9 @@ Versionsnummer, falls einer der neuen Commits etwas anderes ist als `docs`, `tes
 (Regeln: Spezifikation, Abschnitt 6, Punkt „Versionierung“). Die Action setzt
 das Tag `vX.Y.Z`, legt das GitHub-Release an und schreibt `package.json`,
 `package-lock.json`, `CHANGELOG.md` und (seit 3.64) `src/hilfe/neuigkeiten.ts` als Commit `chore(release): X.Y.Z` auf
-`main` zurück. Netlify baut diesen Commit wie jeden anderen; erst danach steht
+`main` zurück. Coolify baut diesen Commit wie jeden anderen (seit 16.12.2026,
+vorher Netlify; deshalb trägt die Release-Nachricht nie `[skip ci]`); erst
+danach steht
 die neue Nummer auf der Anmeldeseite. Kein Secret nötig, es reicht das
 `GITHUB_TOKEN` der Action (`contents: write`).
 
@@ -1547,7 +1588,7 @@ der Release-Commit fehlt.
 **Wenn der Lauf rot ist.** semantic-release arbeitet in dieser Reihenfolge:
 erst Release-Commit nach `main` pushen, dann Tag pushen, dann GitHub-Release
 anlegen. Was ein Abbruch hinterlässt, sagt also, wie weit er kam. Die Kasse
-selbst bleibt in jedem Fall unberührt, weil Netlify unabhängig davon baut.
+selbst bleibt in jedem Fall unberührt, weil Coolify unabhängig davon baut.
 
 - *Push des Release-Commits abgelehnt* („rejected … fetch first“): Ein zweiter
   Merge kam dazwischen. Harmlos, der Lauf zum zweiten Merge vergibt die
@@ -1824,7 +1865,8 @@ der Handabnahme meldet sich der Nutzer selbst im gesteuerten Tab an.
 ## 2. Zugaenge und Inhaberschaft
 
 Die eigentliche Wurzel ist nicht die App-Rolle, sondern wem die Supabase-,
-GitHub- und Netlify-Konten gehoeren. Haengen sie am privaten Konto einer Person,
+GitHub- und Hosting-Konten gehoeren (seit 16.12.2026 Hostinger/Coolify statt
+Netlify). Haengen sie am privaten Konto einer Person,
 ist der Verein bei deren Ausscheiden ausgesperrt — ohne Dashboard gibt es keine
 Reaktivierung nach einer Pause.
 
@@ -1910,8 +1952,11 @@ und „Neu laden“ hilft weiter. So eingrenzen:
    `Live-Bestand: Ereignis ohne brauchbare Zeile verworfen.` Keine Meldung
    und trotzdem keine Änderung heißt: Der Kanal steht, aber es kommt nichts an
    (weiter mit 3).
-2. `netlify.toml` prüfen: Steht `wss://<projekt-ref>.supabase.co` in
-   `connect-src`? Beide Projekte stehen dort, dev (`swgzdjwxedstqaednphx`) und
+2. Die CSP prüfen: Steht `wss://<projekt-ref>.supabase.co` in
+   `connect-src`? Live zählt seit 16.12.2026 `nginx/scheunenkasse.conf` im
+   Server-Repo `hostinger-vps` (oder die ausgelieferte Kopfzeile:
+   `curl -sI https://kasse.opulo.de`); `netlify.toml` muss dasselbe tragen.
+   Beide Projekte stehen dort, dev (`swgzdjwxedstqaednphx`) und
    prod (`cvyvclvxoiozyskdlgxg`). Fehlt der Eintrag, blockiert der Browser die
    WebSocket; im Netzwerk-Tab steht sie dann rot unter „WS“.
 3. Datenbank lesend prüfen. Alle vier Bedingungen sichert
@@ -2217,7 +2262,10 @@ Rechten soll keine Minute offen stehen — mit Schritt 2 steht es keine.
    kennt nur `dev` und `prod` und hilft hier nicht. Die Rechte, an denen der
    Hook hängt (`usage` auf `private` für `supabase_auth_admin`, `execute` auf
    `private.auth_mail_abfangen`), kommen dagegen mit dem Schema-Dump.
-7. **`netlify.toml` nachziehen und neu bauen.** Die CSP nennt in `connect-src`
+7. **CSP nachziehen und neu bauen**, seit 16.12.2026 an zwei Stellen:
+   `netlify.toml` und live `nginx/scheunenkasse.conf` im Server-Repo (mit
+   `scripts/set-nginx-config.sh`, danach in Coolify neu deployen; Abschnitt
+   1.2). Die CSP nennt in `connect-src`
    **zwei feste Projektkennungen**. Ein wiederhergestelltes Projekt hat eine
    neue; ohne die Änderung lädt die Kasse, meldet nichts und zeigt leere Listen
    mit stehenden Ladeanzeigen. Die Datei sagt das in ihrem eigenen Kommentar
@@ -2622,7 +2670,8 @@ Zwei Entscheidungen, die im YAML mit Begruendung stehen:
 
 - **`smoke` meldet nur beim geplanten Lauf.** Nach einem Push steht ein Mensch
   am Rechner, der gerade gemergt hat, und der haeufigste rote Smoke dort ist gar
-  keiner — Netlify baut noch. Ein Melder, der Fehlalarme gibt, wird ignoriert
+  keiner — Coolify baut noch (bis 16.12.2026: Netlify). Ein Melder, der
+  Fehlalarme gibt, wird ignoriert
   und meldet dann auch den echten Fall nicht mehr.
 - **`ping` diagnostiziert nicht.** Der Job weiss, dass er die Datenbank nicht
   erreicht hat, nicht warum; ein pausiertes Projekt sieht von dort aus wie eine

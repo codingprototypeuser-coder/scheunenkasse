@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.32 · Stand 08.12.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.33 · Stand 16.12.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -63,6 +63,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.30 | 03.12.2026 | — (Entwurf) | **Benennung.** Kapitel 2.3: Seit Spezifikation 3.73 heißen die beiden Knöpfe kurz „Scannen“ (Kamera) und „Foto“ (vorhandenes Foto). Am Ablauf und an der Aufzeichnung ändert sich nichts. |
 | 0.1.31 | 08.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2.3, 3.2, 3.3, 4.1 und 5.4. Nachgeholt aus Spezifikation 3.78: Ein Getränk lässt sich „aus der Flasche eingeschenkt“ führen; ein Stück im Bestand ist dann ein Glas, und der Einkaufsbeleg hält je Position die Zahl der Gläser je Flasche als Schnappschuss fest, sodass die Zahl der gekauften Flaschen ableitbar bleibt. Neu mit Spezifikation 3.79: Das Pfand steht als Stammdatum am Getränk und wird beim Erfassen eines Einkaufs je Position vorgerechnet; gebucht wird wie bisher der Betrag der Position. Jeder neue Einkaufsbeleg hält verpflichtend fest, ob er aus der Kasse oder aus dem Tresor bezahlt wurde; ältere Belege bleiben „nicht eingetragen“, nachgetragen wird nichts. Diese Angabe bucht keinen Bargeldvorgang und ändert den Sollbestand nicht. Die Wochenübersicht zeigt je Einkauf Warenwert, Pfand, Leergut und den bezahlten Betrag und stellt den Teil aus der Kasse neben die gebuchten Entnahmen mit Zweck „Einkauf“; eine solche Entnahme nennt sie auch in einer Woche ohne Einkauf, samt Abweichung. Keine neue Tabelle; die Liste der sechzehn gesperrten Tabellen und ihre Unveränderlichkeit bleiben, wie sie sind, und kein vorhandener Wert wird geändert. |
 | 0.1.32 | 08.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3, 4.1 und 5.4: Seit Spezifikation 3.80 hält die Monatsabrechnung in ihrer Fassung 5 je Einkauf Warenwert, Pfand, Leergut, den bezahlten Betrag und die Angabe fest, ob aus der Kasse oder aus dem Tresor bezahlt wurde, dazu die Summen dieser Einkäufe und die im Monat gebuchten Entnahmen mit Zweck „Einkauf“; gerechnet wird mit denselben Regeln wie in der Wochenübersicht, und wie dort stellt sie den Teil aus der Kasse neben diese Entnahmen und nennt eine Abweichung. Unter „In den Tresor“ nennt sie in einer eigenen Zeile, was für Einkäufe aus dem Tresor bezahlt wurde; diese Zeile ist kein Teil des Geldes, das in den Tresor ging, und wird davon nicht abgezogen, einen Bestand des Tresors führt die Anwendung weiter nicht. Druck und das PDF der Monatsmail zeigen dieselben Angaben, die CSV dieselben Beträge ohne die Sätze unter der Tabelle; der Teilen-Text nennt davon nur Warenwert und bezahlten Betrag der Einkäufe und die Zeile zum Tresor. Fehlt bei einem Teil der Einkäufe die Angabe, woher das Geld kam, ist diese Zeile eine Teilsumme: Am Bildschirm, im Druck, im PDF und im Teilen-Text steht dann direkt darunter ein Hinweis darauf, in der CSV ein Merkmal an der Zeile. Gespeicherte Monatsabrechnungen der Fassungen 1 bis 4 bleiben bitgleich und zeigen nichts davon. Keine neue Tabelle; die Liste der sechzehn gesperrten Tabellen und ihre Unveränderlichkeit bleiben, wie sie sind, und kein vorhandener Wert wird geändert. |
+| 0.1.33 | 16.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.1: Seit Spezifikation 3.83 liefert ein eigener virtueller Server bei Hostinger das Frontend aus, nicht mehr Netlify; die alte Netlify-Adresse leitet nur noch um. Datenbank und Datenhaltung bleiben unverändert bei Supabase. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -489,7 +490,7 @@ keine Daten und bucht nichts. Ihre Grenzen beschreibt ebenfalls Kapitel 3.6.
 | Postfächer der Empfänger | bei deren Mailanbietern; dorthin gehen die Mails mit dem Bericht als PDF und seit 3.66 die Mails mit Start- und Rücksetzcode |
 | Lesefunktion für Kassenzettel (seit 3.41) | beim Anbieter Supabase, im Projekt der Datenbank; wo sie ausgeführt wird, ist nicht festgehalten; keine Datenhaltung |
 | Sprachmodell für Kassenzettel (seit 3.41, nur wenn eingeschaltet) | beim Anbieter Anthropic; Ort der Verarbeitung und was er von den Fotos aufbewahrt, regeln seine Bedingungen, und die sind nicht nachgelesen |
-| Frontend-Auslieferung | weltweites Netz des Anbieters Netlify; keine Datenhaltung |
+| Frontend-Auslieferung | seit 16.12.2026 (Spezifikation 3.83) ein eigener virtueller Server beim Anbieter Hostinger, vorher das weltweite Netz des Anbieters Netlify; wo das Rechenzentrum steht, ist nicht festgehalten; keine Datenhaltung |
 | Automatische Sicherungen | bei GitHub; Speicherort nicht bekannt |
 | Abzug nach der Veranstaltung | außerhalb beider Anbieter, Ablageort nicht festgelegt (**L2**) |
 

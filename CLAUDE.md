@@ -324,7 +324,7 @@ Programm bekommt eine Nummer). Keine Version erzeugen nur `docs`, `test` und
 `test(...)` heißen, im Zweifel aber ein zählender Typ. Die Action schreibt `chore(release): X.Y.Z` zurück auf `main`; vor
 dem nächsten Fast-Forward-Merge also `git pull --ff-only` und den Branch
 darauf rebasen. Die Version steht nie von Hand in `package.json`, und die
-Release-Nachricht bekommt nie `[skip ci]` oder `[skip cd]`: Coolify übersprünge den Commit, und
+Release-Nachricht bekommt nie `[skip ci]` oder `[skip cd]`: Coolify überspränge den Commit, und
 die Nummer in der App liefe hinterher (`scripts/release-konfig.test.mjs`).
 Live ist eine Version erst, wenn die Anmeldeseite sie zeigt.
 Gemessen wird das mit `npm run live:messen -- X.Y.Z --satz "…"` (ein Satz aus

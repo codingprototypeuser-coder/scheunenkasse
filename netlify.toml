@@ -1,6 +1,16 @@
 # ---------------------------------------------------------------------------
 # Scheunenkasse — Netlify-Konfiguration
 #
+# Seit 16.12.2026 liefert Netlify die App nicht mehr aus (Coolify, eigener
+# Server, https://kasse.opulo.de). Diese Datei traegt nur noch:
+#   - die 301-Umleitung von scheunenkasse.netlify.app auf kasse.opulo.de,
+#   - die CSP-Quelle fuer die Pruefungen (scripts/texterkennung-build.mjs
+#     und Tests lesen sie von hier).
+# LIVE gelten Kopfzeilen, CSP und Cache-Regeln aus nginx/scheunenkasse.conf im
+# Server-Repo (hostinger-vps). Eine CSP-Aenderung deshalb an BEIDEN Stellen
+# nachziehen; fehlt dort wss: oder 'wasm-unsafe-eval', bricht es lautlos.
+# Die Abschnitte unten beschreiben die Netlify-Zeit und bleiben als Vorlage.
+#
 # Die CSP unten nennt ZWEI Supabase-Hosts, und das ist Absicht:
 #   cvyvclvxoiozyskdlgxg  scheunenkasse-prod
 #   swgzdjwxedstqaednphx  scheunenkasse-dev

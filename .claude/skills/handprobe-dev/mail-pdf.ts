@@ -26,7 +26,7 @@ const mail = { id: '00000000-0000-4000-8000-000000000001', anlass: 'monatsabrech
 const warnungen: string[] = []
 const vorher = console.warn
 console.warn = (...teile: unknown[]) => warnungen.push(teile.map(String).join(' '))
-const inhalt = mailinhalt(mail, 'https://scheunenkasse.netlify.app')
+const inhalt = mailinhalt(mail, 'https://kasse.opulo.de')
 console.warn = vorher
 if (!inhalt.anhang) {
   console.error('ABBRUCH Die Mail hat keinen Anhang.')

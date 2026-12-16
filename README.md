@@ -10,8 +10,9 @@ Verbindliche Anforderungsquelle ist [`spezifikation_scheunenkasse.md`](spezifika
 
 Vite, React 19, TypeScript, Tailwind v4 — statisch gebaut, ohne
 Applikationsserver. Backend ist Supabase (Postgres, Auth, Row Level Security,
-Realtime, RPC) im kostenlosen Tarif. Auslieferung ueber Netlify, ausgeloest
-durch Push auf `main`.
+Realtime, RPC) im kostenlosen Tarif. Auslieferung seit 16.12.2026 ueber
+Coolify auf einem eigenen Server (Hostinger) unter https://kasse.opulo.de,
+ausgeloest durch Push auf `main`; die alte Netlify-Adresse leitet dorthin um.
 
 ## Der wichtigste Satz zur Architektur
 
