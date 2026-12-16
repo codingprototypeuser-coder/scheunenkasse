@@ -564,9 +564,8 @@ durchprobiert (Entwurf, Abschnitt 7). Die Schritte, falls es nötig wird:
    Anmeldung (`signInWithPassword`); das gehört vor dem Einschalten
    nachgemessen.
 4. Die CSP um die Adressen des Anbieters erweitern (Skript und Frame), sonst
-   blockiert der Browser das Widget lautlos. Seit 16.12.2026 an zwei Stellen:
-   `netlify.toml` (für die Prüfungen) und live `nginx/scheunenkasse.conf` im
-   Server-Repo `hostinger-vps` (siehe Abschnitt 1.2).
+   blockiert der Browser das Widget lautlos. Seit 16.12.2026 allein in
+   `deploy/nginx.conf`, danach auf dem Server einspielen (siehe Abschnitt 1.2).
 5. Erst Frontend ausliefern, dann die Einstellung einschalten. Andersherum
    scheitert jede Anforderung bis zum Deploy.
 
@@ -1233,18 +1232,23 @@ Coolify überspringt Pushes, deren Commits `[skip ci]` oder `[skip cd]` tragen;
 deshalb trägt die Release-Nachricht nie `[skip ci]`. Supabase bleibt
 unverändert in der Cloud (Frankfurt).
 
-- **Kopfzeilen, CSP, Cache-Regeln und SPA-Rückfall** kommen live aus der
-  Nginx-Konfiguration im Server-Repo `hostinger-vps`:
-  `nginx/scheunenkasse.conf`, gesetzt mit
-  `scripts/set-nginx-config.sh oyafbaui4xgnpfgjvovds1q8 nginx/scheunenkasse.conf`,
-  danach in Coolify neu deployen.
-- **`netlify.toml` bleibt im Repository:** für die 301-Umleitung von
+- **Kopfzeilen, CSP, Cache-Regeln und SPA-Rückfall** stehen allein in
+  `deploy/nginx.conf` in diesem Repository. Coolify liest die Datei nicht
+  selbst. Nach einer Änderung im Server-Repo `hostinger-vps` einspielen mit
+  `./scripts/set-nginx-config.sh oyafbaui4xgnpfgjvovds1q8 ../Scheunenkasse/deploy/nginx.conf`
+  (prüft vorher mit `nginx -t`), danach in Coolify neu deployen oder auf `main`
+  pushen. Live prüfen: `curl -sI https://kasse.opulo.de`. Fehlt in der CSP
+  `wss:` oder `'wasm-unsafe-eval'`, bricht es lautlos.
+- **Ein vergessenes Einspielen fällt auf:** Der Rauchtest „Live-CSP entspricht
+  deploy/nginx.conf“ (`e2e/smoke.spec.ts`) vergleicht nach jedem Push und
+  täglich die CSP-Kopfzeile von `/` und `/manifest.webmanifest` der Live-Site
+  mit der Datei. `scripts/texterkennung-build.mjs` (`npm run texterkennung:build`
+  in der CI) liest die CSP ebenfalls dort und verlangt, dass jeder
+  `location`-Block mit eigenen Kopfzeilen dieselbe CSP trägt.
+- **`netlify.toml` trägt nur noch die 301-Umleitung** von
   `https://scheunenkasse.netlify.app` auf denselben Pfad unter
-  `https://kasse.opulo.de` (PR #183) und weil `scripts/texterkennung-build.mjs`
-  und Tests die CSP daraus lesen. Netlify liefert die App nicht mehr aus.
-- **Eine CSP-Änderung gehört deshalb an zwei Stellen:** in `netlify.toml` (für
-  die Prüfungen) und in `nginx/scheunenkasse.conf` (für live). Fehlt in der
-  Nginx-CSP `wss:` oder `'wasm-unsafe-eval'`, bricht es lautlos.
+  `https://kasse.opulo.de` (PR #183), keine Kopfzeilen und keine CSP mehr. Die
+  Builds sind in Netlify gestoppt; Netlify liefert die App nicht mehr aus.
 - **Deploy-Vorschauen gibt es derzeit nicht.** Die Netlify-Deploy-Previews
   gegen dev sind mit dem Umzug weggefallen, Vorschauen in Coolify sind nicht
   eingerichtet (offene Entscheidung). Wo dieses Runbook eine Vorschau verlangt,
@@ -1254,8 +1258,8 @@ Der Rest dieses Abschnitts beschreibt die Einrichtung bei Netlify, wie sie bis
 16.12.2026 galt.
 
 Site aus dem GitHub-Repository anlegen, Zweig `main`. Build-Befehl,
-Publish-Verzeichnis und Node-Version kommen aus `netlify.toml` — die Felder im
-Anlage-Assistenten bleiben leer.
+Publish-Verzeichnis und Node-Version kamen aus `netlify.toml` — die Felder im
+Anlage-Assistenten blieben leer.
 
 **Im Assistenten keine Umgebungsvariablen eintragen.** Er bietet es an und setzt
 sie dann fuer *alle* Kontexte auf einmal — und damit die Produktionswerte auch
@@ -1275,13 +1279,11 @@ Standardfalle.
 Vite backt `VITE_*` zur Bauzeit ein: Eine Aenderung wirkt erst nach einem neuen
 Deploy, nicht nach einem Neustart.
 
-Die Content-Security-Policy in `netlify.toml` traegt bereits beide
-Supabase-Hosts, jeweils mit `https:` **und** `wss:`. Wird je ein Projekt neu
-angelegt, muss sie mit — fehlt `wss:`, funktioniert alles ausser den
-Live-Bestandsaktualisierungen, und zwar ohne Meldung am Bildschirm (nur eine
-Warnung in der Konsole, siehe Abschnitt 4). Seit 16.12.2026 gilt das live für
-`nginx/scheunenkasse.conf` im Server-Repo; `netlify.toml` wird mitgezogen
-(siehe oben).
+Die Content-Security-Policy (seit 16.12.2026 in `deploy/nginx.conf`, vorher
+in `netlify.toml`) traegt beide Supabase-Hosts, jeweils mit `https:` **und**
+`wss:`. Wird je ein Projekt neu angelegt, muss sie mit — fehlt `wss:`,
+funktioniert alles ausser den Live-Bestandsaktualisierungen, und zwar ohne
+Meldung am Bildschirm (nur eine Warnung in der Konsole, siehe Abschnitt 4).
 
 Der erste Deploy zeigt die Platzhalterseite aus Etappe 1. Das ist richtig so:
 Der Durchstich beweist die Kette aus Push, Build, Auslieferung und Rauchtest,
@@ -1292,7 +1294,7 @@ bevor fachlicher Code sie belastet.
 Seit Spezifikation 3.17 (F-74) liest „Lieferung erfassen“ Kassenzettel auf dem
 Gerät mit tesseract.js. Alle Dateien liegen selbst gehostet unter `/assets/`
 und erben die Regel `immutable` von oben; die CSP trägt dafür in `script-src`
-das Token `'wasm-unsafe-eval'` (Begründung an der Zeile in `netlify.toml`).
+das Token `'wasm-unsafe-eval'` (Begründung im Kopfkommentar von `deploy/nginx.conf`).
 Die Dateinamen tragen Hashes. Welche es gerade sind, steht nach
 `npx vite build` in `dist/assets/` oder im Netzwerkmitschnitt:
 
@@ -1321,8 +1323,8 @@ Erwartet:
 - **Worker:** `content-security-policy` mit `'wasm-unsafe-eval'` und ohne
   `'unsafe-eval'`, dazu `cache-control: public, max-age=31536000, immutable`.
   Der Worker setzt die CSP seiner eigenen Antwort durch; deshalb steht das
-  Token im Block `/*` und nicht pfadweise (live in `nginx/scheunenkasse.conf`
-  in jedem `location`-Block wiederholt).
+  Token nicht pfadweise, sondern in jedem `location`-Block von
+  `deploy/nginx.conf`.
 - **Sprachdatei:** `content-type` und `content-encoding` notieren, dazu
   `immutable`. Gefragt wird wie beim Kern mit `Accept-Encoding`, hier
   `gzip, br` wie ein Browser: Ohne den Kopf zeigte die Probe womöglich einen
@@ -1330,11 +1332,12 @@ Erwartet:
   `src/lib/texterkennung.ts`) trägt beide Wege: eine Datei, die der Browser
   schon entpackt hat, und eine rohe gzip-Datei mit dem Kopf `1f 8b`.
 - **Falscher Ordner:** seit 16.12.2026 **404** (Nginx beantwortet unter
-  `/assets/` unbekannte Pfade nicht mit `index.html`; gemessen am 16.12.2026).
-  Bei Netlify kam hier **200 mit `text/html`**, der SPA-Rückfall. Die
-  Typprüfung bleibt trotzdem: Ohne sie hinge tesseract.js still an
-  `index.html`, sobald ein Server so zurückfällt, statt mit einem Satz zu
-  scheitern.
+  `/assets/` unbekannte Pfade nicht mit `index.html`; gemessen am 16.12.2026),
+  und ohne `immutable`: `deploy/nginx.conf` setzt `Cache-Control` dort nur bei
+  Erfolg, ein 404 wird nicht ein Jahr gecacht. Bei Netlify kam hier **200 mit
+  `text/html`**, der SPA-Rückfall. Die Typprüfung bleibt trotzdem: Ohne sie
+  hinge tesseract.js still an `index.html`, sobald ein Server so zurückfällt,
+  statt mit einem Satz zu scheitern.
 - **Kern mit `Accept-Encoding: br`:** Kodierung und Länge notieren. Mit
   Kodierung zählt `content-length` die komprimierten Bytes; der Fortschritt
   rechnet dann mit den Rohgrößen aus `ROHGROESSE` in
@@ -1953,9 +1956,9 @@ und „Neu laden“ hilft weiter. So eingrenzen:
    und trotzdem keine Änderung heißt: Der Kanal steht, aber es kommt nichts an
    (weiter mit 3).
 2. Die CSP prüfen: Steht `wss://<projekt-ref>.supabase.co` in
-   `connect-src`? Live zählt seit 16.12.2026 `nginx/scheunenkasse.conf` im
-   Server-Repo `hostinger-vps` (oder die ausgelieferte Kopfzeile:
-   `curl -sI https://kasse.opulo.de`); `netlify.toml` muss dasselbe tragen.
+   `connect-src`? Quelle ist seit 16.12.2026 `deploy/nginx.conf`, live zählt
+   die ausgelieferte Kopfzeile (`curl -sI https://kasse.opulo.de`); weichen
+   beide ab, fehlt das Einspielen (Abschnitt 1.2).
    Beide Projekte stehen dort, dev (`swgzdjwxedstqaednphx`) und
    prod (`cvyvclvxoiozyskdlgxg`). Fehlt der Eintrag, blockiert der Browser die
    WebSocket; im Netzwerk-Tab steht sie dann rot unter „WS“.
@@ -2262,10 +2265,10 @@ Rechten soll keine Minute offen stehen — mit Schritt 2 steht es keine.
    kennt nur `dev` und `prod` und hilft hier nicht. Die Rechte, an denen der
    Hook hängt (`usage` auf `private` für `supabase_auth_admin`, `execute` auf
    `private.auth_mail_abfangen`), kommen dagegen mit dem Schema-Dump.
-7. **CSP nachziehen und neu bauen**, seit 16.12.2026 an zwei Stellen:
-   `netlify.toml` und live `nginx/scheunenkasse.conf` im Server-Repo (mit
-   `scripts/set-nginx-config.sh`, danach in Coolify neu deployen; Abschnitt
-   1.2). Die CSP nennt in `connect-src`
+7. **CSP nachziehen und neu bauen**, seit 16.12.2026 allein in
+   `deploy/nginx.conf`, danach auf dem Server einspielen (mit
+   `scripts/set-nginx-config.sh` im Server-Repo, danach in Coolify neu
+   deployen; Abschnitt 1.2). Die CSP nennt in `connect-src`
    **zwei feste Projektkennungen**. Ein wiederhergestelltes Projekt hat eine
    neue; ohne die Änderung lädt die Kasse, meldet nichts und zeigt leere Listen
    mit stehenden Ladeanzeigen. Die Datei sagt das in ihrem eigenen Kommentar

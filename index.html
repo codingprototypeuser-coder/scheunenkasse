@@ -18,8 +18,7 @@
          seit der ersten Installation die Identitaet der App: Wer sie aendert,
          erzeugt auf jedem Geraet eine zweite App neben der ersten.
          Kein Service Worker, kein Offlinebetrieb (Abschnitt 8).
-         Die CSP (live seit 16.12.2026: nginx/scheunenkasse.conf im
-         Server-Repo, fuer die Pruefungen: netlify.toml) setzt
+         Die CSP (seit 16.12.2026 allein in deploy/nginx.conf) setzt
          `default-src 'self'` ohne eigenes `manifest-src`;
          der Rueckfall deckt das Manifest ab (gemessen am 02.12.2026 auf der
          Netlify-Vorschau, Chrome meldete keine Fehler). Ein Verstoss erzeugt aber

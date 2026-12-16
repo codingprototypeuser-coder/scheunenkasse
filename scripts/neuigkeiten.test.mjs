@@ -2,7 +2,7 @@
 //
 // Der Release-Commit, der src/hilfe/neuigkeiten.ts umschreibt, laeuft durch
 // keine CI (ein Push mit GITHUB_TOKEN loest keinen Workflow aus) und geht
-// direkt zu Netlify. Was hier nicht faellt, faellt erst live.
+// direkt zu Coolify. Was hier nicht faellt, faellt erst live.
 //
 //   (a) Die echte Datei laesst sich lesen, und Schreiben ergibt dieselben
 //       Bytes. Bricht eine Handaenderung das JSON, faellt es im PR.

@@ -18,7 +18,7 @@ export default defineConfig({
       output: {
         assetFileNames(info) {
           // tesseract.js setzt den Dateinamen der Sprachdatei selbst zusammen ("deu.traineddata.gz").
-          // Der Hash wandert deshalb in den Ordner; /assets/* bleibt immutable (netlify.toml:37-40).
+          // Der Hash wandert deshalb in den Ordner; /assets/* bleibt immutable (deploy/nginx.conf, location /assets/).
           const name = info.names[0] ?? ''
           return name.endsWith('.traineddata.gz')
             ? 'assets/tessdata-[hash]/[name][extname]'
