@@ -49,14 +49,14 @@ test('dev: mehrere Adressen kommagetrennt, wie anfrage.ts sie liest', () => {
 })
 
 test('prod mit Postfach: fünf SMTP_*, App-Adresse, keine Positivliste', () => {
-  const liste = secretsFuer('prod', POSTFACH, ['a@x.de'], 'k', 'https://scheunenkasse.netlify.app')
+  const liste = secretsFuer('prod', POSTFACH, ['a@x.de'], 'k', 'https://kasse.opulo.de')
   assert.deepEqual(namen(liste), [
     'MAIL_APP_URL', 'MAIL_SCHLUESSEL', 'MAIL_UMGEBUNG',
     'SMTP_ABSENDER', 'SMTP_BENUTZER', 'SMTP_HOST', 'SMTP_PASSWORT', 'SMTP_PORT',
   ])
   assert.equal(wert(liste, 'MAIL_UMGEBUNG'), 'prod')
   assert.equal(wert(liste, 'SMTP_PORT'), '465')
-  assert.equal(wert(liste, 'MAIL_APP_URL'), 'https://scheunenkasse.netlify.app')
+  assert.equal(wert(liste, 'MAIL_APP_URL'), 'https://kasse.opulo.de')
 })
 
 test('prod mit leerer Liste wie im Plan', () => {

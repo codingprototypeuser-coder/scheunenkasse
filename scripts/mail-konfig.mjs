@@ -61,13 +61,14 @@ export const PROJEKTE = {
 }
 
 /**
- * Die Adresse fuer den Link in der Mail. prod: die Live-Site (am 28.11.2026
- * gemessen: https://scheunenkasse.netlify.app antwortet 200, ihr App-Chunk
- * traegt die prod-Projektkennung). dev hat keine feste Adresse.
+ * Die Adresse fuer den Link in der Mail. prod: die Live-Site auf dem eigenen
+ * Server (Coolify, seit 16.12.2026; https://kasse.opulo.de antwortet 200, ihr
+ * App-Chunk traegt die prod-Projektkennung). Die fruehere Netlify-Adresse
+ * leitet per 301 hierher um. dev hat keine feste Adresse.
  */
 export const APP_URL = {
   dev: null,
-  prod: 'https://scheunenkasse.netlify.app',
+  prod: 'https://kasse.opulo.de',
 }
 
 /** Die Wurzel des Repositorys; die Dateinamen unten gelten relativ dazu. */
