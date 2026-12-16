@@ -104,10 +104,21 @@
     Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://cvyvclvxoiozyskdlgxg.supabase.co wss://cvyvclvxoiozyskdlgxg.supabase.co https://swgzdjwxedstqaednphx.supabase.co wss://swgzdjwxedstqaednphx.supabase.co; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
 # ---------------------------------------------------------------------------
-# SPA-Fallback — MUSS zuletzt stehen. Ohne ihn liefert ein Deep-Link wie
-# /berichte oder /druck/zaehlliste ein 404 statt der Anwendung.
+# Umzug auf den eigenen Server (Coolify, https://kasse.opulo.de).
+# Diese Netlify-Site liefert die Kasse nicht mehr aus, sondern leitet jeden
+# Aufruf samt Pfad auf die neue Adresse um. 301 (dauerhaft), vom Inhaber am
+# 16.12.2026 so entschieden: Ein Zurueck zu Netlify ist nicht vorgesehen.
+# Browser merken sich die 301; sie laesst sich deshalb nicht zuruecknehmen.
+# force = true, weil sonst vorhandene Dateien (index.html, /assets/*) Vorrang
+# vor der Regel haetten und weiter von Netlify kaemen.
+#
+# Auf Coolify hat diese Datei keine Wirkung; dort kommen Kopfzeilen und
+# SPA-Rueckfall aus der Nginx-Konfiguration (hostinger-vps/nginx/scheunenkasse.conf).
+# Die Kopfzeilen oben bleiben trotzdem stehen: scripts/texterkennung-build.test.mjs
+# liest die CSP aus dieser Datei.
 # ---------------------------------------------------------------------------
 [[redirects]]
   from = "/*"
-  to = "/index.html"
-  status = 200
+  to = "https://kasse.opulo.de/:splat"
+  status = 301
+  force = true
