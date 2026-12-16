@@ -1249,10 +1249,12 @@ unverändert in der Cloud (Frankfurt).
   `https://scheunenkasse.netlify.app` auf denselben Pfad unter
   `https://kasse.opulo.de` (PR #183), keine Kopfzeilen und keine CSP mehr. Die
   Builds sind in Netlify gestoppt; Netlify liefert die App nicht mehr aus.
-- **Deploy-Vorschauen gibt es derzeit nicht.** Die Netlify-Deploy-Previews
-  gegen dev sind mit dem Umzug weggefallen, Vorschauen in Coolify sind nicht
-  eingerichtet (offene Entscheidung). Wo dieses Runbook eine Vorschau verlangt,
-  bleibt bis dahin der lokale Build gegen dev.
+- **Deploy-Vorschauen gibt es nicht mehr.** Die Netlify-Deploy-Previews gegen
+  dev sind mit dem Umzug weggefallen. Vorschauen in Coolify richtet der Inhaber
+  bewusst nicht ein (Entscheid vom 16.12.2026): Für eine kleine App reichen der
+  lokale Build gegen dev, die CI und der Rauchtest; arbeiten später mehr Leute
+  mit, lassen sie sich nachrüsten. Wo dieses Runbook eine Vorschau verlangt,
+  gilt der lokale Build gegen dev.
 
 Der Rest dieses Abschnitts beschreibt die Einrichtung bei Netlify, wie sie bis
 16.12.2026 galt.
@@ -1306,7 +1308,7 @@ Die Dateinamen tragen Hashes. Welche es gerade sind, steht nach
 | tesseract.js selbst | der nachgeladene Chunk `assets/src-<hash>.js` |
 
 **Kopfzeilen prüfen**, nur lesend, gegen die Live-Site. Eine Deploy-Vorschau
-gibt es seit dem Umzug auf Coolify (16.12.2026) derzeit nicht (Abschnitt 1.2);
+gibt es seit dem Umzug auf Coolify (16.12.2026) nicht mehr (Abschnitt 1.2);
 der lokale Build zeigt die Kopfzeilen des Servers nicht. Es ist kein Geheimnis
 im Spiel:
 
