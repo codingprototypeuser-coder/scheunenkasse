@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig } from '@playwright/test'
 
 // Der Smoke-Test laeuft gegen die LIVE-URL nach dem Deploy, nicht gegen einen
@@ -24,8 +25,25 @@ if (!zielUrl) {
   )
 }
 
+// Die CSP aus deploy/nginx.conf, der einzigen Quelle der ausgelieferten
+// Kopfzeilen. Der Rauchtest vergleicht sie mit der Kopfzeile der Live-Site:
+// Coolify liest die Datei nicht selbst, sie wird per set-nginx-config.sh
+// (Server-Repo hostinger-vps) eingespielt. Ein vergessenes Einspielen faellt so
+// spaetestens im taeglichen Lauf auf. Gelesen wird hier und nicht im Test, weil
+// e2e/ als Browser-Code typgeprueft wird (tsconfig.app.json, ohne Node-Typen).
+// Ob jeder location-Block dieselbe CSP traegt, prueft scripts/texterkennung-build.mjs
+// in der CI; hier zaehlt nur die Menge verschiedener Werte.
+const nginxCsp = [
+  ...new Set(
+    [...readFileSync(new URL('./deploy/nginx.conf', import.meta.url), 'utf8').matchAll(
+      /^\s*add_header\s+Content-Security-Policy\s+"([^"]*)"/gm,
+    )].map((m) => m[1]),
+  ),
+]
+
 export default defineConfig({
   testDir: './e2e',
+  metadata: { nginxCsp },
   timeout: 30_000,
   retries: 2,
   // Ohne einen konfigurierten HTML-Reporter entsteht kein playwright-report/,

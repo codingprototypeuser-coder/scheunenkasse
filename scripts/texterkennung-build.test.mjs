@@ -5,7 +5,7 @@
 // App-Chunk oder im Einstieg steht.
 //
 //   (a) der echte Build, sofern vorhanden
-//   (b) die CSP aus netlify.toml des Repos
+//   (b) die CSP aus deploy/nginx.conf des Repos (einzige Quelle seit 16.12.2026)
 //   (c)-(e) CSP ohne Token, mit unsafe-eval, mit blob: im worker-src
 //   (f) Sprachdatei fehlt oder ist kein gzip
 //   (g) Groessengrenze
@@ -13,7 +13,7 @@
 //   (i) Gegenprobe: kein Chunk mit createScheduler
 //   (k) Einstieg entscheidet, nicht der Dateiname index-*.js
 //   (j) Kommandozeile 0, 1, 2
-//   dazu: cspAusToml mit Nachbarbloecken, leerer Einstieg, Einstieg aus
+//   dazu: cspAusNginx (je location-Block dieselbe CSP, Kommentare zaehlen nicht), leerer Einstieg, Einstieg aus
 //   index.html, fehlende Teile ohne Folgefehler.
 
 import { test } from 'node:test'
@@ -24,7 +24,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 
-import { cspAusToml, leseEinstieg, pruefe } from './texterkennung-build.mjs'
+import { cspAusNginx, leseEinstieg, pruefe } from './texterkennung-build.mjs'
 
 const HIER = dirname(fileURLToPath(import.meta.url))
 const WURZEL = join(HIER, '..')
@@ -66,9 +66,9 @@ test('(a) der echte Build traegt keine Befunde', (t) => {
   assert.equal(r.status, 0, r.stderr)
 })
 
-test('(b) die CSP aus netlify.toml traegt keine Befunde', () => {
-  const csp = cspAusToml(readFileSync(join(WURZEL, 'netlify.toml'), 'utf8'))
-  assert.notEqual(csp, null)
+test('(b) die CSP aus deploy/nginx.conf traegt keine Befunde', () => {
+  const { csp, fehler } = cspAusNginx(readFileSync(join(WURZEL, 'deploy/nginx.conf'), 'utf8'))
+  assert.equal(fehler, null)
   assert.deepEqual(pruefe({ ...grund(), csp }), [])
 })
 
@@ -160,37 +160,55 @@ test('leseEinstieg liest attributunabhaengig und ueberspringt Kommentare', () =>
   assert.deepEqual(leseEinstieg(html), ['index-DSHqfB-7.js', 'preload-helper-PuL3UM0x.js'])
 })
 
-test('cspAusToml liest nur den Block for = "/*" unter [[headers]]', () => {
-  const toml = `[[headers]]
-  for = "/assets/*"
-  [headers.values]
-    Content-Security-Policy = "falsch assets"
-
-[[headers]]
-  for = "/*"
-  [headers.values]
-    X-Frame-Options = "DENY"
-    Content-Security-Policy = "default-src 'self'; script-src 'self'"
-
-[[headers]]
-  for = "/index.html"
-  [headers.values]
-    Content-Security-Policy = "falsch index"
-
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
+// Eine Nginx-Konfiguration im Aufbau von deploy/nginx.conf, mit waehlbarer CSP je Block.
+function nginx({ assets = "default-src 'self'", wurzel = "default-src 'self'", mitManifestCsp = true } = {}) {
+  const csp = (wert) => (wert === null ? '' : `        add_header Content-Security-Policy "${wert}" always;\n`)
+  return `# Kommentar: add_header Content-Security-Policy "nur im Kommentar";
+server {
+    root /usr/share/nginx/html;
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+${csp(assets)}        try_files $uri =404;
+    }
+    location = /manifest.webmanifest {
+        types { }
+        add_header X-Frame-Options "DENY" always;
+${mitManifestCsp ? csp("default-src 'self'") : ''}    }
+    location / {
+${csp(wurzel)}        try_files $uri $uri/ /index.html;
+    }
+    location = /50x.html {
+        internal;
+    }
+}
 `
-  assert.equal(cspAusToml(toml), "default-src 'self'; script-src 'self'")
-  assert.equal(cspAusToml('[[redirects]]\n  from = "/*"\n'), null)
-  assert.equal(cspAusToml('[[headers]]\n  for = "/*"\n  [headers.values]\n    X = "1"\n'), null)
+}
+
+test('cspAusNginx liefert die eine CSP, wenn jeder Block mit Kopfzeilen sie traegt', () => {
+  assert.deepEqual(cspAusNginx(nginx()), { csp: "default-src 'self'", fehler: null })
+})
+
+test('cspAusNginx: verschiedene Werte je Block sind ein Fehler', () => {
+  const r = cspAusNginx(nginx({ wurzel: "default-src 'self'; script-src 'self'" }))
+  assert.equal(r.csp, null)
+  assert.match(r.fehler, /2 verschiedene/)
+})
+
+test('cspAusNginx: ein Block mit eigenen Kopfzeilen ohne CSP ist ein Fehler', () => {
+  const r = cspAusNginx(nginx({ mitManifestCsp: false }))
+  assert.equal(r.csp, null)
+  assert.match(r.fehler, /location = \/manifest\.webmanifest/)
+})
+
+test('cspAusNginx: ohne jede CSP, und Kommentare zaehlen nicht', () => {
+  const r = cspAusNginx(nginx({ assets: null, wurzel: null, mitManifestCsp: false }))
+  assert.equal(r.csp, null)
+  assert.match(r.fehler, /trägt keine Content-Security-Policy/)
 })
 
 function baue(ordner, { csp = CSP, mitDist = true } = {}) {
-  writeFileSync(
-    join(ordner, 'netlify.toml'),
-    `[[headers]]\n  for = "/*"\n  [headers.values]\n    Content-Security-Policy = "${csp}"\n`,
-  )
+  mkdirSync(join(ordner, 'deploy'), { recursive: true })
+  writeFileSync(join(ordner, 'deploy/nginx.conf'), nginx({ assets: csp, wurzel: csp, mitManifestCsp: false }).replace(/\n {8}add_header X-Frame-Options[^\n]*/, ''))
   if (!mitDist) return
   const a = join(ordner, 'dist/assets')
   mkdirSync(join(a, 'tessdata-CxCm-N_O'), { recursive: true })
@@ -228,33 +246,33 @@ test('(j) der Kommandozeilenteil traegt die Rueckgabewerte 0, 1 und 2', () => {
     assert.equal(ohneDist.status, 2)
 
     baue(ordner, { mitDist: false })
-    writeFileSync(join(ordner, 'netlify.toml'), '[[redirects]]\n  from = "/*"\n')
+    writeFileSync(join(ordner, 'deploy/nginx.conf'), 'server {\n}\n')
     assert.equal(lauf().status, 2)
-    rmSync(join(ordner, 'netlify.toml'))
+    rmSync(join(ordner, 'deploy/nginx.conf'))
     assert.equal(lauf().status, 2)
   } finally {
     rmSync(ordner, { recursive: true, force: true })
   }
 })
 
-test('(j2) gesundes dist, aber netlify.toml fehlt: rc 2 mit eigenem Satz', () => {
+test('(j2) gesundes dist, aber deploy/nginx.conf fehlt: rc 2 mit eigenem Satz', () => {
   const ordner = mkdtempSync(join(tmpdir(), 'texterkennung-'))
   try {
     baue(ordner)
-    rmSync(join(ordner, 'netlify.toml'))
+    rmSync(join(ordner, 'deploy/nginx.conf'))
     const r = spawnSync(process.execPath, [SKRIPT], { cwd: ordner, encoding: 'utf8' })
     assert.equal(r.status, 2)
-    assert.match(r.stderr, /netlify\.toml/)
+    assert.match(r.stderr, /nginx\.conf/)
   } finally {
     rmSync(ordner, { recursive: true, force: true })
   }
 })
 
-test('(j3) gesundes dist, netlify.toml ohne CSP im Block for = "/*": rc 2 mit eigenem Satz', () => {
+test('(j3) gesundes dist, deploy/nginx.conf ohne CSP: rc 2 mit eigenem Satz', () => {
   const ordner = mkdtempSync(join(tmpdir(), 'texterkennung-'))
   try {
     baue(ordner)
-    writeFileSync(join(ordner, 'netlify.toml'), '[[redirects]]\n  from = "/*"\n')
+    writeFileSync(join(ordner, 'deploy/nginx.conf'), 'server {\n}\n')
     const r = spawnSync(process.execPath, [SKRIPT], { cwd: ordner, encoding: 'utf8' })
     assert.equal(r.status, 2)
     assert.match(r.stderr, /trägt keine Content-Security-Policy/)

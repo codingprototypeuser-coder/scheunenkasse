@@ -1,34 +1,16 @@
 # ---------------------------------------------------------------------------
-# Scheunenkasse — Netlify-Konfiguration
+# Scheunenkasse - Netlify (nur noch Umleitung)
 #
-# Seit 16.12.2026 liefert Netlify die App nicht mehr aus (Coolify, eigener
-# Server, https://kasse.opulo.de). Diese Datei traegt nur noch:
-#   - die 301-Umleitung von scheunenkasse.netlify.app auf kasse.opulo.de,
-#   - die CSP-Quelle fuer die Pruefungen (scripts/texterkennung-build.mjs
-#     und Tests lesen sie von hier).
-# LIVE gelten Kopfzeilen, CSP und Cache-Regeln aus nginx/scheunenkasse.conf im
-# Server-Repo (hostinger-vps). Eine CSP-Aenderung deshalb an BEIDEN Stellen
-# nachziehen; fehlt dort wss: oder 'wasm-unsafe-eval', bricht es lautlos.
-# Die Abschnitte unten beschreiben die Netlify-Zeit und bleiben als Vorlage.
+# Seit 16.12.2026 liefert der eigene Server die Kasse aus (Coolify,
+# https://kasse.opulo.de). Diese Netlify-Site leitet nur noch jeden Aufruf samt
+# Pfad dorthin um; die Builds sind in Netlify gestoppt, die Umleitung bleibt.
+# Kopfzeilen, CSP, Cache-Regeln und SPA-Rueckfall stehen ausschliesslich in
+# deploy/nginx.conf.
 #
-# Die CSP unten nennt ZWEI Supabase-Hosts, und das ist Absicht:
-#   cvyvclvxoiozyskdlgxg  scheunenkasse-prod
-#   swgzdjwxedstqaednphx  scheunenkasse-dev
-#
-# Netlify kennt keine kontextabhaengigen Kopfzeilen — es gibt eine einzige CSP
-# fuer Produktion, Deploy-Previews und Branch-Deploys. Die Previews zeigen aber
-# per Umgebungsvariable auf das Dev-Projekt. Stuende hier nur der Prod-Host,
-# liefen alle Previews gegen eine blockierte Verbindung, ohne Fehlermeldung.
-#
-# Dass die Produktion den Dev-Host theoretisch ansprechen DUERFTE, ist der Preis
-# dafuer. Sie tut es nie: Welches Projekt sie anspricht, entscheidet allein
-# VITE_SUPABASE_URL zur Bauzeit, nicht die CSP. Die CSP erlaubt, sie waehlt nicht.
-#
-# Und falls ein Supabase-Projekt neu angelegt oder wiederhergestellt wird:
-# Die Projekt-Referenz aendert sich dabei, und diese Datei muss mit — sonst
-# blockt die CSP alle Datenzugriffe, ohne dass die App einen Fehler zeigt, der
-# auf die Ursache deutet. Ein CSP-Verstoss erzeugt keine Fehlermeldung in der
-# Anwendung, nur leere Listen und stehende Ladeanzeigen.
+# 301 (dauerhaft), vom Inhaber am 16.12.2026 so entschieden: Ein Zurueck zu
+# Netlify ist nicht vorgesehen. Browser merken sich die 301; sie laesst sich
+# nicht zuruecknehmen. force = true, weil sonst vorhandene Dateien
+# (index.html, /assets/*) Vorrang vor der Regel haetten.
 # ---------------------------------------------------------------------------
 
 [build]
@@ -38,95 +20,6 @@
 [build.environment]
   NODE_VERSION = "24"
 
-# ---------------------------------------------------------------------------
-# Caching
-# ---------------------------------------------------------------------------
-
-# Vite haengt jedem Asset einen Inhalts-Hash an — ein neuer Build erzeugt neue
-# Dateinamen. Die alten duerfen deshalb beliebig lange im Cache liegen.
-[[headers]]
-  for = "/assets/*"
-  [headers.values]
-    Cache-Control = "public, max-age=31536000, immutable"
-
-# Der Einstiegspunkt darf NIE aus dem Cache kommen. Sonst zeigt ein Tablet am
-# Tresen nach dem Deploy noch das alte index.html und laedt Asset-Hashes, die es
-# nicht mehr gibt — weisse Seite mitten im Betrieb, und der Neustart des
-# Browsers hilft nicht, weil der Cache ihn ueberlebt.
-[[headers]]
-  for = "/index.html"
-  [headers.values]
-    Cache-Control = "public, max-age=0, must-revalidate"
-
-# Netlify liefert .webmanifest als application/octet-stream aus, und weiter
-# unten steht X-Content-Type-Options: nosniff. Chrome 124 nahm das Manifest
-# trotzdem an (gemessen am 02.12.2026); fuer andere Browser, etwa Samsung
-# Internet, ist das nicht belegt. Der richtige Typ kostet eine Zeile.
-[[headers]]
-  for = "/manifest.webmanifest"
-  [headers.values]
-    Content-Type = "application/manifest+json"
-
-# ---------------------------------------------------------------------------
-# Sicherheitskopfzeilen
-#
-# Bewusste Abweichung von der Hausvorlage (Dandrela-Schichtplaner): dort steht
-# 'unsafe-inline' und 'unsafe-eval' in script-src, weil React-Native-Web inline
-# Skripte injiziert und die Hermes-Bridge eval-artige Mechanismen nutzt. Ein
-# normales Vite-Produktionsbundle braucht beides nicht. script-src traegt
-# deshalb 'self' und allein fuer die Texterkennung 'wasm-unsafe-eval'
-# (Begruendung an der Zeile selbst); 'unsafe-eval' und 'unsafe-inline' bleiben
-# draussen. style-src behaelt 'unsafe-inline', weil React Inline-Stile setzt;
-# zu verschaerfen, sobald per Browser-Konsole verifiziert.
-# ---------------------------------------------------------------------------
-
-[[headers]]
-  for = "/*"
-  [headers.values]
-    # Nachgemessen am 02.09.2026: Diese Zeile wirkt auf *.netlify.app NICHT.
-    # Netlify setzt dort seine eigene Kopfzeile (max-age=31536000, mit preload,
-    # weil netlify.app als Ganzes auf der Preload-Liste steht) und sie gewinnt.
-    # Die Zeile bleibt trotzdem stehen: Sobald eine eigene Domain dazukommt,
-    # greift sie, und dann ist der laengere Zeitraum ohne preload richtig — die
-    # Preload-Einreichung verlangt Kontrolle ueber die Apex-Domain.
-    Strict-Transport-Security = "max-age=63072000; includeSubDomains"
-    X-Frame-Options = "DENY"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
-    # wss: ist fuer Supabase Realtime (N-03) ZWINGEND. Fehlt es, funktioniert
-    # alles ausser den Live-Bestandsaktualisierungen — und zwar lautlos, ohne
-    # Fehlermeldung. Das ist eine der teuersten Fehlersuchen ueberhaupt.
-    #
-    # 'wasm-unsafe-eval' ist fuer die Texterkennung auf dem Geraet
-    # (src/lib/texterkennung.ts) ZWINGEND: tesseract.js kompiliert WebAssembly,
-    # und ohne das Token haengt createWorker still, ohne Fehler in der Anwendung
-    # (Spike-Bericht Abschnitt 7). Der WASM-Vorflug in texterkennung.ts macht
-    # daraus einen Satz statt eines Haengers, ersetzt das Token aber nicht.
-    # Nicht pfadweise auf /assets/*: Netlify kennt eine Kopfzeile je Muster, und
-    # der Worker setzt die CSP seiner eigenen Antwort durch; der Vorflug
-    # kompiliert ausserdem in der Seite selbst. 'unsafe-eval' ist NICHT noetig:
-    # Das new Function in worker.min.js ist ein webpack-Rueckfall fuer fehlendes
-    # globalThis und wird nicht erreicht (Chromium und WebKit, 0 Verstoesse).
-    # Chrome kennt das Token erst ab Version 97 (E12); aeltere Versionen
-    # scheitern erwartungsgemaess am Vorflug und bekommen den Satz zu
-    # nicht_unterstuetzt (aus Bericht 7, Fall 1 geschlossen, nicht gemessen).
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://cvyvclvxoiozyskdlgxg.supabase.co wss://cvyvclvxoiozyskdlgxg.supabase.co https://swgzdjwxedstqaednphx.supabase.co wss://swgzdjwxedstqaednphx.supabase.co; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
-
-# ---------------------------------------------------------------------------
-# Umzug auf den eigenen Server (Coolify, https://kasse.opulo.de).
-# Diese Netlify-Site liefert die Kasse nicht mehr aus, sondern leitet jeden
-# Aufruf samt Pfad auf die neue Adresse um. 301 (dauerhaft), vom Inhaber am
-# 16.12.2026 so entschieden: Ein Zurueck zu Netlify ist nicht vorgesehen.
-# Browser merken sich die 301; sie laesst sich deshalb nicht zuruecknehmen.
-# force = true, weil sonst vorhandene Dateien (index.html, /assets/*) Vorrang
-# vor der Regel haetten und weiter von Netlify kaemen.
-#
-# Auf Coolify hat diese Datei keine Wirkung; dort kommen Kopfzeilen und
-# SPA-Rueckfall aus der Nginx-Konfiguration (hostinger-vps/nginx/scheunenkasse.conf).
-# Die Kopfzeilen oben bleiben trotzdem stehen: scripts/texterkennung-build.test.mjs
-# liest die CSP aus dieser Datei.
-# ---------------------------------------------------------------------------
 [[redirects]]
   from = "/*"
   to = "https://kasse.opulo.de/:splat"

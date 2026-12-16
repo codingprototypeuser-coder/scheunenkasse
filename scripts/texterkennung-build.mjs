@@ -18,7 +18,12 @@
  *     ist, enthaelt createScheduler. Gemessen heisst er src-<hash>.js (neben
  *     rolldown-runtime-<hash>.js). Sonst misst der Griff nichts.
  *
- * Aufruf (aus dem Repo-Wurzelverzeichnis, dist/ und netlify.toml cwd-relativ):
+ * Die CSP kommt aus deploy/nginx.conf, der einzigen Quelle der ausgelieferten
+ * Kopfzeilen (seit 16.12.2026, vorher netlify.toml). Weil add_header in einem
+ * location-Block alle geerbten Kopfzeilen aufhebt, muss jeder Block mit eigenen
+ * Kopfzeilen dieselbe CSP tragen; sonst endet das Skript mit 2.
+ *
+ * Aufruf (aus dem Repo-Wurzelverzeichnis, dist/ und deploy/nginx.conf cwd-relativ):
  *   npx vite build && npm run texterkennung:build
  *
  * Rueckgabewerte: 0 in Ordnung, 1 Befund, 2 Vorbedingung fehlt.
@@ -37,27 +42,59 @@ const KERN = /^tesseract-core-lstm\.wasm-[\w-]+\.js$/
 const SPRACHE = /^tessdata-[\w-]+\/deu\.traineddata\.gz$/
 const APP = /^App-[\w-]+\.js$/
 
-/** Der Wert von Content-Security-Policy im Block `for = "/*"`, sonst null. */
-export function cspAusToml(toml) {
-  let imBlock = false
-  let fuerAlle = false
-  let csp = null
-  for (const zeile of toml.split(/\r?\n/)) {
-    const z = zeile.trim()
-    if (z.startsWith('[[')) {
-      // Neuer Block: den vorigen abschliessen.
-      if (fuerAlle && csp !== null) return csp
-      imBlock = z === '[[headers]]'
-      fuerAlle = false
-      csp = null
+export const NGINX_DATEI = 'deploy/nginx.conf'
+
+/**
+ * Die CSP aus einer Nginx-Konfiguration: { csp, fehler }. csp ist der eine Wert,
+ * der in jedem location-Block mit eigenen add_header-Zeilen steht; fehler ist
+ * sonst ein Satz, der sagt, was fehlt. Kommentarzeilen zaehlen nicht.
+ */
+export function cspAusNginx(conf) {
+  const werte = []
+  const ohneCsp = []
+  let block = null
+  let tiefe = 0
+  for (const zeile of conf.split(/\r?\n/)) {
+    const z = zeile.replace(/#.*$/, '').trim()
+    if (z === '') continue
+    const kopf = /^location\s+(.*?)\s*\{$/.exec(z)
+    if (kopf && block === null) {
+      block = { name: kopf[1], kopfzeilen: false, csp: false }
+      tiefe = 1
       continue
     }
-    if (!imBlock) continue
-    if (/^for\s*=\s*"\/\*"$/.test(z)) fuerAlle = true
-    const treffer = /^Content-Security-Policy\s*=\s*"(.*)"$/.exec(z)
-    if (treffer) csp = treffer[1]
+    if (block !== null) {
+      tiefe += (z.match(/\{/g) ?? []).length - (z.match(/\}/g) ?? []).length
+      if (tiefe <= 0) {
+        if (block.kopfzeilen && !block.csp) ohneCsp.push(block.name)
+        block = null
+        continue
+      }
+    }
+    if (/^add_header\s/.test(z) && block !== null) block.kopfzeilen = true
+    const treffer = /^add_header\s+Content-Security-Policy\s+"([^"]*)"(?:\s+always)?\s*;$/.exec(z)
+    if (treffer) {
+      werte.push(treffer[1])
+      if (block !== null) block.csp = true
+    }
   }
-  return fuerAlle && csp !== null ? csp : null
+  if (werte.length === 0) {
+    return { csp: null, fehler: `${NGINX_DATEI} trägt keine Content-Security-Policy.` }
+  }
+  if (ohneCsp.length > 0) {
+    return {
+      csp: null,
+      fehler: `${NGINX_DATEI}: location ${ohneCsp.join(', ')} setzt eigene Kopfzeilen, aber keine Content-Security-Policy (add_header hebt die geerbte auf).`,
+    }
+  }
+  const verschieden = [...new Set(werte)]
+  if (verschieden.length > 1) {
+    return {
+      csp: null,
+      fehler: `${NGINX_DATEI} trägt ${verschieden.length} verschiedene Content-Security-Policy-Werte; jeder location-Block braucht denselben.`,
+    }
+  }
+  return { csp: werte[0], fehler: null }
 }
 
 /** Die Skripte und modulepreload-Links aus index.html, relativ zu dist/assets. */
@@ -180,18 +217,18 @@ function ermittleHauptmodul() {
 }
 
 if (ermittleHauptmodul()) {
-  let html, toml, namen
+  let html, conf, namen
   try {
     html = readFileSync('dist/index.html', 'utf8')
     namen = sammle('dist/assets')
-    toml = readFileSync('netlify.toml', 'utf8')
+    conf = readFileSync(NGINX_DATEI, 'utf8')
   } catch (f) {
     console.error(`Vorbedingung fehlt (erst bauen, im Repo-Wurzelverzeichnis aufrufen): ${f.message}`)
     process.exit(2)
   }
-  const csp = cspAusToml(toml)
+  const { csp, fehler } = cspAusNginx(conf)
   if (csp === null) {
-    console.error('netlify.toml trägt keine Content-Security-Policy im Block for = "/*".')
+    console.error(fehler)
     process.exit(2)
   }
 
