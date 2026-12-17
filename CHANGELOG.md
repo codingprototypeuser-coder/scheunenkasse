@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.9.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.9.0...v1.9.1) (2026-12-17)
+
+### Wartung
+
+* **db:** remove bookings before 2026-12-01 in prod ([c8d7ffd](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/c8d7ffd7207e891874dee0acd089437d046bf15d))
+
 ## [1.9.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.8.2...v1.9.0) (2026-12-09)
 
 ### Neu
