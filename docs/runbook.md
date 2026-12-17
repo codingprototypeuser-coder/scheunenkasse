@@ -1222,6 +1222,93 @@ das eine noch nicht angewandte Spalte selektiert, bekommt einen 400er.
 
 **Eine angewandte Migration nie nachtraeglich aendern.** Immer eine neue Datei.
 
+#### Buchungen in prod bereinigen (Spez 3.85)
+
+Buchungen sind unveränderlich (Spezifikation 7.1). Einmal, am 17.12.2026, hat
+der Inhaber entschieden, dass Test- und Probebuchungen trotzdem verschwinden
+(Spezifikation 3.85, PR #186, Migration `20261217190000`). Soll das je wieder
+geschehen, ist das der Weg, der getragen hat. Er beginnt mit Fragen an den
+Inhaber, nicht mit SQL.
+
+**1. Erst fragen, dann zählen.** Welche Datenbank, was „Buchung“ heißt (nur
+Bons, Verkauf und Geld, oder alles Bewegte) und was Bestand und Kasse danach
+zeigen sollen. Die dritte Frage erst stellen, nachdem prod lesend gezählt ist,
+und die Zahl mitnennen: Eine Inventur speichert nur den **Unterschied** zum
+alten Bestand. Rechnete der Bestand nur aus den Bewegungen ab dem Stichtag,
+stünden am 17.12.2026 7 von 14 Getränken im Minus (zusammen −321). Der Inhaber
+hat daraufhin „Bestand behalten“ gewählt.
+
+**2. Je Kopfzeile ihre eigene Zeit, Kinder folgen den Eltern.**
+
+| Tabelle | Stichtagsspalte | Falle |
+|---|---|---|
+| `bon` | `kassiert_am` | Gegenbons zuerst löschen; kein späterer Bon darf einen alten stornieren |
+| `wareneingang` | `lieferdatum` | weicht von `erstellt_am` ab (Einkauf vom 27.11., erfasst am 1.12.) |
+| `inventur`, `bestandskorrektur` | `gezaehlt_am`, `erstellt_am` | |
+| `bestand_bewegung` | über ihren Beleg | ohne Beleg nach `erstellt_am` |
+| `kassenabschluss` | `zeitraum_bis` | Zählungen und Korrekturen über `kassenabschluss_id` |
+| `kasseneroeffnung` | `eroeffnet_am` | **die Eröffnung, die die laufende Periode beginnt, bleibt** |
+| `monatsabschluss` | `monat` (Text) | nicht `erstellt_am`: Die November-Abrechnung entsteht im Dezember |
+| `private.mail_ausgang` | `bezug_id` | kein Fremdschlüssel, keine Sperre; `mail_daten` fände sonst nichts |
+
+`preisliste_position` bleibt immer: Die Preise vor dem Stichtag sind die
+geltenden, und Bons danach zeigen auf sie.
+
+**3. Die Kassenperiode.** `private.abschluss_periode()` nimmt die jüngere von
+letzter Eröffnung und letzter Abrechnung. Bleibt keine von beiden, gilt die
+Kasse als nie eröffnet (SK080). Die Abrechnung ist dann gesperrt, und eine
+neue Eröffnung beginnt beim Buchen, sodass die Bons seit dem Stichtag aus
+jeder Abrechnung fielen. Darum bleibt die Eröffnung, mit der die laufende
+Periode beginnt, und die Migration vergleicht Beginn und Wechselgeld vorher
+und nachher.
+
+**4. Der Bestand.** `bestand_bewegung_fortschreiben` läuft nur `AFTER INSERT`.
+Löschen lässt `artikel_bestand` stehen, eine Anfangsbuchung (`bestandskorrektur`
+und je Getränk eine `korrektur`, eine Sekunde vor dem Stichtag) zählt ihn ein
+zweites Mal hoch. Danach den Zähler zurückstellen und je Getränk zusichern:
+gleich dem Stand vorher und gleich `sum(bestand_bewegung.menge)`.
+
+**5. Die Migration selbst.**
+
+- **Anker auf prod-Kennungen.** Eine Migration läuft auch in dev, und dort
+  liegen behaltene Testdaten. Die Datei hängt deshalb an Kennungen, die es nur
+  in prod gibt (2026: die drei Abrechnungen). Fehlen alle, endet sie ohne
+  Änderung; fehlt ein Teil, bricht sie ab.
+- **Zeilenzahlen fest**, gemessen lesend in prod; jede Abweichung bricht ab.
+- **Trigger sichtbar entfernen und wieder anlegen**, nie `disable trigger`
+  oder `session_replication_role`. Vorher und nachher `pg_get_triggerdef`
+  vergleichen. Den Namen per `pg_catalog.concat(v_tab, '_unveraenderlich')`
+  bauen: Die Zeichenfolge `|| '_unveraenderlich'` darf es nur in
+  `20260903080000_unveraenderlichkeit.sql` geben, sonst wird Probe (r) in
+  `scripts/db-abgleich.test.mjs` rot.
+- **`lock_timeout` 5 s** per `set_config(…, true)`: lieber abbrechen, als den
+  Tresen warten lassen.
+- **Ein einziger `do`-Block.** Eine fallende Zusicherung rollt alles zurück.
+
+**6. Probe in dev.** Den Rumpf mit den Ankern und Zahlen aus dev in `begin`
+laufen lassen. Fehlt dev ein Zustand aus prod (2026: eine Eröffnung nach der
+letzten Abrechnung), ihn in derselben Transaktion nachstellen. Am Ende steht
+ein `do`-Block, der `raise exception` mit dem Ergebnis als JSON wirft: So kommt
+das Ergebnis heraus, und nichts bleibt. Dazu eine Gegenprobe mit einer
+falschen Zahl, die abbrechen muss, und danach dev lesend zählen.
+
+**7. Sicherung vor Schritt 7 des Skills.** `gh workflow run backup.yml`, das
+Artefakt herunterladen und tabellenweise gegen `count(*)` in prod sowie auf die
+Kennungen der zu löschenden Kopfzeilen prüfen. Die Arbeitskopie enthält Namen
+und Adressen und wird danach gelöscht. Das Artefakt bleibt 400 Tage; der
+Inhaber hat 2026 entschieden, dass das reicht.
+
+**8. Nachmessen.** Lesend in prod je Tabelle die neue Zahl, nichts vor dem
+Stichtag außer der Anfangsbuchung, Bestand gegen Bewegungen, 16 + 16 Trigger.
+Danach den Bestand in der App gegen die Sicherung und gegen die letzte
+Inventur halten: Gezählte Menge gleich dem Bestand zum Zählzeitpunkt beweist,
+dass die Anfangsbuchung die richtige Grundlage hergestellt hat.
+
+**Folgen, die bleiben:** Die Bonnummern des Jahres beginnen nach dem Löschen
+nicht bei 1 (2026: ab 16, siehe Verfahrensdokumentation 3.4). Eine Abrechnung,
+deren Periode vor dem Stichtag begann, zählt in die Monatsabrechnung des alten
+Monats, die sonst nur noch die Anfangsbuchung enthält.
+
 ### 1.2 Auslieferung (seit 16.12.2026 Coolify, vorher Netlify)
 
 **Stand seit 16.12.2026.** Das Frontend liefert ein eigener Server aus: ein

@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.34 · Stand 17.12.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.35 · Stand 17.12.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -65,6 +65,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.32 | 08.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3, 4.1 und 5.4: Seit Spezifikation 3.80 hält die Monatsabrechnung in ihrer Fassung 5 je Einkauf Warenwert, Pfand, Leergut, den bezahlten Betrag und die Angabe fest, ob aus der Kasse oder aus dem Tresor bezahlt wurde, dazu die Summen dieser Einkäufe und die im Monat gebuchten Entnahmen mit Zweck „Einkauf“; gerechnet wird mit denselben Regeln wie in der Wochenübersicht, und wie dort stellt sie den Teil aus der Kasse neben diese Entnahmen und nennt eine Abweichung. Unter „In den Tresor“ nennt sie in einer eigenen Zeile, was für Einkäufe aus dem Tresor bezahlt wurde; diese Zeile ist kein Teil des Geldes, das in den Tresor ging, und wird davon nicht abgezogen, einen Bestand des Tresors führt die Anwendung weiter nicht. Druck und das PDF der Monatsmail zeigen dieselben Angaben, die CSV dieselben Beträge ohne die Sätze unter der Tabelle; der Teilen-Text nennt davon nur Warenwert und bezahlten Betrag der Einkäufe und die Zeile zum Tresor. Fehlt bei einem Teil der Einkäufe die Angabe, woher das Geld kam, ist diese Zeile eine Teilsumme: Am Bildschirm, im Druck, im PDF und im Teilen-Text steht dann direkt darunter ein Hinweis darauf, in der CSV ein Merkmal an der Zeile. Gespeicherte Monatsabrechnungen der Fassungen 1 bis 4 bleiben bitgleich und zeigen nichts davon. Keine neue Tabelle; die Liste der sechzehn gesperrten Tabellen und ihre Unveränderlichkeit bleiben, wie sie sind, und kein vorhandener Wert wird geändert. |
 | 0.1.33 | 16.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.1: Seit Spezifikation 3.83 liefert ein eigener virtueller Server bei Hostinger das Frontend aus, nicht mehr Netlify; die alte Netlify-Adresse leitet nur noch um. Datenbank und Datenhaltung bleiben unverändert bei Supabase. |
 | 0.1.34 | 17.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.2 und 3.3: Auf Entscheidung des Projektinhabers sind seit dem 17.12.2026 alle Buchungen vor dem 1.12.2026 aus der Datenbank entfernt (Spezifikation 3.85), weil es Test- und Probedaten waren, auch die Probebuchungen, von denen 2.2 bis hier sagte, sie blieben stehen. Der Bestand blieb über eine Anfangsbuchung zum 30.11.2026 erhalten, die Sperre gegen Ändern und Löschen gilt danach unverändert. |
+| 0.1.35 | 17.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.4: Seit der Bereinigung vom 17.12.2026 (Spezifikation 3.85) fehlen die Bonnummern 1 bis 15 des Jahres 2026; der erste verbliebene Bon trägt die Nummer 16. Die Lücke ist die Folge des Löschens und keine abgebrochene Buchung. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -775,6 +776,14 @@ Zusicherung**. Sie wird nicht garantiert, weil eine Garantie im Betrieb mit
 mehreren Geräten deutlich teurer zu halten wäre. Wer eine Nummernlücke findet,
 soll wissen, dass sie ungewöhnlich ist und einen Blick verdient — nicht, dass
 sie unmöglich war.
+
+**Die eine bekannte Lücke.** Seit dem 17.12.2026 fehlen die Bonnummern 1 bis
+15 des Jahres 2026: Es waren die Bons vor dem 1.12.2026, die auf Entscheidung
+des Projektinhabers als Test- und Probebuchungen gelöscht wurden
+(Spezifikation 3.85, Kapitel 2.2). Der erste verbliebene Bon trägt die Nummer
+16 (13.12.2026). Der Zähler wurde dabei nicht zurückgesetzt; die Nummern
+laufen danach ohne Lücke weiter. Die gelöschten Bons stehen in der Sicherung
+vom 17.12.2026.
 
 ### 3.5 Zeitstempel
 

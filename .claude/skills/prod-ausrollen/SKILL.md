@@ -79,6 +79,7 @@ cd <checkout> && echo "Projekteinstellungen, Vault, Secrets:" && git diff origin
 | `kassenzettel-lesen:` nennt Dateien (außer Tests; `[functions.kassenzettel-lesen]`) | ebenso `kassenzettel-lesen` |
 | Signatur geändert, Recht entzogen | Altgeräte-Fenster: Einspielen und Merge direkt hintereinander; REST-Probe (Grenzen) |
 | Projekteinstellungen: Zahl ab 1, ein Konfig-Skript, oder das Runbook der Etappe nennt Hook, `rate_limit_email_sent`, Secrets, KI-Schalter | **vor Schritt 9** nach Runbook 1.1 mit eigenem Wort; danach endet `node scripts/<x>-konfig.mjs prod` mit 0 |
+| Migration löscht oder ändert Zeilen in Buchungstabellen (Datenmigration) | zusätzlich Runbook „Buchungen in prod bereinigen“: Anker auf prod-Kennungen, Probe in dev, geprüfte Sicherung vor Schritt 7, lesende Nachmessung nach Schritt 7 |
 | nichts davon | Schritte 1, 9 bis 11; das Wort gilt dem Merge |
 
 **Reihenfolge:** „Funktion zuerst“, wenn ihr neuer Stand die alte Datenbank liest (3.52, 3.80), sonst „Migration zuerst“ (3.23, 3.41, 3.66): dann 6 bis 8 vor 4 und 5, Merge nach 5. Im Zweifel fragen.
@@ -240,6 +241,12 @@ npx supabase@latest db query --remote=cvyvclvxoiozyskdlgxg --read-only -o json "
 EOF
 ```
 
+Drei Fallen der Nachmessung (gemessen am 17.12.2026):
+
+- **Die lesende Rolle darf nicht alles.** Funktionen aus `private` und Sichten, die `aktuelle_rolle()` rufen (etwa `v_bestand_kontrolle`), enden mit `42501`. Ihre Regel steht dann ausgeschrieben im SQL, etwa die Periodenregel aus `private.abschluss_periode()` oder `artikel_bestand.menge` gegen `sum(bestand_bewegung.menge)`.
+- **`db push` zeigt kein `raise notice`.** Ob eine Datenmigration in prod gewirkt oder sich wie in dev als No-op beendet hat, sagt erst die Nachmessung, nie die Ausgabe von Schritt 7.
+- **`trap: …` steht auf stdout hinter dem JSON.** Wer die Ausgabe parst, leitet sie in eine Datei, schneidet ab der letzten `trap:`-Zeile ab und leitet `pa_token_laden` mit `>&2` um.
+
 ### 8. Strukturabgleich, die Abnahme
 
 ```sh
@@ -392,4 +399,5 @@ EOF
 - **REST-Probe nach einem Signaturwechsel** (von Hand, Gedächtnis `scheunenkasse-nachtlauf-werkzeug`): anonymer `POST` auf `/rest/v1/rpc/<funktion>`, neue **und** alte Argumentform, nur bei Funktionen ohne Recht für `anon`; erwartet 401 oder 42501, nie PGRST202 oder PGRST203. Schlüssel nie ausgeben; prod mit Wort.
 - **Gemessen am 08.12.2026:** `db push --remote --dry-run` und `db push --remote --yes` (PR 1; PR 3 mit `--linked … --yes`, laut Hilfe der CLI 3.5.0 dasselbe). Der Trockenlauf nennt `Target: project scheunenkasse-prod (cvyvclvxoiozyskdlgxg)` und die Referenz im JSON, nie die von dev. `migration list --linked` schreibt im Agentenmodus eine JSON-Zeile mit `target.project_ref` nach stdout, `Target: …` nach stderr; `--projekt prod` prüft die Herkunft.
 - **Gemessen am 09.12.2026** (PR #176, erster echter Einsatz für Funktion und Merge, ohne Migration): Schritte 1, 2, 4, 5 und 9 bis 11 gegen dev und prod wie beschrieben. `functions deploy` nach dev endete nach über 5 Minuten mit `request timed out` (Exit 1, `trap` stellte dev her), der Rumpf trug trotzdem den neuen Stand; der Deploy nach prod ging in einem Zug durch, der Rumpf war bytegleich.
-- **Nicht gemessen:** die Blöcke 6 und 7 gegen das echte prod (nur mit nachgebautem `npx`, mit den Ausgaben vom 08.12.); `db:abbild --read-only` im Workflow (lokal gegen dev bytegleich mit `--yes`, 1234 Zeilen).
+- **Gemessen am 17.12.2026** (PR #186, Datenmigration `20261217190000`, Spez 3.85): Schritte 1 bis 3 und 6 bis 11 gegen das echte prod wie beschrieben, ohne Edge Function. Trockenlauf und Einspielen nannten genau die eine Version, das Abbild war gleich bis auf `pgtap`, Release 1.9.1 live. Die Wirkung der Migration zeigte erst die lesende Nachmessung.
+- **Nicht gemessen:** `db:abbild --read-only` im Workflow (lokal gegen dev bytegleich mit `--yes`, 1234 Zeilen).
