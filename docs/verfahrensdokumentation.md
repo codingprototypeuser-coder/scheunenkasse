@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.33 · Stand 16.12.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.34 · Stand 17.12.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -64,6 +64,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.31 | 08.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 1.2, 2.3, 3.2, 3.3, 4.1 und 5.4. Nachgeholt aus Spezifikation 3.78: Ein Getränk lässt sich „aus der Flasche eingeschenkt“ führen; ein Stück im Bestand ist dann ein Glas, und der Einkaufsbeleg hält je Position die Zahl der Gläser je Flasche als Schnappschuss fest, sodass die Zahl der gekauften Flaschen ableitbar bleibt. Neu mit Spezifikation 3.79: Das Pfand steht als Stammdatum am Getränk und wird beim Erfassen eines Einkaufs je Position vorgerechnet; gebucht wird wie bisher der Betrag der Position. Jeder neue Einkaufsbeleg hält verpflichtend fest, ob er aus der Kasse oder aus dem Tresor bezahlt wurde; ältere Belege bleiben „nicht eingetragen“, nachgetragen wird nichts. Diese Angabe bucht keinen Bargeldvorgang und ändert den Sollbestand nicht. Die Wochenübersicht zeigt je Einkauf Warenwert, Pfand, Leergut und den bezahlten Betrag und stellt den Teil aus der Kasse neben die gebuchten Entnahmen mit Zweck „Einkauf“; eine solche Entnahme nennt sie auch in einer Woche ohne Einkauf, samt Abweichung. Keine neue Tabelle; die Liste der sechzehn gesperrten Tabellen und ihre Unveränderlichkeit bleiben, wie sie sind, und kein vorhandener Wert wird geändert. |
 | 0.1.32 | 08.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.3, 4.1 und 5.4: Seit Spezifikation 3.80 hält die Monatsabrechnung in ihrer Fassung 5 je Einkauf Warenwert, Pfand, Leergut, den bezahlten Betrag und die Angabe fest, ob aus der Kasse oder aus dem Tresor bezahlt wurde, dazu die Summen dieser Einkäufe und die im Monat gebuchten Entnahmen mit Zweck „Einkauf“; gerechnet wird mit denselben Regeln wie in der Wochenübersicht, und wie dort stellt sie den Teil aus der Kasse neben diese Entnahmen und nennt eine Abweichung. Unter „In den Tresor“ nennt sie in einer eigenen Zeile, was für Einkäufe aus dem Tresor bezahlt wurde; diese Zeile ist kein Teil des Geldes, das in den Tresor ging, und wird davon nicht abgezogen, einen Bestand des Tresors führt die Anwendung weiter nicht. Druck und das PDF der Monatsmail zeigen dieselben Angaben, die CSV dieselben Beträge ohne die Sätze unter der Tabelle; der Teilen-Text nennt davon nur Warenwert und bezahlten Betrag der Einkäufe und die Zeile zum Tresor. Fehlt bei einem Teil der Einkäufe die Angabe, woher das Geld kam, ist diese Zeile eine Teilsumme: Am Bildschirm, im Druck, im PDF und im Teilen-Text steht dann direkt darunter ein Hinweis darauf, in der CSV ein Merkmal an der Zeile. Gespeicherte Monatsabrechnungen der Fassungen 1 bis 4 bleiben bitgleich und zeigen nichts davon. Keine neue Tabelle; die Liste der sechzehn gesperrten Tabellen und ihre Unveränderlichkeit bleiben, wie sie sind, und kein vorhandener Wert wird geändert. |
 | 0.1.33 | 16.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.1: Seit Spezifikation 3.83 liefert ein eigener virtueller Server bei Hostinger das Frontend aus, nicht mehr Netlify; die alte Netlify-Adresse leitet nur noch um. Datenbank und Datenhaltung bleiben unverändert bei Supabase. |
+| 0.1.34 | 17.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.2 und 3.3: Auf Entscheidung des Projektinhabers sind seit dem 17.12.2026 alle Buchungen vor dem 1.12.2026 aus der Datenbank entfernt (Spezifikation 3.85), auch die Probebuchungen, von denen 2.2 bis hier sagte, sie blieben stehen. Der Bestand blieb über eine Anfangsbuchung zum 30.11.2026 erhalten, die Sperre gegen Ändern und Löschen gilt danach unverändert. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -237,6 +238,15 @@ Ausdruck unterschrieben und ein Datenbankabzug gezogen.
 > Abschlüsse aus der Zeit davor tragen den Wert „nicht festgehalten". Das ist
 > keine Lücke, sondern die einzige wahre Aussage über sie: Es hat sie damals
 > niemand festgehalten.
+>
+> **Ausnahme vom 17.12.2026 (Spezifikation 3.85).** Auf Entscheidung des
+> Projektinhabers sind alle Buchungen vor dem 1.12.2026 aus der Datenbank
+> entfernt, die Probebuchungen eingeschlossen: Bons, Bargeldvorgänge,
+> Eröffnungen und Abrechnungen, Monatsabrechnungen, Einkäufe, Inventuren und
+> Bestandskorrekturen. Der Bestand am 30.11.2026 steht seitdem als eine
+> Anfangsbuchung je Getränk; die Kasseneröffnung vom 30.11.2026, mit der die
+> laufende Periode beginnt, blieb. Vor dem Löschen wurde eine Sicherung des
+> Stands gezogen und tabellenweise gegen die Zeilenzahlen geprüft.
 
 ### 2.3 Die Handgriffe am Tresen
 
@@ -578,6 +588,12 @@ tragen je zwei Trigger — einen gegen Änderung und Löschung einzelner Zeilen,
 einen gegen das Leeren der ganzen Tabelle. Der zweite ist nicht überflüssig: Das
 Leeren einer Tabelle geht an zeilenweisen Sperren und an den
 Sicherheitsregeln vorbei.
+
+Einmal ist diese Sperre bewusst aufgehoben worden: Am 17.12.2026 hat eine
+Migration die Buchungen vor dem 1.12.2026 gelöscht (Spezifikation 3.85, Kapitel
+2.2). Sie hat die Trigger dafür sichtbar entfernt und in derselben Transaktion
+wortgleich wieder angelegt; die Migration steht im Repository und nennt jede
+gelöschte Menge. Ein anderer Weg dorthin existiert nicht.
 
 <!-- geschuetzte-tabellen -->
 ```
