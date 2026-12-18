@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.9.2](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.9.1...v1.9.2) (2026-12-18)
+
+### Wartung
+
+* **db:** remove the test inventory of 2026-12-18 11:59 in prod ([3027914](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/3027914e8bad6b4a97e5bcd145d4f8d66a3494ea))
+
 ## [1.9.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.9.0...v1.9.1) (2026-12-17)
 
 ### Wartung
