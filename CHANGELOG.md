@@ -2,6 +2,16 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.10.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.9.2...v1.10.0) (2026-12-18)
+
+### Neu
+
+* **auswertungen:** open "Umsätze" with the last month preselected ([e3a2f67](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/e3a2f673839d9aa045ad5d9fd5189911f00188e5))
+
+### Behoben
+
+* **auswertungen:** preselect "Bis" as today 23:59 instead of now ([35064ae](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/35064ae2150223e48a8b93b004b2bd48522a9673)), closes [#189](https://github.com/codingprototypeuser-coder/scheunenkasse/issues/189)
+
 ## [1.9.2](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.9.1...v1.9.2) (2026-12-18)
 
 ### Wartung
