@@ -36,7 +36,7 @@ export interface Neuigkeiten {
 
 export const NEUIGKEITEN: Neuigkeiten = {
   "unveroeffentlicht": [
-    "„Umsätze“ zeigt beim Öffnen gleich den letzten Monat: „Von“ steht auf demselben Tag vor einem Monat, „Bis“ auf jetzt."
+    "„Umsätze“ zeigt beim Öffnen gleich den letzten Monat: „Von“ steht auf demselben Tag vor einem Monat, „Bis“ auf heute 23:59."
   ],
   "versionen": [
     {

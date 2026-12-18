@@ -11,10 +11,8 @@ import { Getraenkename } from '../../components/Getraenkename'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
 import { unlesbarSatz } from '../../lib/datumswert'
 import {
-  alsEingabewert,
   einenMonatVorher,
   formatiereZeitpunkt,
-  geraetezeitJetzt,
   heuteBerlin,
   istKalendertag,
 } from '../../lib/datetime'
@@ -52,7 +50,7 @@ import { Seitenzweck } from '../../hilfe/Seitenzweck'
  * aufloest.
  *
  * SEIT SPEZ 3.87 OEFFNET DIE SEITE MIT EINEM GUELTIGEN ZEITRAUM (der letzte
- * Monat bis jetzt, `vorgabeZeitraum` unten), der erste Durchlauf ist also
+ * Monat bis heute 23:59, `vorgabeZeitraum` unten), der erste Durchlauf ist also
  * normalerweise schon ein echter Abruf. Der Weg ueber den ungueltigen Zeitraum
  * bleibt trotzdem: sobald jemand ein Feld leert oder Von hinter Bis stellt,
  * und beim Oeffnen, falls die Vorgabe nicht lesbar ist. Fuer ihn gilt der
@@ -84,19 +82,19 @@ type Spalte = 'menge' | 'umsatz' | 'rohertrag'
 
 /**
  * Der Zeitraum, mit dem die Seite oeffnet (Spez 3.87, nach dem Vorbild von
- * Einkauf, Spez 3.49): „Bis“ ist jetzt, minutengenau in Berliner Wanduhrzeit,
- * „Von“ derselbe Tag einen Kalendermonat vorher um 00:00. Jetzt und nicht
- * heute 00:00, weil die Abfragen halboffen zaehlen (`< p_bis`): Ein „Bis“ auf
- * Mitternacht liesse den heutigen Tag weg. Gerechnet wird nur auf der
+ * Einkauf, Spez 3.49): „Bis“ ist heute 23:59 in Berlin, „Von“ derselbe Tag
+ * einen Kalendermonat vorher um 00:00. Heute 23:59 und nicht jetzt (Review
+ * zu PR #189): Die Abfragen zaehlen halboffen (`< p_bis`), und ein „Bis“ auf
+ * der Geraeteuhr liesse jeden Bon weg, der nach dem Oeffnen oder bei
+ * nachgehender Uhr kassiert wird, ohne Hinweis. So deckt die Vorgabe den
+ * ganzen heutigen Tag bis auf seine letzte Minute. Gerechnet wird nur auf der
  * Datumskennung (einenMonatVorher), ohne Zeitrechnung im Browser; welche Bons
- * hineinfallen, entscheidet weiter Postgres. Ist der Zeitpunkt nicht lesbar,
+ * hineinfallen, entscheidet weiter Postgres. Ist der Tag nicht lesbar,
  * bleiben beide Felder leer wie vor 3.87.
  */
-function vorgabeZeitraum(jetzt: string): { von: string; bis: string } {
-  const heute = heuteBerlin(new Date(jetzt))
-  const bis = alsEingabewert(jetzt)
-  if (!istKalendertag(heute) || bis === '') return { von: '', bis: '' }
-  return { von: `${einenMonatVorher(heute)}T00:00`, bis }
+function vorgabeZeitraum(heute: string): { von: string; bis: string } {
+  if (!istKalendertag(heute)) return { von: '', bis: '' }
+  return { von: `${einenMonatVorher(heute)}T00:00`, bis: `${heute}T23:59` }
 }
 
 // Spaltenkopf der Verdienstspalte und Sortierknopf.
@@ -197,7 +195,7 @@ function gruppenJePreisliste(zeilen: AuswertungArtikelZeile[]): PreislisteGruppe
 export function Auswertungen({ client }: { client: Kassenclient }) {
   // Beim Oeffnen festgehalten (wie Einkauf, Spez 3.49): Der Zeitraum wandert
   // nicht mit der Uhr, solange die Seite offen steht.
-  const [vorgabe] = useState(() => vorgabeZeitraum(geraetezeitJetzt()))
+  const [vorgabe] = useState(() => vorgabeZeitraum(heuteBerlin()))
   const [von, setVon] = useState(vorgabe.von)
   const [bis, setBis] = useState(vorgabe.bis)
   const [ansicht, setAnsicht] = useState<'preisliste' | 'artikel'>('preisliste')

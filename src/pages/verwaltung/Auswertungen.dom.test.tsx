@@ -130,7 +130,7 @@ const BON_VERSPAETET = {
 
 /**
  * Seit Spez 3.87 laedt die Seite schon beim Oeffnen (der letzte Monat bis
- * jetzt). Deshalb steht die Uhr fest, 18.12.2026, 16:19 in Berlin, und jeder
+ * heute 23:59). Deshalb steht die Uhr fest, 18.12.2026, 16:19 in Berlin, und jeder
  * Test hat Daten, auch wenn er sie selbst nicht braucht: Ohne sie loeste der
  * Abruf beim Oeffnen mit `undefined` auf. Nur Date ist ersetzt, die
  * Zeitgeber von waitFor und findBy laufen echt weiter (wie
@@ -224,11 +224,11 @@ describe('Auswertungen', () => {
     )
   })
 
-  describe('öffnet mit dem letzten Monat bis jetzt (Spez 3.87)', () => {
+  describe('öffnet mit dem letzten Monat bis heute 23:59 (Spez 3.87)', () => {
     it('steht in Von und Bis und ist schon beim ersten Laden angewandt', async () => {
       zeigeSeite()
       await screen.findByText(getraenkename('Cola 0,33 l'))
-      const zeitraum = { von: '2026-11-18T00:00', bis: '2026-12-18T16:19' }
+      const zeitraum = { von: '2026-11-18T00:00', bis: '2026-12-18T23:59' }
       expect((screen.getByLabelText('Von') as HTMLInputElement).value).toBe(zeitraum.von)
       expect((screen.getByLabelText('Bis') as HTMLInputElement).value).toBe(zeitraum.bis)
       expect(ladeAuswertungArtikel).toHaveBeenCalledTimes(1)
@@ -254,16 +254,24 @@ describe('Auswertungen', () => {
       vi.setSystemTime(new Date('2026-11-30T23:30:00Z'))
       zeigeSeite()
       await act(async () => {})
-      expect(ladeAuswertungArtikel).toHaveBeenCalledWith(CLIENT, { von: '2026-11-01T00:00', bis: '2026-12-01T00:30' })
+      expect(ladeAuswertungArtikel).toHaveBeenCalledWith(CLIENT, { von: '2026-11-01T00:00', bis: '2026-12-01T23:59' })
     })
 
-    it('nimmt am 31. den letzten Tag des Vormonats, in Sommerzeit', async () => {
-      // 31.03.2027 10:00 UTC ist in Berlin 12:00 (UTC+2 seit dem 28.03.2027);
-      // einen 31.02. gibt es nicht, also gilt der 28.02.
+    it('nimmt am 31. den letzten Tag des Vormonats', async () => {
+      // Einen 31.02. gibt es nicht, also gilt der 28.02.
       vi.setSystemTime(new Date('2027-03-31T10:00:00Z'))
       zeigeSeite()
       await act(async () => {})
-      expect(ladeAuswertungArtikel).toHaveBeenCalledWith(CLIENT, { von: '2027-02-28T00:00', bis: '2027-03-31T12:00' })
+      expect(ladeAuswertungArtikel).toHaveBeenCalledWith(CLIENT, { von: '2027-02-28T00:00', bis: '2027-03-31T23:59' })
+    })
+
+    it('rechnet in Sommerzeit mit UTC+2: 22:30 UTC ist schon der naechste Tag', async () => {
+      // 31.03.2027 22:30 UTC ist in Berlin der 01.04., 00:30 (UTC+2 seit dem
+      // 28.03.2027). Mit UTC+1 stuende hier noch der 31.03.
+      vi.setSystemTime(new Date('2027-03-31T22:30:00Z'))
+      zeigeSeite()
+      await act(async () => {})
+      expect(ladeAuswertungArtikel).toHaveBeenCalledWith(CLIENT, { von: '2027-03-01T00:00', bis: '2027-04-01T23:59' })
     })
   })
 
