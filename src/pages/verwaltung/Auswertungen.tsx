@@ -10,7 +10,14 @@ import type { AuswertungArtikelGesamt, AuswertungArtikelZeile } from '../../ausw
 import { Getraenkename } from '../../components/Getraenkename'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
 import { unlesbarSatz } from '../../lib/datumswert'
-import { formatiereZeitpunkt, heuteBerlin } from '../../lib/datetime'
+import {
+  alsEingabewert,
+  einenMonatVorher,
+  formatiereZeitpunkt,
+  geraetezeitJetzt,
+  heuteBerlin,
+  istKalendertag,
+} from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
 import { Seitenzweck } from '../../hilfe/Seitenzweck'
@@ -44,6 +51,13 @@ import { Seitenzweck } from '../../hilfe/Seitenzweck'
  * neuen Durchlauf an, der beim ungueltigen Zeitraum sofort mit `null`
  * aufloest.
  *
+ * SEIT SPEZ 3.87 OEFFNET DIE SEITE MIT EINEM GUELTIGEN ZEITRAUM (der letzte
+ * Monat bis jetzt, `vorgabeZeitraum` unten), der erste Durchlauf ist also
+ * normalerweise schon ein echter Abruf. Der Weg ueber den ungueltigen Zeitraum
+ * bleibt trotzdem: sobald jemand ein Feld leert oder Von hinter Bis stellt,
+ * und beim Oeffnen, falls die Vorgabe nicht lesbar ist. Fuer ihn gilt der
+ * naechste Absatz unveraendert.
+ *
  * DIE LAEDTNACH-FALLE (Vorbild Bestand.tsx:186-210, Ruling R53 — ersetzt
  * die fruehere, falsche Fassung dieses Absatzes): Weil `von`/`bis` ECHTE
  * Abhaengigkeiten sind, bleibt `useAsync` nach dem ERSTEN Aufloesen
@@ -67,6 +81,23 @@ import { Seitenzweck } from '../../hilfe/Seitenzweck'
  * zustandsabgeleitet (siehe oben).
  */
 type Spalte = 'menge' | 'umsatz' | 'rohertrag'
+
+/**
+ * Der Zeitraum, mit dem die Seite oeffnet (Spez 3.87, nach dem Vorbild von
+ * Einkauf, Spez 3.49): „Bis“ ist jetzt, minutengenau in Berliner Wanduhrzeit,
+ * „Von“ derselbe Tag einen Kalendermonat vorher um 00:00. Jetzt und nicht
+ * heute 00:00, weil die Abfragen halboffen zaehlen (`< p_bis`): Ein „Bis“ auf
+ * Mitternacht liesse den heutigen Tag weg. Gerechnet wird nur auf der
+ * Datumskennung (einenMonatVorher), ohne Zeitrechnung im Browser; welche Bons
+ * hineinfallen, entscheidet weiter Postgres. Ist der Zeitpunkt nicht lesbar,
+ * bleiben beide Felder leer wie vor 3.87.
+ */
+function vorgabeZeitraum(jetzt: string): { von: string; bis: string } {
+  const heute = heuteBerlin(new Date(jetzt))
+  const bis = alsEingabewert(jetzt)
+  if (!istKalendertag(heute) || bis === '') return { von: '', bis: '' }
+  return { von: `${einenMonatVorher(heute)}T00:00`, bis }
+}
 
 // Spaltenkopf der Verdienstspalte und Sortierknopf.
 const VERDIENST = 'Verdienst (Verkauf minus Einkauf)'
@@ -164,8 +195,11 @@ function gruppenJePreisliste(zeilen: AuswertungArtikelZeile[]): PreislisteGruppe
 }
 
 export function Auswertungen({ client }: { client: Kassenclient }) {
-  const [von, setVon] = useState('')
-  const [bis, setBis] = useState('')
+  // Beim Oeffnen festgehalten (wie Einkauf, Spez 3.49): Der Zeitraum wandert
+  // nicht mit der Uhr, solange die Seite offen steht.
+  const [vorgabe] = useState(() => vorgabeZeitraum(geraetezeitJetzt()))
+  const [von, setVon] = useState(vorgabe.von)
+  const [bis, setBis] = useState(vorgabe.bis)
   const [ansicht, setAnsicht] = useState<'preisliste' | 'artikel'>('preisliste')
   // Ruling R33: eigene Sortierung je Ansicht, mit eigenem Vorgabewert
   // (F-60 nach Umsatz, F-61 nach Menge).

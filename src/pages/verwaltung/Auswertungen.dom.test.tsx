@@ -3,7 +3,7 @@
 // @testing-library/jest-dom sind in diesem Projekt nicht installiert.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getraenkename } from '../../test/getraenkename'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
@@ -128,8 +128,23 @@ const BON_VERSPAETET = {
   anzeigename: 'Anna',
 }
 
+/**
+ * Seit Spez 3.87 laedt die Seite schon beim Oeffnen (der letzte Monat bis
+ * jetzt). Deshalb steht die Uhr fest, 18.12.2026, 16:19 in Berlin, und jeder
+ * Test hat Daten, auch wenn er sie selbst nicht braucht: Ohne sie loeste der
+ * Abruf beim Oeffnen mit `undefined` auf. Nur Date ist ersetzt, die
+ * Zeitgeber von waitFor und findBy laufen echt weiter (wie
+ * Einkauf.dom.test.tsx, Spez 3.49).
+ */
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-18T15:19:00Z'))
+  stelleDatenBereit()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 function artikelFixture() {
@@ -156,6 +171,17 @@ async function setzeGueltigenZeitraum() {
   fireEvent.change(screen.getByLabelText('Von'), { target: { value: '2026-09-05T00:00' } })
   fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-09-06T00:00' } })
   await act(async () => {})
+}
+
+/**
+ * Wartet den Abruf beim Oeffnen ab und vergisst ihn, damit eine folgende
+ * "kein Abruf"-Behauptung nur misst, was der Test danach tut.
+ */
+async function nachDemOeffnen() {
+  await act(async () => {})
+  vi.mocked(ladeAuswertungArtikel).mockClear()
+  vi.mocked(ladeGegenzeichnungsanteil).mockClear()
+  vi.mocked(ladeVerspaeteteBons).mockClear()
 }
 
 /** Ein noch nicht aufgeloestes Promise plus seine Aufloese-Funktion. */
@@ -198,12 +224,56 @@ describe('Auswertungen', () => {
     )
   })
 
-  it('zeigt vor der Zeitraumwahl einen Hinweis statt einer leeren Flaeche und ruft nichts ab', async () => {
+  describe('öffnet mit dem letzten Monat bis jetzt (Spez 3.87)', () => {
+    it('steht in Von und Bis und ist schon beim ersten Laden angewandt', async () => {
+      zeigeSeite()
+      await screen.findByText(getraenkename('Cola 0,33 l'))
+      const zeitraum = { von: '2026-11-18T00:00', bis: '2026-12-18T16:19' }
+      expect((screen.getByLabelText('Von') as HTMLInputElement).value).toBe(zeitraum.von)
+      expect((screen.getByLabelText('Bis') as HTMLInputElement).value).toBe(zeitraum.bis)
+      expect(ladeAuswertungArtikel).toHaveBeenCalledTimes(1)
+      expect(ladeAuswertungArtikel).toHaveBeenCalledWith(CLIENT, zeitraum)
+      expect(ladeGegenzeichnungsanteil).toHaveBeenCalledWith(CLIENT, zeitraum)
+      expect(ladeVerspaeteteBons).toHaveBeenCalledWith(CLIENT, zeitraum)
+      expect(screen.queryByText('Bitte einen Zeitraum wählen')).toBeNull()
+    })
+
+    it('zeigt beim Abruf nach dem Oeffnen das Warten und nicht den Nachladesatz', async () => {
+      const artikelVersprechen = ausstehendesVersprechen<Awaited<ReturnType<typeof ladeAuswertungArtikel>>>()
+      vi.mocked(ladeAuswertungArtikel).mockReturnValue(artikelVersprechen.versprechen)
+      zeigeSeite()
+      await act(async () => {})
+      expect(screen.getByText('Die Umsätze werden geladen …')).toBeDefined()
+      expect(screen.queryByText(/neu geladen/)).toBeNull()
+      artikelVersprechen.aufloesen(artikelFixture())
+      await screen.findByText(getraenkename('Cola 0,33 l'))
+    })
+
+    it('rechnet in Berlin: kurz nach Mitternacht gilt schon der neue Tag', async () => {
+      // 30.11. 23:30 UTC ist in Berlin schon der 01.12., 00:30 (UTC+1).
+      vi.setSystemTime(new Date('2026-11-30T23:30:00Z'))
+      zeigeSeite()
+      await act(async () => {})
+      expect(ladeAuswertungArtikel).toHaveBeenCalledWith(CLIENT, { von: '2026-11-01T00:00', bis: '2026-12-01T00:30' })
+    })
+
+    it('nimmt am 31. den letzten Tag des Vormonats, in Sommerzeit', async () => {
+      // 31.03.2027 10:00 UTC ist in Berlin 12:00 (UTC+2 seit dem 28.03.2027);
+      // einen 31.02. gibt es nicht, also gilt der 28.02.
+      vi.setSystemTime(new Date('2027-03-31T10:00:00Z'))
+      zeigeSeite()
+      await act(async () => {})
+      expect(ladeAuswertungArtikel).toHaveBeenCalledWith(CLIENT, { von: '2027-02-28T00:00', bis: '2027-03-31T12:00' })
+    })
+  })
+
+  it('zeigt nach dem Leeren eines Felds einen Hinweis statt einer leeren Flaeche und ruft nichts ab', async () => {
     zeigeSeite()
-    // Fix-Runde 1/Punkt 2: der Mount-Durchlauf selbst laeuft in einem
-    // Mikrotask — ohne diesen Flush waere die Behauptung unten wirkungslos,
-    // weil sie so oder so durchgeht, bevor der Durchlauf ueberhaupt starten
-    // konnte.
+    // Fix-Runde 1/Punkt 2: der Durchlauf laeuft in einem Mikrotask — ohne
+    // den Flush waere die Behauptung unten wirkungslos, weil sie so oder so
+    // durchgeht, bevor der Durchlauf ueberhaupt starten konnte.
+    await nachDemOeffnen()
+    fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '' } })
     await act(async () => {})
     expect(screen.getByText('Bitte einen Zeitraum wählen')).toBeDefined()
     expect(ladeAuswertungArtikel).not.toHaveBeenCalled()
@@ -211,8 +281,11 @@ describe('Auswertungen', () => {
 
   it('zeigt bei vertauschtem Zeitraum eine Warnung statt eines Ladevorgangs', async () => {
     zeigeSeite()
-    fireEvent.change(screen.getByLabelText('Von'), { target: { value: '2026-09-06T00:00' } })
+    await nachDemOeffnen()
+    // Bis zuerst: Es liegt schon vor dem vorbelegten Von (18.11.2026), der
+    // Zeitraum ist also ab der ersten Aenderung verdreht und nie gueltig.
     fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-09-05T00:00' } })
+    fireEvent.change(screen.getByLabelText('Von'), { target: { value: '2026-09-06T00:00' } })
     await act(async () => {})
     expect(screen.getByText('Der Anfang muss vor dem Ende liegen')).toBeDefined()
     expect(
@@ -222,18 +295,18 @@ describe('Auswertungen', () => {
   })
 
   it('zeigt beim ersten echten Abruf das Warten und nicht den Nachladesatz (Fix-Runde 1, Ruling R53)', async () => {
-    // Die zwei fireEvent.change-Aufrufe von setzeGueltigenZeitraum laufen
-    // sonst ruecken-an-ruecken, ohne dass der Browser je den Zustand
-    // "bereit mit daten null, laedtNach wahr" durchlaeuft, den useAsync nach
-    // dem Mount-Durchlauf (leerer Zeitraum -> null) tatsaechlich einnimmt.
-    // Hier werden Von und Bis EINZELN gesetzt und je einmal geflusht, damit
-    // dieser Zwischenstand wirklich erreicht wird.
+    // Seit Spez 3.87 ist der Zeitraum beim Oeffnen schon gueltig. Den
+    // Zustand "bereit mit daten null, laedtNach wahr", den useAsync nach
+    // einem Durchlauf mit ungueltigem Zeitraum einnimmt, erreicht die Seite
+    // jetzt ueber ein geleertes Feld. Dieser Test geht genau diesen Weg,
+    // Schritt fuer Schritt und je einmal geflusht.
     zeigeSeite()
-    // Der Mount-Durchlauf (Zeitraum leer -> Lader liefert null) loest auf.
     await act(async () => {})
 
+    fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '' } })
+    // Ungueltig (Bis fehlt) -> ein Durchlauf, der mit null aufloest.
+    await act(async () => {})
     fireEvent.change(screen.getByLabelText('Von'), { target: { value: '2026-09-05T00:00' } })
-    // Noch immer ungueltig (Bis fehlt) -> wieder ein aufloesender Durchlauf.
     await act(async () => {})
 
     // Erst JETZT haengen die drei Lader an unaufgeloesten Versprechen — der
@@ -467,8 +540,8 @@ describe('Auswertungen', () => {
     vi.mocked(ladeGegenzeichnungsanteil).mockResolvedValue({ anzahlGesamt: 0, anzahlGegengezeichnet: 0 })
     vi.mocked(ladeVerspaeteteBons).mockResolvedValue([])
 
+    // Der Abruf beim Oeffnen (Spez 3.87) scheitert.
     zeigeSeite()
-    await setzeGueltigenZeitraum()
     await screen.findByRole('alert')
 
     const artikelVersprechen = ausstehendesVersprechen<Awaited<ReturnType<typeof ladeAuswertungArtikel>>>()
@@ -583,8 +656,8 @@ describe('Auswertungen', () => {
 
 describe('Auswertungen: unlesbare Werte (Spez 3.55)', () => {
   it('meldet ein sechsstelliges Jahr und lädt nicht, statt den Vergleich zu umgehen', async () => {
-    stelleDatenBereit()
     zeigeSeite()
+    await nachDemOeffnen()
     // Das lange Jahr in „Von“: Als Zeichenkette ist "20266-…" groesser als
     // "2026-…", der alte Vergleich meldete also einen verdrehten Zeitraum.
     fireEvent.change(screen.getByLabelText('Von'), { target: { value: '20266-09-05T00:00' } })

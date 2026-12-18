@@ -937,7 +937,7 @@ export const HILFE = {
     ),
     soGehtEs: (
       <ol>
-        <li>„Von“ und „Bis“ wählen.</li>
+        <li>Die Seite zeigt zuerst den letzten Monat bis jetzt. Für einen anderen Zeitraum „Von“ und „Bis“ ändern.</li>
         <li>Zwischen „Umsatz je Preisliste“ und „Rangliste je Getränk“ umschalten.</li>
         <li>Den Gesamtumsatz unten in der Tabelle in der Zeile „Gesamt“ ablesen.</li>
       </ol>
