@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.35 · Stand 17.12.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.36 · Stand 18.12.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -66,6 +66,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.33 | 16.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.1: Seit Spezifikation 3.83 liefert ein eigener virtueller Server bei Hostinger das Frontend aus, nicht mehr Netlify; die alte Netlify-Adresse leitet nur noch um. Datenbank und Datenhaltung bleiben unverändert bei Supabase. |
 | 0.1.34 | 17.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.2 und 3.3: Auf Entscheidung des Projektinhabers sind seit dem 17.12.2026 alle Buchungen vor dem 1.12.2026 aus der Datenbank entfernt (Spezifikation 3.85), weil es Test- und Probedaten waren, auch die Probebuchungen, von denen 2.2 bis hier sagte, sie blieben stehen. Der Bestand blieb über eine Anfangsbuchung zum 30.11.2026 erhalten, die Sperre gegen Ändern und Löschen gilt danach unverändert. |
 | 0.1.35 | 17.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.4: Seit der Bereinigung vom 17.12.2026 (Spezifikation 3.85) fehlen die Bonnummern 1 bis 15 des Jahres 2026; der erste verbliebene Bon trägt die Nummer 16. Die Lücke ist die Folge des Löschens und keine abgebrochene Buchung. |
+| 0.1.36 | 18.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.3: Auf Entscheidung des Projektinhabers ist am 18.12.2026 eine Inventur gelöscht, die zu einem Test gehörte und den Bestand nicht verändert hatte (Spezifikation 3.86). Die Testkorrektur davor blieb und ist durch eine Gegenbuchung zurückgenommen; die Sperre gegen Ändern und Löschen gilt danach unverändert. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -593,11 +594,15 @@ einen gegen das Leeren der ganzen Tabelle. Der zweite ist nicht überflüssig: D
 Leeren einer Tabelle geht an zeilenweisen Sperren und an den
 Sicherheitsregeln vorbei.
 
-Einmal ist diese Sperre bewusst aufgehoben worden: Am 17.12.2026 hat eine
+Zweimal ist diese Sperre bewusst aufgehoben worden: Am 17.12.2026 hat eine
 Migration die Buchungen vor dem 1.12.2026 gelöscht (Spezifikation 3.85, Kapitel
-2.2). Sie hat die Trigger dafür sichtbar entfernt und in derselben Transaktion
-wortgleich wieder angelegt; die Migration steht im Repository und nennt jede
-gelöschte Menge. Ein anderer Weg dorthin existiert nicht.
+2.2). Am 18.12.2026 hat eine zweite Migration eine einzelne Inventur gelöscht,
+die zu einem Test gehörte und keine Differenz und damit keine Bestandsbewegung
+hatte (Spezifikation 3.86); die Bestandskorrektur dieses Tests blieb und ist
+durch eine Gegenbuchung zurückgenommen. Beide Migrationen haben die Trigger
+dafür sichtbar entfernt und in derselben Transaktion wortgleich wieder
+angelegt; sie stehen im Repository und nennen jede gelöschte Menge. Ein anderer
+Weg dorthin existiert nicht.
 
 <!-- geschuetzte-tabellen -->
 ```
