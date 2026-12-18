@@ -294,7 +294,7 @@ describe('Auswertungen', () => {
     expect(ladeAuswertungArtikel).not.toHaveBeenCalled()
   })
 
-  it('zeigt beim ersten echten Abruf das Warten und nicht den Nachladesatz (Fix-Runde 1, Ruling R53)', async () => {
+  it('zeigt nach einem geleerten Feld beim naechsten Abruf das Warten und nicht den Nachladesatz (Fix-Runde 1, Ruling R53)', async () => {
     // Seit Spez 3.87 ist der Zeitraum beim Oeffnen schon gueltig. Den
     // Zustand "bereit mit daten null, laedtNach wahr", den useAsync nach
     // einem Durchlauf mit ungueltigem Zeitraum einnimmt, erreicht die Seite
@@ -675,7 +675,12 @@ describe('Auswertungen: unlesbare Werte (Spez 3.55)', () => {
     zeigeSeite()
     const von = screen.getByLabelText('Von')
     Object.defineProperty(von, 'validity', { value: { badInput: true }, configurable: true })
+    // Ein halb ausgefuelltes Feld meldet der Browser mit leerem Wert. Erst
+    // damit ist „Von“ leer (seit Spez 3.87 ist es vorbelegt), und die
+    // Behauptung unten misst wieder den Vorrang vor dem Leerhinweis.
+    fireEvent.change(von, { target: { value: '' } })
     fireEvent.blur(von)
+    expect((von as HTMLInputElement).value).toBe('')
     expect(screen.getByText('Der Zeitraum ist nicht lesbar')).toBeDefined()
     expect(screen.queryByText('Bitte einen Zeitraum wählen')).toBeNull()
   })
