@@ -1114,8 +1114,8 @@ export const HILFE = {
       <ul>
         <li>
           Zuerst das Spätere: Von den Abrechnungen lässt sich nur die jüngste
-          löschen, bei Inventur und Einkauf gilt es, bis ein Getränk danach neu
-          gezählt oder berichtigt wurde.
+          löschen. Inventur und Einkauf lassen sich löschen, solange keins
+          ihrer Getränke danach neu gezählt oder berichtigt wurde.
         </li>
         <li>
           Eine Abrechnung bleibt endgültig, wenn für ihren Zeitraum nachgetragen
