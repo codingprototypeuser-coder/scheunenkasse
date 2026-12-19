@@ -663,8 +663,9 @@ danach; der Bestandszähler wird um die gelöschten Bewegungen zurückgestellt.
 Die Sperre lässt das Löschen nur zu, wenn eine solche Zeile aus derselben
 Transaktion vorliegt (Ausnahme 4 unten). Das Löschprotokoll ist selbst
 geschützt und steht in der Liste unten. Der Inhalt des gelöschten Eintrags
-wird darin nicht aufgehoben; er steht danach nur noch in einer Sicherung, die
-vor dem Löschen gezogen wurde. Eine gelöschte Kennung lässt sich nicht erneut
+wird darin nicht aufgehoben; er steht danach höchstens noch in einer
+Sicherung, falls zwischen Buchen und Löschen eine gezogen wurde; sonst bleibt
+nur die Übersicht der Auswirkung im Löschprotokoll. Eine gelöschte Kennung lässt sich nicht erneut
 buchen. Bons, Bargeldvorgänge, Bestandskorrekturen, Bruch, eingetragenes
 Anfangsgeld und Monatsabrechnungen lassen sich auf keinem Weg der Anwendung
 löschen; eine gespeicherte Monatsabrechnung zeigt einen gelöschten Eintrag

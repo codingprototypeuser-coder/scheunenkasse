@@ -345,7 +345,9 @@ npx supabase@latest db query --remote=<ref> --read-only -o json "select id, stat
 
 Die Adresse bleibt aus der ersten Abfrage heraus; sie ist Kontaktdatum. Der
 Zeitplan läuft alle zehn Minuten und stößt nur an, wenn eine Zeile fällig ist;
-`_http_response` zeigt dann `202`. Zeilen werden nicht gelöscht. **Nach 7
+`_http_response` zeigt dann `202`. Zeilen werden nicht gelöscht, außer den
+nicht verschickten Zeilen `abrechnung_wartet` einer vom Admin gelöschten
+Abrechnung (Spez 3.89). **Nach 7
 Tagen verfällt eine Zeile:** Das nächste Abholen schließt sie ohne Versand mit
 „Veraltet, nicht mehr verschickt“, auch eine gescheiterte. So kommt nach einer
 späten Einrichtung des Postfachs keine Flut alter Mails.
