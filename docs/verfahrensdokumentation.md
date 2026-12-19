@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.36 · Stand 18.12.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.37 · Stand 19.12.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -67,6 +67,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.34 | 17.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.2 und 3.3: Auf Entscheidung des Projektinhabers sind seit dem 17.12.2026 alle Buchungen vor dem 1.12.2026 aus der Datenbank entfernt (Spezifikation 3.85), weil es Test- und Probedaten waren, auch die Probebuchungen, von denen 2.2 bis hier sagte, sie blieben stehen. Der Bestand blieb über eine Anfangsbuchung zum 30.11.2026 erhalten, die Sperre gegen Ändern und Löschen gilt danach unverändert. |
 | 0.1.35 | 17.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.4: Seit der Bereinigung vom 17.12.2026 (Spezifikation 3.85) fehlen die Bonnummern 1 bis 15 des Jahres 2026; der erste verbliebene Bon trägt die Nummer 16. Die Lücke ist die Folge des Löschens und keine abgebrochene Buchung. |
 | 0.1.36 | 18.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.3: Auf Entscheidung des Projektinhabers ist am 18.12.2026 eine Inventur gelöscht, die zu einem Test gehörte und den Bestand nicht verändert hatte (Spezifikation 3.86). Die Testkorrektur davor blieb und ist durch eine Gegenbuchung zurückgenommen; die Sperre gegen Ändern und Löschen gilt danach unverändert. |
+| 0.1.37 | 19.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.2, 3.3 und 3.4: Auf Entscheidung des Projektinhabers sind am 19.12.2026 alle Bons und Kassenvorgänge bis zur Kasseneröffnung vom 19.12.2026, 18:35, aus der Datenbank entfernt (Spezifikation 3.88). Der Bestand blieb über eine Sammelkorrektur erhalten, Einkäufe, Inventuren und Bestandskorrekturen blieben. Die Bonnummern des Jahres 2026 beginnen neu bei 1; die Sperre gegen Ändern und Löschen gilt danach unverändert. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -252,6 +253,20 @@ Ausdruck unterschrieben und ein Datenbankabzug gezogen.
 > Stands gezogen und tabellenweise gegen die Zeilenzahlen geprüft: das
 > Artefakt `scheunenkasse-dump` des Sicherungsjobs vom 17.12.2026, 400 Tage
 > aufbewahrt.
+>
+> **Ausnahme vom 19.12.2026 (Spezifikation 3.88).** Auf Entscheidung des
+> Projektinhabers sind alle Bons und Kassenvorgänge bis zur Kasseneröffnung
+> vom 19.12.2026, 18:35, aus der Datenbank entfernt: die 10 Bons mit den
+> Nummern 16 bis 25, die beiden Abrechnungen vom 18.12. und 19.12.2026 (beide
+> mit dem Anlass „Probelauf“) samt Zählungen und Korrekturen, drei
+> Kasseneröffnungen und zwei Einlagen. Einkäufe, Inventuren und
+> Bestandskorrekturen blieben. Der Bestand blieb, wie er war: Eine
+> Sammelkorrektur vom 19.12.2026 fasst je Getränk zusammen, was die gelöschten
+> Bons aus dem Bestand genommen hatten (zusammen 304 Stück). Die Eröffnung von
+> 18:35, mit der die laufende Periode beginnt, und die Einlage von 18:34
+> blieben. Vor dem Löschen wurde eine Sicherung des Stands gezogen und
+> tabellenweise gegen die Zeilenzahlen geprüft: das Artefakt
+> `scheunenkasse-dump` des Sicherungsjobs vom 19.12.2026, 400 Tage aufbewahrt.
 
 ### 2.3 Die Handgriffe am Tresen
 
@@ -594,13 +609,15 @@ einen gegen das Leeren der ganzen Tabelle. Der zweite ist nicht überflüssig: D
 Leeren einer Tabelle geht an zeilenweisen Sperren und an den
 Sicherheitsregeln vorbei.
 
-Zweimal ist diese Sperre bewusst aufgehoben worden: Am 17.12.2026 hat eine
+Dreimal ist diese Sperre bewusst aufgehoben worden: Am 17.12.2026 hat eine
 Migration die Buchungen vor dem 1.12.2026 gelöscht (Spezifikation 3.85, Kapitel
 2.2). Am 18.12.2026 hat eine zweite Migration eine einzelne Inventur gelöscht,
 die zu einem Test gehörte und keine Differenz und damit keine Bestandsbewegung
 hatte (Spezifikation 3.86); die Bestandskorrektur dieses Tests blieb und ist
-durch eine Gegenbuchung zurückgenommen. Beide Migrationen haben die Trigger
-dafür sichtbar entfernt und in derselben Transaktion wortgleich wieder
+durch eine Gegenbuchung zurückgenommen. Am 19.12.2026 hat eine dritte Migration
+alle Bons und Kassenvorgänge bis zur Kasseneröffnung vom selben Tag, 18:35,
+gelöscht (Spezifikation 3.88, Kapitel 2.2). Alle drei Migrationen haben die
+Trigger dafür sichtbar entfernt und in derselben Transaktion wortgleich wieder
 angelegt; sie stehen im Repository und nennen jede gelöschte Menge. Ein anderer
 Weg dorthin existiert nicht.
 
@@ -789,6 +806,18 @@ des Projektinhabers als Test- und Probebuchungen gelöscht wurden
 16 (13.12.2026). Der Zähler wurde dabei nicht zurückgesetzt; die Nummern
 laufen danach ohne Lücke weiter. Die gelöschten Bons stehen in der Sicherung
 vom 17.12.2026.
+
+**Der Neubeginn vom 19.12.2026.** An diesem Tag sind auf Entscheidung des
+Projektinhabers auch die Bons mit den Nummern 16 bis 25 gelöscht worden
+(Spezifikation 3.88, Kapitel 2.2), und der Zähler des Jahres 2026 wurde
+zurückgesetzt: Der erste Bon danach trägt die Nummer 1. Die Nummern 1 bis 25
+des Jahres 2026 sind damit ein zweites Mal vergeben, und die Lücke vom
+17.12.2026 füllt sich mit neuen Bons. In der Datenbank steht
+jede Nummer weiterhin nur einmal; die früheren Träger stehen allein in den
+Sicherungen vom 17.12.2026 (Nummern 1 bis 15) und vom 19.12.2026 (Nummern 16
+bis 25). Wer einen Bon des Jahres 2026 mit einer dieser Nummern in der Hand
+hält, unterscheidet beide am Datum: Die neuen Bons beginnen nach dem
+19.12.2026, 18:35.
 
 ### 3.5 Zeitstempel
 
