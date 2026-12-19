@@ -1222,13 +1222,14 @@ das eine noch nicht angewandte Spalte selektiert, bekommt einen 400er.
 
 **Eine angewandte Migration nie nachtraeglich aendern.** Immer eine neue Datei.
 
-#### Buchungen in prod bereinigen (Spez 3.85)
+#### Buchungen in prod bereinigen (Spez 3.85, 3.88)
 
-Buchungen sind unveränderlich (Spezifikation 7.1). Einmal, am 17.12.2026, hat
-der Inhaber entschieden, dass Test- und Probebuchungen trotzdem verschwinden
-(Spezifikation 3.85, PR #186, Migration `20261217190000`). Soll das je wieder
-geschehen, ist das der Weg, der getragen hat. Er beginnt mit Fragen an den
-Inhaber, nicht mit SQL.
+Buchungen sind unveränderlich (Spezifikation 7.1). Am 17.12.2026 hat der
+Inhaber entschieden, dass Test- und Probebuchungen trotzdem verschwinden
+(Spezifikation 3.85, PR #186, Migration `20261217190000`), am 19.12.2026 ein
+zweites Mal: alle Bons und Kassenvorgänge, ohne Stichtag (Spezifikation 3.88,
+PR #191, Migration `20261219200000`). Soll das je wieder geschehen, ist das der
+Weg, der getragen hat. Er beginnt mit Fragen an den Inhaber, nicht mit SQL.
 
 **1. Erst fragen, dann zählen.** Welche Datenbank, was „Buchung“ heißt (nur
 Bons, Verkauf und Geld, oder alles Bewegte) und was Bestand und Kasse danach
@@ -1268,6 +1269,32 @@ und je Getränk eine `korrektur`, eine Sekunde vor dem Stichtag) zählt ihn ein
 zweites Mal hoch. Danach den Zähler zurückstellen und je Getränk zusichern:
 gleich dem Stand vorher und gleich `sum(bestand_bewegung.menge)`.
 
+**Bleiben Inventuren stehen, zählt auch der Zeitpunkt der Ausgleichsbuchung**
+(gelernt am 19.12.2026, im Gegenlesen von PR #191). Jede Inventur hält den
+Soll-Bestand ihres Zählzeitpunkts fest, und `inventur_vergleich` rechnet je
+Fenster zwischen zwei Inventuren „Anfang plus Bewegungen“. Das Fenster ist
+offen, seine Grenzen sind `inventur.gezaehlt_am`, die Zeit einer Bewegung ist
+`bestand_bewegung.erstellt_am`. Eine einzige Buchung am Ende hält zwar die
+Summe, verschiebt aber jede gelöschte Menge über die Inventuren hinweg: Kein
+Fenster geht mehr auf, auch nicht das bis zur nächsten echten Inventur, und
+„Ungeklärt“ steht dort ohne Euro. Deshalb:
+
+- Liegen die Löschziele **vor** allen verbleibenden Inventuren (17.12.2026),
+  reicht eine Buchung vor dem Stichtag.
+- Liegen sie **zwischen** ihnen (19.12.2026), bekommt jeder Abschnitt seine
+  eigene Buchung: der Abschnitt einer Bewegung ist die Zahl der Inventuren vor
+  ihr, je Abschnitt ein Kopf in `bestandskorrektur`, datiert auf die letzte
+  gelöschte Bewegung des Abschnitts. Mehr als eine Zeile je Kopf und Getränk
+  lässt `bestand_bewegung_je_korrektur_und_artikel` nicht zu.
+- Zusichern: keine gelöschte Bewegung liegt genau auf einem `gezaehlt_am`,
+  kein Kopf bleibt ohne Zeile (ein Abschnitt, dessen Bons sich aufheben), und
+  je Inventur und Getränk steht vor ihr als Korrektur, was vor ihr gelöscht
+  wurde.
+
+Die Mengen stehen danach als Korrektur („nachgezählt“) und nicht mehr als
+Verkauf in Inventurvergleich und Monatsbericht. Das folgt aus dem Löschen der
+Bons und gehört in die Frage an den Inhaber.
+
 **5. Die Migration selbst.**
 
 - **Anker auf prod-Kennungen.** Eine Migration läuft auch in dev, und dort
@@ -1292,6 +1319,27 @@ ein `do`-Block, der `raise exception` mit dem Ergebnis als JSON wirft: So kommt
 das Ergebnis heraus, und nichts bleibt. Dazu eine Gegenprobe mit einer
 falschen Zahl, die abbrechen muss, und danach dev lesend zählen.
 
+Am 19.12.2026 hat diese Form getragen: **ein** äußerer `do`-Block, der erst
+den Zustand nachstellt, dann den Rumpf der Migration per `execute` ausführt
+und am Ende `raise exception 'PROBE %'` wirft. Eine einzelne Anweisung ist
+atomar, es bleibt keine offene Transaktion zurück. Den Rumpf nicht abtippen,
+sondern aus der Datei lesen und nur die Konstanten tauschen, mit Abbruch, wenn
+eine Ersetzung nicht genau einmal trifft; sonst prüft die Probe einen anderen
+Text als den, der nach prod geht. Drei Fallen:
+
+- **Die Fehlermeldung ist bei rund 1000 Zeichen abgeschnitten.** Das
+  Ergebnis-JSON knapp halten (Wahrheitswerte und Zahlen statt Sätze), sonst
+  fehlen die letzten Prüfwerte ohne Hinweis.
+- **Vorher/Nachher selbst vergleichen**, nicht nur die Zusicherungen der
+  Migration: Trigger-Definitionen, Bestand je Getränk, Summen je Abschnitt vor
+  dem `execute` festhalten und danach dagegenhalten. Ein Löschversuch danach
+  muss wieder an SK090 scheitern.
+- **Die Datei nach dem Einspielen in dev noch ändern** (etwa nach dem
+  Gegenlesen, vor dem Merge): den Eintrag in dev mit `migration repair
+  --status reverted <version> --remote=<dev-ref> --yes` zurückstellen und neu
+  einspielen. Erlaubt ist das nur, solange die Datei in dev nichts tut und
+  prod sie nie gesehen hat; sonst gilt „immer eine neue Datei“.
+
 **7. Sicherung vor Schritt 7 des Skills.** `gh workflow run backup.yml`, das
 Artefakt herunterladen und tabellenweise gegen `count(*)` in prod sowie auf die
 Kennungen der zu löschenden Kopfzeilen prüfen. Die Arbeitskopie enthält Namen
@@ -1304,8 +1352,19 @@ Danach den Bestand in der App gegen die Sicherung und gegen die letzte
 Inventur halten: Gezählte Menge gleich dem Bestand zum Zählzeitpunkt beweist,
 dass die Anfangsbuchung die richtige Grundlage hergestellt hat.
 
+**Vor dem Einspielen noch einmal lesend messen.** Zwischen Zählung und Wort
+vergeht Zeit. Stimmen die Zahlen noch, hat seither niemand gebucht; weichen
+sie ab, bräche die Migration ohnehin ab, und es wird neu gemessen und neu
+gefragt. Dieselbe Abfrage nach dem Einspielen ergibt den Vorher-Nachher-
+Vergleich für den Bericht.
+
 **Folgen, die bleiben:** Die Bonnummern des Jahres beginnen nach dem Löschen
-nicht bei 1 (2026: ab 16, siehe Verfahrensdokumentation 3.4). Eine Abrechnung,
+nicht bei 1 (2026: ab 16, siehe Verfahrensdokumentation 3.4), außer der
+Inhaber entscheidet es anders: Am 19.12.2026 fiel die Zeile des Jahres in
+`private.bon_nummer_zaehler` weg, und der nächste Bon trug die Nummer 1. Das
+geht nur, wenn kein Bon des Jahres mehr steht (`bon_nummer_je_jahr`). Hält ein
+Gerät noch ungesendete Bons von vor dem Löschen, bucht es sie danach neu;
+deshalb vor dem nächsten Kassieren die Geräte neu laden. Eine Abrechnung,
 deren Periode vor dem Stichtag begann, zählt in die Monatsabrechnung des alten
 Monats, die sonst nur noch die Anfangsbuchung enthält.
 
