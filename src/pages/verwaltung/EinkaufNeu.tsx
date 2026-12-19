@@ -47,6 +47,7 @@ import { heuteBerlin } from '../../lib/datetime'
 import { zuAppError } from '../../lib/errors'
 import { leseGanzzahl } from '../../lib/ganzzahl'
 import { centAlsDezimal } from '../../lib/money'
+import { CODE_KENNUNG_GELOESCHT } from '../../lib/loeschen'
 import { neueKennung } from '../../lib/kennung'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
@@ -388,6 +389,10 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
    * der erste Versuch in Wahrheit gebucht wurde und nur die Antwort verloren
    * ging. Das Argument dreht sich mit der Rechenart, und die Form der
    * Zaehlmaske ist hier deshalb bewusst NICHT geerbt.
+   *
+   * EINE AUSNAHME NACH EINEM FEHLER: SK164 (Spez 3.89). Die Kennung gehoert
+   * dann zu einem geloeschten Einkauf; die Datenbank bucht sie nie wieder.
+   * Nichts wurde gebucht, die neue Kennung kann also keinen Beleg doppeln.
    */
   const [vorgangId, setVorgangId] = useState(() => neueKennung())
 
@@ -832,9 +837,14 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
        *
        * NACH EINEM FEHLER BLEIBT ALLES STEHEN: dieselbe Kennung (der
        * Wiederholungsklick trifft denselben Vorgang), dieselben Positionen
-       * (sonst muesste der Beleg noch einmal abgetippt werden).
+       * (sonst muesste der Beleg noch einmal abgetippt werden). Ein Fall
+       * zieht eine neue Kennung: SK164, die Kennung gehoert zu einem
+       * geloeschten Einkauf und darf nie wieder buchen (Spez 3.89); die
+       * Positionen bleiben auch dann stehen.
        */
-      setFehler(zuAppError(unbekannt).message)
+      const f = zuAppError(unbekannt)
+      setFehler(f.message)
+      if (f.code === CODE_KENNUNG_GELOESCHT) setVorgangId(neueKennung())
     } finally {
       setLaeuft(false)
     }

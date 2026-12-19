@@ -4,6 +4,7 @@ import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Rueckweg } from '../../components/Rueckweg'
 import { Warten } from '../../components/Warten'
+import { LoeschenAktion } from './LoeschenAktion'
 import { ladeEinkaufBeleg } from '../../data/wareneingang'
 import type { EinkaufBeleg } from '../../einkauf/typen'
 import { Getraenkename } from '../../components/Getraenkename'
@@ -20,6 +21,8 @@ import { useAsync } from '../../lib/useAsync'
  * (dieselbe Regel wie die Fortschreibung, F-21).
  *
  * LESEND: Ein Einkauf ist nach dem Speichern unveraenderlich (Abschnitt 7).
+ * Einzige Ausnahme ist das Loeschen durch einen Admin mit Begruendung
+ * (Spez 3.89, LoeschenAktion); die Seite aendert sonst nichts.
  *
  * Diese Seite ist KEINE Sicherheitsgrenze; wer Einkaeufe sehen darf,
  * entscheidet der Guard in einkauf_beleg.
@@ -66,12 +69,24 @@ function EinkaufBelegAnsicht({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h2 className="text-xl font-semibold tracking-tight">Einkauf vom {formatiereDatum(beleg.lieferdatum)}</h2>
-        <p>Geschäft: {beleg.geschaeft}</p>
-        <p className="text-text-schwach">
-          Erfasst von {beleg.person} am {formatiereZeitpunkt(beleg.erfasstAm)}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight">Einkauf vom {formatiereDatum(beleg.lieferdatum)}</h2>
+          <p>Geschäft: {beleg.geschaeft}</p>
+          <p className="text-text-schwach">
+            Erfasst von {beleg.person} am {formatiereZeitpunkt(beleg.erfasstAm)}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <LoeschenAktion
+            client={client}
+            art="einkauf"
+            id={beleg.id}
+            titel={`Einkauf vom ${formatiereDatum(beleg.lieferdatum)} löschen?`}
+            hinweis={`Der Einkauf vom ${formatiereDatum(beleg.lieferdatum)} ist gelöscht.`}
+            liste="/verwaltung/einkauf"
+          />
+        </div>
       </div>
 
       <Betraege beleg={beleg} />

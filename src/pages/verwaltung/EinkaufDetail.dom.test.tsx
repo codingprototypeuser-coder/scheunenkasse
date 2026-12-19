@@ -1,12 +1,23 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EinkaufBeleg } from '../../einkauf/typen'
+import type { Sitzung } from '../../auth/sitzungKontext'
+import { SitzungKontext } from '../../auth/sitzungKontext'
+import { AppError } from '../../lib/errors'
+import type { LoeschUebersicht } from '../../lib/loeschen'
 import type { Kassenclient } from '../../lib/supabase'
+import { Einkauf } from './Einkauf'
 import { EinkaufDetail } from './EinkaufDetail'
 
 vi.mock('../../data/wareneingang')
-import { ladeEinkaufBeleg } from '../../data/wareneingang'
+vi.mock('../../data/loeschen')
+vi.mock('../../data/artikel')
+vi.mock('../../data/lieferant')
+import { ladeArtikel } from '../../data/artikel'
+import { ladeLieferanten } from '../../data/lieferant'
+import { ladeLoeschVorschau, loescheEintrag } from '../../data/loeschen'
+import { ladeEinkaufBeleg, ladeLieferungen } from '../../data/wareneingang'
 
 /** Der Beleg eines Einkaufs (Spezifikation 3.31). */
 
@@ -37,18 +48,46 @@ const BELEG: EinkaufBeleg = {
   ],
 }
 
+const UEBERSICHT: LoeschUebersicht = {
+  art: 'einkauf', id: 'w1', bezeichnung: 'Einkauf vom 28.11.2026, Getränkehaus Friesack', loeschbar: true,
+  sperren: [], monate: [], stand: 's1', abrechnung: null, getraenke: [], ohneAenderung: 0,
+  bezahltAus: 'kasse', betragCent: 3300,
+}
+
+function sitzung(rolle: 'verwalter' | 'admin'): Sitzung {
+  return {
+    phase: 'bereit',
+    profil: { id: 'p1', anzeigename: 'Anna', rolle, aktiv: true },
+    email: 'anna.tresen@example.org',
+    profilFehler: null,
+    anmelden: () => Promise.resolve(),
+    abmelden: () => Promise.resolve(),
+    profilNeuLaden: () => {},
+  }
+}
+
 beforeEach(() => {
   vi.resetAllMocks()
 })
 
-function baue(id = 'w1') {
+function baue(id = 'w1', rolle: 'verwalter' | 'admin' = 'verwalter') {
   return render(
-    <MemoryRouter initialEntries={[`/verwaltung/einkauf/${id}`]}>
-      <Routes>
-        <Route path="/verwaltung/einkauf/:id" element={<EinkaufDetail client={CLIENT} />} />
-      </Routes>
-    </MemoryRouter>,
+    <SitzungKontext.Provider value={sitzung(rolle)}>
+      <MemoryRouter initialEntries={[`/verwaltung/einkauf/${id}`]}>
+        <Routes>
+          <Route path="/verwaltung/einkauf/:id" element={<EinkaufDetail client={CLIENT} />} />
+          <Route path="/verwaltung/einkauf" element={<Einkauf client={CLIENT} />} />
+        </Routes>
+      </MemoryRouter>
+    </SitzungKontext.Provider>,
   )
+}
+
+async function oeffneUndLoesche() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Löschen' }))
+  await screen.findByRole('heading', { name: 'Einkauf vom 28.11.2026 löschen?' })
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Testlauf' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
 }
 
 const text = (element: HTMLElement) => (element.textContent ?? '').replace(/\s/g, ' ')
@@ -177,5 +216,44 @@ describe('EinkaufDetail', () => {
     const link = await screen.findByRole('link', { name: 'Zurück zu den Einkäufen' })
     expect(link.getAttribute('href')).toBe('/verwaltung/einkauf')
     expect(link.querySelector('svg')?.getAttribute('data-symbol')).toBe('zurueck')
+  })
+  it('zeigt „Löschen“ nur einem Admin', async () => {
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue(BELEG)
+    baue('w1', 'verwalter')
+    await screen.findByRole('heading', { name: 'Einkauf vom 28.11.2026' })
+    expect(screen.queryByRole('button', { name: 'Löschen' })).toBeNull()
+  })
+
+  it('lädt beim Öffnen die Vorschau', async () => {
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue(BELEG)
+    vi.mocked(ladeLoeschVorschau).mockResolvedValue(UEBERSICHT)
+    baue('w1', 'admin')
+    fireEvent.click(await screen.findByRole('button', { name: 'Löschen' }))
+    await screen.findByRole('heading', { name: 'Einkauf vom 28.11.2026 löschen?' })
+    expect(ladeLoeschVorschau).toHaveBeenCalledWith(CLIENT, 'einkauf', 'w1')
+  })
+
+  it('geht nach dem Löschen zur Liste und nennt dort den Satz', async () => {
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue(BELEG)
+    vi.mocked(ladeLieferungen).mockResolvedValue([])
+    vi.mocked(ladeLieferanten).mockResolvedValue([])
+    vi.mocked(ladeArtikel).mockResolvedValue([])
+    vi.mocked(ladeLoeschVorschau).mockResolvedValue(UEBERSICHT)
+    vi.mocked(loescheEintrag).mockResolvedValue(UEBERSICHT)
+    baue('w1', 'admin')
+    await oeffneUndLoesche()
+    await screen.findByText('Der Einkauf vom 28.11.2026 ist gelöscht.')
+    expect(loescheEintrag).toHaveBeenCalledWith(CLIENT, 'einkauf', 'w1', 'Testlauf', 's1')
+  })
+
+  it('lädt die Vorschau neu, wenn die Datenbank SK162 meldet', async () => {
+    const satz = 'Inzwischen hat sich etwas geändert. Bitte die Übersicht neu ansehen.'
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue(BELEG)
+    vi.mocked(ladeLoeschVorschau).mockResolvedValue(UEBERSICHT)
+    vi.mocked(loescheEintrag).mockRejectedValue(new AppError(satz, { klasse: 'dauerhaft', code: 'SK162' }))
+    baue('w1', 'admin')
+    await oeffneUndLoesche()
+    await screen.findByText(satz)
+    await waitFor(() => expect(ladeLoeschVorschau).toHaveBeenCalledTimes(2))
   })
 })

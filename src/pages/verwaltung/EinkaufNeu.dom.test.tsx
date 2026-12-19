@@ -267,6 +267,25 @@ describe('EinkaufNeu', () => {
     expect(zweite).toBe(erste)
   })
 
+  it('vergibt bei SK164 eine neue Kennung und lässt die Eingaben stehen', async () => {
+    await baue()
+    const satz = 'Dieser Eintrag wurde gelöscht und kann nicht erneut gebucht werden. Bitte neu speichern.'
+    vi.mocked(bucheWareneingang).mockRejectedValueOnce(new AppError(satz, { klasse: 'dauerhaft', code: 'SK164' }))
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
+    await screen.findByText(satz)
+
+    vi.mocked(bucheWareneingang).mockResolvedValue({
+      wareneingangId: 'w1', bereitsGebucht: false, summeCent: 2000, positionen: 1,
+    })
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
+    await waitFor(() => expect(bucheWareneingang).toHaveBeenCalledTimes(2))
+
+    const [erster, zweiter] = vi.mocked(bucheWareneingang).mock.calls
+    expect(zweiter![1].wareneingangId).not.toBe(erster![1].wareneingangId)
+    expect(zweiter![1].positionen).toEqual(erster![1].positionen)
+  })
+
   it('quittiert bereits_gebucht mit einem EIGENEN Satz, der Anzahl und Summe nennt', async () => {
     await baue()
     vi.mocked(bucheWareneingang).mockResolvedValue({

@@ -1,11 +1,17 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Sitzung } from '../../auth/sitzungKontext'
+import { SitzungKontext } from '../../auth/sitzungKontext'
+import { AppError } from '../../lib/errors'
+import type { LoeschUebersicht } from '../../lib/loeschen'
 import type { Kassenclient } from '../../lib/supabase'
+import { Inventur } from './Inventur'
 import type { InventurBericht } from '../../inventur/typen'
 import { InventurDetail } from './InventurDetail'
 
 vi.mock('../../data/inventur')
+vi.mock('../../data/loeschen')
 
 // Nur dateiHerunterladen ist ersetzt, dateiname bleibt echt (Praezedenz
 // Bons.dom.test.tsx mit formatiereZeitpunkt): Der Test prueft den ECHTEN
@@ -15,7 +21,8 @@ vi.mock('../../lib/dateiausgabe', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/dateiausgabe')>()),
   dateiHerunterladen: vi.fn(),
 }))
-import { ladeInventurBericht } from '../../data/inventur'
+import { ladeInventuren, ladeInventurBericht } from '../../data/inventur'
+import { ladeLoeschVorschau, loescheEintrag } from '../../data/loeschen'
 import { dateiHerunterladen } from '../../lib/dateiausgabe'
 
 const CLIENT = {} as Kassenclient
@@ -28,18 +35,45 @@ const BERICHT: InventurBericht = {
                  sollMenge: 48, istMenge: 48, differenz: 0, einkaufspreisCent: 80, differenzCent: 0 }],
 }
 
+const UEBERSICHT: LoeschUebersicht = {
+  art: 'inventur', id: 'i1', bezeichnung: 'Inventur vom 15.09.2026', loeschbar: true, sperren: [], monate: [],
+  stand: 's1', abrechnung: null, getraenke: [], ohneAenderung: 1, bezahltAus: null, betragCent: null,
+}
+
+function sitzung(rolle: 'verwalter' | 'admin'): Sitzung {
+  return {
+    phase: 'bereit',
+    profil: { id: 'p1', anzeigename: 'Anna', rolle, aktiv: true },
+    email: 'anna.tresen@example.org',
+    profilFehler: null,
+    anmelden: () => Promise.resolve(),
+    abmelden: () => Promise.resolve(),
+    profilNeuLaden: () => {},
+  }
+}
+
 beforeEach(() => {
   vi.resetAllMocks()
 })
 
-function baue(id: string) {
+function baue(id: string, rolle: 'verwalter' | 'admin' = 'verwalter') {
   return render(
-    <MemoryRouter initialEntries={[`/verwaltung/inventur/${id}`]}>
-      <Routes>
-        <Route path="/verwaltung/inventur/:id" element={<InventurDetail client={CLIENT} />} />
-      </Routes>
-    </MemoryRouter>,
+    <SitzungKontext.Provider value={sitzung(rolle)}>
+      <MemoryRouter initialEntries={[`/verwaltung/inventur/${id}`]}>
+        <Routes>
+          <Route path="/verwaltung/inventur/:id" element={<InventurDetail client={CLIENT} />} />
+          <Route path="/verwaltung/inventur" element={<Inventur client={CLIENT} />} />
+        </Routes>
+      </MemoryRouter>
+    </SitzungKontext.Provider>,
   )
+}
+
+async function oeffneUndLoesche() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Löschen' }))
+  await screen.findByRole('heading', { name: 'Inventur vom 15.09.2026 löschen?' })
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Testlauf' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
 }
 
 describe('InventurDetail', () => {
@@ -105,5 +139,42 @@ describe('InventurDetail', () => {
     const link = await screen.findByRole('link', { name: 'Zurück zu den Inventuren' })
     expect(link.getAttribute('href')).toBe('/verwaltung/inventur')
     expect(link.querySelector('svg')?.getAttribute('data-symbol')).toBe('zurueck')
+  })
+  it('zeigt „Löschen“ nur einem Admin', async () => {
+    vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT)
+    baue('i1', 'verwalter')
+    await screen.findByRole('heading', { name: 'Inventur vom 15.09.2026, 18:00' })
+    expect(screen.queryByRole('button', { name: 'Löschen' })).toBeNull()
+  })
+
+  it('zeigt „Löschen“ einem Admin und lädt beim Öffnen die Vorschau', async () => {
+    vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT)
+    vi.mocked(ladeLoeschVorschau).mockResolvedValue(UEBERSICHT)
+    baue('i1', 'admin')
+    fireEvent.click(await screen.findByRole('button', { name: 'Löschen' }))
+    await screen.findByRole('heading', { name: 'Inventur vom 15.09.2026 löschen?' })
+    expect(ladeLoeschVorschau).toHaveBeenCalledWith(CLIENT, 'inventur', 'i1')
+  })
+
+  it('geht nach dem Löschen zur Liste und nennt dort den Satz', async () => {
+    vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT)
+    vi.mocked(ladeInventuren).mockResolvedValue([])
+    vi.mocked(ladeLoeschVorschau).mockResolvedValue(UEBERSICHT)
+    vi.mocked(loescheEintrag).mockResolvedValue(UEBERSICHT)
+    baue('i1', 'admin')
+    await oeffneUndLoesche()
+    await screen.findByText('Die Inventur vom 15.09.2026 ist gelöscht.')
+    expect(loescheEintrag).toHaveBeenCalledWith(CLIENT, 'inventur', 'i1', 'Testlauf', 's1')
+  })
+
+  it('lädt die Vorschau neu, wenn die Datenbank SK162 meldet', async () => {
+    const satz = 'Inzwischen hat sich etwas geändert. Bitte die Übersicht neu ansehen.'
+    vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT)
+    vi.mocked(ladeLoeschVorschau).mockResolvedValue(UEBERSICHT)
+    vi.mocked(loescheEintrag).mockRejectedValue(new AppError(satz, { klasse: 'dauerhaft', code: 'SK162' }))
+    baue('i1', 'admin')
+    await oeffneUndLoesche()
+    await screen.findByText(satz)
+    await waitFor(() => expect(ladeLoeschVorschau).toHaveBeenCalledTimes(2))
   })
 })

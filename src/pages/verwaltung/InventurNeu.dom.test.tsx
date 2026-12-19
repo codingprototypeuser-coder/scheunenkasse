@@ -163,6 +163,29 @@ describe('InventurNeu', () => {
     expect(ladeZaehlvorlage).toHaveBeenCalledTimes(1)
   })
 
+  it('vergibt bei SK164 eine neue Kennung und lässt die Eingaben stehen', async () => {
+    const satz = 'Dieser Eintrag wurde gelöscht und kann nicht erneut gebucht werden. Bitte neu speichern.'
+    vi.mocked(bucheInventur)
+      .mockRejectedValueOnce(new AppError(satz, { klasse: 'dauerhaft', code: 'SK164' }))
+      .mockResolvedValueOnce({ bereitsGebucht: false, positionen: 1, bewegungen: 0 })
+    baue()
+    await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
+    fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: '48' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+
+    await waitFor(() => screen.getByText(satz))
+    expect((screen.getAllByRole('textbox')[0] as HTMLInputElement).value).toBe('48')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
+    })
+
+    const [erster, zweiter] = vi.mocked(bucheInventur).mock.calls
+    expect(zweiter?.[1].id).not.toBe(erster?.[1].id)
+    expect(zweiter?.[1].zaehlungen).toEqual(erster?.[1].zaehlungen)
+  })
+
   it('meldet „bereits gebucht" als Erfolg', async () => {
     vi.mocked(bucheInventur).mockResolvedValue({ bereitsGebucht: true, positionen: 1, bewegungen: 0 })
     baue()

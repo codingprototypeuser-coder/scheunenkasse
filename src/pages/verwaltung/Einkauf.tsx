@@ -21,6 +21,7 @@ import { einenMonatVorher, formatiereDatum, heuteBerlin, istKalendertag } from '
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
 import { Seitenzweck } from '../../hilfe/Seitenzweck'
+import { GeloeschtHinweis } from './LoeschenAktion'
 
 /**
  * Die Lieferungsliste (Etappe 9, F-23) — gefiltert nach Zeitraum, Lieferant
@@ -211,6 +212,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
+      <GeloeschtHinweis />
       <div>
         <div className="flex items-center justify-between gap-4">
           <h2 className="text-xl font-semibold tracking-tight">Einkauf</h2>

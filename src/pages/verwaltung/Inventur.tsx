@@ -3,6 +3,7 @@ import { Hinweis } from '../../components/Hinweis'
 import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Knopf } from '../../components/Knopf'
 import { Warten } from '../../components/Warten'
+import { GeloeschtHinweis } from './LoeschenAktion'
 import { Seitenzweck } from '../../hilfe/Seitenzweck'
 import { ladeInventuren } from '../../data/inventur'
 import { formatiereZeitpunkt } from '../../lib/datetime'
@@ -18,16 +19,26 @@ import { useAsync } from '../../lib/useAsync'
 export function Inventur({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeInventuren(client), [client])
 
-  if (zustand.phase === 'laedt') return <Warten text="Inventuren werden geladen …" />
+  if (zustand.phase === 'laedt') {
+    return (
+      <>
+        <GeloeschtHinweis />
+        <Warten text="Inventuren werden geladen …" />
+      </>
+    )
+  }
   if (zustand.phase === 'fehler') {
     return (
-      <Hinweis
-        art="fehler"
-        titel="Die Inventuren konnten nicht geladen werden"
-        aktionen={<Knopf symbol="erneut" onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
-      >
-        <p>{zustand.fehler.message}</p>
-      </Hinweis>
+      <div className="flex flex-col gap-6">
+        <GeloeschtHinweis />
+        <Hinweis
+          art="fehler"
+          titel="Die Inventuren konnten nicht geladen werden"
+          aktionen={<Knopf symbol="erneut" onClick={zustand.neuLaden}>Erneut versuchen</Knopf>}
+        >
+          <p>{zustand.fehler.message}</p>
+        </Hinweis>
+      </div>
     )
   }
 
@@ -35,6 +46,7 @@ export function Inventur({ client }: { client: Kassenclient }) {
 
   return (
     <div className="flex flex-col gap-6">
+      <GeloeschtHinweis />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Inventur</h2>

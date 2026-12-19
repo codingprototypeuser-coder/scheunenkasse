@@ -5,12 +5,13 @@ import { Handlungssymbol } from '../../components/Handlungssymbol'
 import { Knopf } from '../../components/Knopf'
 import { Rueckweg } from '../../components/Rueckweg'
 import { Warten } from '../../components/Warten'
+import { LoeschenAktion } from './LoeschenAktion'
 import { ladeInventurBericht } from '../../data/inventur'
 import { Berichtstabelle } from '../../inventur/Berichtstabelle'
 import { Differenzanzeige } from '../../inventur/Differenzanzeige'
 import { inventurBerichtCsv } from '../../inventur/csv'
 import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
-import { formatiereZeitpunkt, heuteBerlin } from '../../lib/datetime'
+import { formatiereDatum, formatiereZeitpunkt, heuteBerlin } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
 
@@ -98,6 +99,14 @@ function InventurBericht({ client }: { client: Kassenclient }) {
             <Handlungssymbol name="ansehen" />
             Mit früherer Inventur vergleichen
           </Link>
+          <LoeschenAktion
+            client={client}
+            art="inventur"
+            id={bericht.id}
+            titel={`Inventur vom ${formatiereDatum(bericht.gezaehltAm)} löschen?`}
+            hinweis={`Die Inventur vom ${formatiereDatum(bericht.gezaehltAm)} ist gelöscht.`}
+            liste="/verwaltung/inventur"
+          />
         </div>
       </div>
 

@@ -10,6 +10,7 @@ import { Zaehlvorlage } from '../../inventur/Zaehlvorlage'
 import { zaehlungenAus } from '../../inventur/zaehlwerk'
 import type { InventurArtikel, Spanne } from '../../inventur/typen'
 import { zuAppError } from '../../lib/errors'
+import { CODE_KENNUNG_GELOESCHT } from '../../lib/loeschen'
 import { neueKennung } from '../../lib/kennung'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
@@ -224,6 +225,9 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
         setSollVorVeto(new Map(zaehlungen.map((z) => [z.artikelId, z.sollErwartet])))
         zustand.neuLaden()
       }
+      // SK164: Die Kennung gehoert zu einer geloeschten Inventur und darf nie
+      // wieder buchen. Eine neue Kennung, die Eingaben bleiben stehen.
+      if (f.code === CODE_KENNUNG_GELOESCHT) setVorgangId(neueKennung())
       // Alles andere bleibt stehen: dieselbe Kennung, dieselben Eingaben,
       // kein Nachladen von selbst (Begruendung in Zaehlung.tsx).
     } finally {
