@@ -938,6 +938,51 @@ export type Database = {
         }
         Relationships: []
       }
+      loeschprotokoll: {
+        Row: {
+          art: string
+          auswirkung: NonNullable<Json>
+          begruendung: string
+          bezeichnung: string
+          eintrag_id: string
+          geloescht_am: string
+          geloescht_von: string
+          id: string
+          transaktion: unknown
+        }
+        ComputedFields: never
+        Insert: {
+          art: string
+          auswirkung: NonNullable<Json>
+          begruendung: string
+          bezeichnung: string
+          eintrag_id: string
+          geloescht_am?: string
+          geloescht_von: string
+          id?: string
+          transaktion?: unknown
+        }
+        Update: {
+          art?: string
+          auswirkung?: NonNullable<Json>
+          begruendung?: string
+          bezeichnung?: string
+          eintrag_id?: string
+          geloescht_am?: string
+          geloescht_von?: string
+          id?: string
+          transaktion?: unknown
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loeschprotokoll_geloescht_von_fkey"
+            columns: ["geloescht_von"]
+            isOneToOne: false
+            referencedRelation: "nutzer_profil"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       monatsabschluss: {
         Row: {
           begruendung: string | null
@@ -1619,6 +1664,15 @@ export type Database = {
           einkaufspreis_cent: number
         }[]
       }
+      eintrag_loeschen: {
+        Args: {
+          p_art: string
+          p_begruendung: string
+          p_id: string
+          p_stand: string
+        }
+        Returns: Json
+      }
       festpreise_ausblenden: {
         Args: { p_preisliste_id: string }
         Returns: undefined
@@ -1672,6 +1726,17 @@ export type Database = {
         }[]
       }
       gegenzeichner_auswahl: { Args: Record<PropertyKey, never>; Returns: Json }
+      geloeschte_eintraege: {
+        Args: { p_grenze?: number }
+        Returns: {
+          art: string
+          begruendung: string
+          bezeichnung: string
+          geloescht_am: string
+          geloescht_von: string
+          id: string
+        }[]
+      }
       glaspreis_herkunft: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1770,6 +1835,10 @@ export type Database = {
           p_positionen: Json
           p_preisliste_id?: string
         }
+        Returns: Json
+      }
+      loeschen_vorschau: {
+        Args: { p_art: string; p_id: string }
         Returns: Json
       }
       mail_abholen: { Args: { p_anzahl: number }; Returns: Json }
