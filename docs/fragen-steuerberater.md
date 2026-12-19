@@ -60,8 +60,12 @@ erwartet wird, wird sie gebaut — die Frage ist, ob sie nötig ist.
 ## Frage 4 — Grenze der Unveränderbarkeit (Kapitel 3.6, L4)
 
 Die Datenbank weist Änderungen und Löschungen an Buchungsdaten ab, und zwar
-auch gegenüber der Anwendung selbst. Diese Sperre endet an einer Stelle: Wer
-den Verwaltungszugang zur Datenbank hat, kann sie entfernen und danach ändern.
+auch gegenüber der Anwendung selbst; löschen kann seit Spezifikation 3.89 nur
+ein Admin eine Abrechnung, eine Inventur oder einen Einkauf, solange nichts
+Späteres darauf aufbaut, und jede solche Löschung steht im Löschprotokoll,
+das sich selbst nicht ändern und nicht löschen lässt. Diese Sperre endet an
+einer Stelle: Wer den Verwaltungszugang zur Datenbank hat, kann sie entfernen
+und danach ändern.
 Der Vorgang wäre sichtbar, aber nicht technisch verhindert; eine
 Manipulationserkennung (etwa eine Prüfsummenkette) gibt es nicht.
 

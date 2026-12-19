@@ -1,6 +1,6 @@
 # Verfahrensdokumentation — Scheunenkasse
 
-**Fassung 0.1.37 · Stand 19.12.2026 · Entwurf zur steuerlichen Durchsicht**
+**Fassung 0.1.38 · Stand 20.12.2026 · Entwurf zur steuerlichen Durchsicht**
 
 > Diese Fassung beschreibt das System vollständig, enthält aber **keine
 > steuerliche Einschätzung**. Sechs Stellen sind als Lücke **L1**–**L6**
@@ -68,6 +68,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.35 | 17.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.4: Seit der Bereinigung vom 17.12.2026 (Spezifikation 3.85) fehlen die Bonnummern 1 bis 15 des Jahres 2026; der erste verbliebene Bon trägt die Nummer 16. Die Lücke ist die Folge des Löschens und keine abgebrochene Buchung. |
 | 0.1.36 | 18.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.3: Auf Entscheidung des Projektinhabers ist am 18.12.2026 eine Inventur gelöscht, die zu einem Test gehörte und den Bestand nicht verändert hatte (Spezifikation 3.86). Die Testkorrektur davor blieb und ist durch eine Gegenbuchung zurückgenommen; die Sperre gegen Ändern und Löschen gilt danach unverändert. |
 | 0.1.37 | 19.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.2, 3.3 und 3.4: Auf Entscheidung des Projektinhabers sind am 19.12.2026 alle Bons und Kassenvorgänge bis zur Kasseneröffnung vom 19.12.2026, 18:35, aus der Datenbank entfernt (Spezifikation 3.88). Der Bestand blieb über drei Sammelkorrekturen erhalten, Einkäufe, Inventuren und Bestandskorrekturen blieben. Die Bonnummern des Jahres 2026 beginnen neu bei 1; die Sperre gegen Ändern und Löschen gilt danach unverändert. |
+| 0.1.38 | 20.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.1, 2.2, 2.3, 3.2, 3.3, 3.6 und 4.4: Seit Spezifikation 3.89 kann ein Admin eine Abrechnung, eine Inventur oder einen Einkauf in der Anwendung löschen, solange nichts Späteres darauf aufbaut: von den Abrechnungen nur die jüngste, und nur solange danach kein Anfangsgeld eingetragen und für ihren Zeitraum nichts nachgetragen wurde; eine Inventur oder einen Einkauf nur, solange für die betroffenen Getränke danach nicht neu gezählt und der Bestand nicht berichtigt wurde. Vorher zeigt eine Übersicht, was sich ändert; eine Begründung ist Pflicht. Jede Löschung hinterlässt eine Zeile im neuen Löschprotokoll (`loeschprotokoll`), das selbst gegen Ändern und Löschen geschützt ist; damit sind es siebzehn geschützte Tabellen. Der Inhalt des gelöschten Eintrags wird nicht aufgehoben. Die Sperre gegen Ändern bleibt unverändert; beim Löschen lässt sie eine vierte, eng gefasste Ausnahme zu, die an eine Protokollzeile derselben Transaktion gebunden ist. Bons, Bargeldvorgänge, Bestandskorrekturen, Bruch, eingetragenes Anfangsgeld und Monatsabrechnungen bleiben unlöschbar; Geld wird beim Löschen nicht gebucht. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -193,6 +194,7 @@ Schaltfläche ist Bequemlichkeit und belegt keine Berechtigung.
 | Artikel und Preislisten pflegen | nein | ja | ja |
 | Auswertungen und Monatsabschluss | nein | ja | ja |
 | Kassenabschluss korrigieren | nein | nein | ja |
+| Abrechnung, Inventur oder Einkauf löschen (seit Spezifikation 3.89) | nein | nein | ja |
 | Nutzer anlegen, Rollen ändern, deaktivieren | nein | nein | ja |
 
 Dass ein **Benutzer den Kassenabschluss durchführen darf**, ist eine bewusste
@@ -241,6 +243,13 @@ Ausdruck unterschrieben und ein Datenbankabzug gezogen.
 > Abschlüsse aus der Zeit davor tragen den Wert „nicht festgehalten". Das ist
 > keine Lücke, sondern die einzige wahre Aussage über sie: Es hat sie damals
 > niemand festgehalten.
+>
+> Seit Spezifikation 3.89 kann ein Admin eine Abrechnung, eine Inventur oder
+> einen Einkauf in der Anwendung löschen (Kapitel 3.3). An dieser Regel ändert
+> das nichts: Die Bons eines Probelaufs und die Ein-Cent-Bons lassen sich
+> weiter nicht löschen, und würde die Abrechnung eines Probelaufs gelöscht,
+> gehörten seine Bons danach wieder zur offenen Abrechnung. Ein Probelauf
+> wird deshalb weiter mit seiner eigenen Abrechnung beendet und bleibt stehen.
 >
 > **Ausnahme vom 17.12.2026 (Spezifikation 3.85).** Auf Entscheidung des
 > Projektinhabers sind alle Buchungen vor dem 1.12.2026 aus der Datenbank
@@ -429,7 +438,10 @@ lehnt die Datenbank einen neuen Einkauf ab. Die Angabe bucht nichts: Wurde
 aus der Kasse bezahlt, trägt die Person das Geld zusätzlich unter
 „Geld ein- oder austragen“ als Entnahme mit Zweck „Einkauf“ ein, und die
 Maske weist darauf hin (Kapitel 4.1). Ältere Einkäufe tragen keine Angabe und behalten
-das; der Einkaufsbeleg ist unveränderlich.
+das; der Einkaufsbeleg ist unveränderlich. Löschen kann ihn seit
+Spezifikation 3.89 nur ein Admin, als Ganzes und nur, solange für keines
+seiner Getränke danach neu gezählt oder der Bestand berichtigt wurde
+(Kapitel 3.3).
 
 **Kassenzettel fotografieren** (am Bildschirm in „Einkauf erfassen“ die Knöpfe
 „Scannen“ für die Kamera und „Foto“ für ein vorhandenes Foto, seit
@@ -549,7 +561,8 @@ passt zu ihrer Art:
 auch der Benutzer, über die Seite „Bestand“ ein: Getränk, Stückzahl und ein
 Grund von mindestens drei Zeichen. Die Datenbank bucht eine Bewegung, die nur
 die Stückzahl abzieht, nicht eine neue Bestandszahl; sie trägt den Namen
-des Buchenden und die Zeit. Die Bewegung ist unveränderlich (Kapitel 3.3). Ein
+des Buchenden und die Zeit. Die Bewegung ist unveränderlich und lässt sich
+auch nicht löschen (Kapitel 3.3). Ein
 Fehlgriff bleibt stehen und wird von einem Verwalter über die Bestandskorrektur (Nachzählen) ausgeglichen; wer sich vertan hat, sagt dem Verwalter Bescheid. Die
 Liste der eingetragenen Brüche sehen alle Rollen.
 
@@ -557,7 +570,12 @@ Derselbe Beleg kann einen Artikel nur einmal bebuchen; ein zweiter Versuch
 scheitert an der Datenbank. Bon, Positionen und Bestandsbewegungen entstehen
 **gemeinsam oder gar nicht** — geprüft beim Abschluss der Transaktion, nicht
 durch die Zusage der Funktion. Dasselbe gilt für Wareneingang, Inventur und für
-das Zählprotokoll eines Kassenabschlusses.
+das Zählprotokoll eines Kassenabschlusses. Seit Spezifikation 3.89 gilt es
+auch beim Löschen durch den Admin: Kopf, Positionen und Bestandsbewegungen
+eines Einkaufs oder einer Inventur gehen gemeinsam oder gar nicht, und der
+Bestandszähler wird in derselben Transaktion um genau diese Bewegungen
+zurückgestellt; bei einer Abrechnung gehen Kopf, Zählprotokoll und
+Korrekturen gemeinsam (Kapitel 3.3).
 
 **Der Einkaufsbeleg trägt keine Belegnummer.** Ein Wareneingang wird mit
 Lieferant, Lieferdatum, Artikeln, Mengen und Preisen erfasst; die Nummer der
@@ -593,11 +611,15 @@ wird nichts nachgetragen. Die Angabe ist Teil des Belegs und kein
 Bargeldvorgang (Kapitel 4.1).
 
 Auch der Einkaufsbeleg ist nach dem Buchen unveränderlich. Eine Fehlbuchung
-wird deshalb **nicht** durch einen Gegenbeleg geheilt, sondern über die
-Bestandskorrektur für die Menge und über die Artikelpflege für den
-Einkaufspreis. Der falsche Beleg bleibt stehen. Der Preis dafür wird
-ausdrücklich hingenommen und hier benannt: Er steht ungekennzeichnet in der
-Lieferungsliste, und wer Belege summiert, zählt ihn mit.
+wird deshalb **nicht** durch einen Gegenbeleg geheilt. Seit Spezifikation
+3.89 kann ein Admin den falschen Beleg als Ganzes löschen, solange für keines
+seiner Getränke danach neu gezählt oder der Bestand berichtigt wurde; die
+Löschung steht im Löschprotokoll (Kapitel 3.3). Ist das Löschen gesperrt,
+bleibt der Weg über die Bestandskorrektur für die Menge und über die
+Artikelpflege für den Einkaufspreis, und der falsche Beleg bleibt stehen. Der
+Preis dafür wird ausdrücklich hingenommen und hier benannt: Er steht dann
+ungekennzeichnet in der Lieferungsliste, und wer Belege summiert, zählt ihn
+mit.
 
 > **L6 — offen, steuerliche Einschätzung.** Ob die Zuordnung über Lieferant und
 > Lieferdatum dem Belegprinzip genügt, ist nicht eingeschätzt. Siehe Frage 6 im
@@ -605,8 +627,9 @@ Lieferungsliste, und wer Belege summiert, zählt ihn mit.
 
 ### 3.3 Unveränderbarkeit
 
-**Gebuchte Daten lassen sich nicht ändern und nicht löschen.** Das ist keine
-Regel der Oberfläche, sondern eine Sperre in der Datenbank: Sechzehn Tabellen
+**Gebuchte Daten lassen sich nicht ändern und nicht löschen**, mit einer eng
+gefassten Ausnahme für den Admin seit Spezifikation 3.89 (unten). Das ist keine
+Regel der Oberfläche, sondern eine Sperre in der Datenbank: Siebzehn Tabellen
 tragen je zwei Trigger — einen gegen Änderung und Löschung einzelner Zeilen,
 einen gegen das Leeren der ganzen Tabelle. Der zweite ist nicht überflüssig: Das
 Leeren einer Tabelle geht an zeilenweisen Sperren und an den
@@ -621,8 +644,31 @@ durch eine Gegenbuchung zurückgenommen. Am 19.12.2026 hat eine dritte Migration
 alle Bons und Kassenvorgänge bis zur Kasseneröffnung vom selben Tag, 18:35,
 gelöscht (Spezifikation 3.88, Kapitel 2.2). Alle drei Migrationen haben die
 Trigger dafür sichtbar entfernt und in derselben Transaktion wortgleich wieder
-angelegt; sie stehen im Repository und nennen jede gelöschte Menge. Ein anderer
-Weg dorthin existiert nicht.
+angelegt; sie stehen im Repository und nennen jede gelöschte Menge.
+
+**Seit Spezifikation 3.89 löscht der Admin in der Anwendung**, und die
+Sperre bleibt dabei stehen. Löschen lassen sich nur eine Abrechnung, eine
+Inventur oder ein Einkauf, jeweils samt Zeilen und Bestandsbewegungen, und
+nur, solange nichts Späteres darauf aufbaut: von den Abrechnungen nur die
+jüngste, und nur solange danach kein Anfangsgeld eingetragen und für ihren
+Zeitraum nichts nachgetragen wurde; eine Inventur nur, solange für kein
+Getränk, bei dem sie eine Abweichung gebucht hat, danach neu gezählt oder der
+Bestand berichtigt wurde; ein Einkauf nur, solange das für keines seiner
+Getränke geschah. Vorher zeigt die Anwendung eine Übersicht der Auswirkung,
+und eine Begründung von mindestens drei Zeichen ist Pflicht. Die
+Datenbankfunktion prüft Rolle, Schranke und ob die Übersicht noch gilt,
+schreibt dann zuerst eine Zeile ins **Löschprotokoll** (`loeschprotokoll`:
+was, wer, wann, Begründung und die Übersicht der Auswirkung) und löscht erst
+danach; der Bestandszähler wird um die gelöschten Bewegungen zurückgestellt.
+Die Sperre lässt das Löschen nur zu, wenn eine solche Zeile aus derselben
+Transaktion vorliegt (Ausnahme 4 unten). Das Löschprotokoll ist selbst
+geschützt und steht in der Liste unten. Der Inhalt des gelöschten Eintrags
+wird darin nicht aufgehoben; er steht danach nur noch in einer Sicherung, die
+vor dem Löschen gezogen wurde. Eine gelöschte Kennung lässt sich nicht erneut
+buchen. Bons, Bargeldvorgänge, Bestandskorrekturen, Bruch, eingetragenes
+Anfangsgeld und Monatsabrechnungen lassen sich auf keinem Weg der Anwendung
+löschen; eine gespeicherte Monatsabrechnung zeigt einen gelöschten Eintrag
+weiter.
 
 <!-- geschuetzte-tabellen -->
 ```
@@ -659,7 +705,7 @@ Es gibt **keinen Schalter, der die Sperre vorübergehend aufhebt**. Ein solcher
 Schalter wäre von jeder anderen Funktion und aus der Verwaltungsoberfläche
 setzbar — also genau die Umgehung, die er verhindern soll.
 
-**Drei Ausnahmen, und nur drei:**
+**Vier Ausnahmen, und nur vier:**
 
 1. **Die nachträgliche Gegenzeichnung eines Kassenabschlusses.** Erlaubt ist
    ausschließlich, Gegenzeichner und Zeitpunkt **gemeinsam und nur von leer
@@ -679,6 +725,19 @@ setzbar — also genau die Umgehung, die er verhindern soll.
    Wareneingang und keiner Inventur vorkommt, darf sein Preisstand mitgehen. Die
    Bedingung fragt die Daten, nicht den Aufrufer, und sie fragt alle vier
    Tabellen. Ein Preis, der nie zu einer Buchung geführt hat, ist keine Buchung.
+4. **Das Löschen einer Abrechnung, einer Inventur oder eines Einkaufs durch
+   den Admin** (seit Spezifikation 3.89). Ein Löschen in den Tabellen dieser
+   drei Einträge, ihrer Zeilen und ihrer Bestandsbewegungen geht nur durch,
+   wenn in derselben Transaktion eine passende Zeile im Löschprotokoll steht;
+   die Bewegung eines Bons bleibt gesperrt. Anders als die drei anderen
+   Ausnahmen fragt diese nicht den Zustand der Zeile, sondern ist an eine
+   unlöschbare Protokollzeile derselben Transaktion gebunden. Ob der Eintrag
+   löschbar ist und der Bestand danach stimmt, prüft allein die
+   Löschfunktion. Wer mit dem Verwaltungszugang in einer Transaktion eine
+   Protokollzeile schreibt und löscht, kommt durch, hinterlässt aber diese
+   Zeile; das ist nicht mehr, als das Entfernen der Trigger schon erlaubt
+   (Kapitel 3.6). Eine Protokollzeile aus einer anderen Transaktion öffnet
+   nichts, und Ändern und Leeren bleiben auch mit Protokollzeile gesperrt.
 
 **Was änderbar bleibt — und warum das keine Buchung berührt.** Artikel,
 Preislisten und manuelle Preisübersteuerungen sind Stammdaten und änderbar. Das
@@ -748,7 +807,7 @@ Siehe **L4**.
 beenden („Jetzt beenden“). Dabei wird nichts geändert und nichts gelöscht: Es
 entsteht ein eigener Eintrag in `preisliste_beendung` mit Liste, Beginn, Ende,
 beendender Person, Zeitpunkt und dem Namen, den die Liste in diesem Moment
-trägt. Die Tabelle steht unter den sechzehn
+trägt. Die Tabelle steht unter den siebzehn
 geschützten oben. Die Anwendung hat auf ihr kein Schreibrecht und schreibt sie
 nur über die Datenbankfunktionen `festpreise_beenden` und
 `festpreise_ausblenden`, die die Rolle selbst prüfen; der Verlauf
@@ -902,6 +961,16 @@ Löschrecht**; geschrieben wird durch geprüfte Funktionen. Bis Spezifikation
 Zeilenregel. Seither schreibt auch dort nur eine geprüfte Funktion
 (`festpreise_speichern`); angehängt wird weiter, geändert nie (Kapitel 3.3).
 
+Seit Spezifikation 3.89 löscht ein Admin eine Abrechnung, eine Inventur oder
+einen Einkauf über zwei Datenbankfunktionen (`loeschen_vorschau` und
+`eintrag_loeschen`, Kapitel 3.3), die die Rolle im Rumpf prüfen; ein
+Löschrecht auf den Tabellen bekommt dadurch niemand. Das **Löschprotokoll**
+(`loeschprotokoll`) dürfen angemeldete Nutzer nur lesen, und eine
+Zeilenregel zeigt es nur Admins, in der Anwendung über eine dritte Funktion
+(`geloeschte_eintraege`) auf der Seite „Gelöschte Einträge“. Geschrieben wird
+es nur von der Löschfunktion; auch der Dienstzugang der Funktionen außerhalb
+der Datenbank hat darauf kein Recht.
+
 Seit Spezifikation 3.17 trägt auch die Tabelle der gemerkten Zuordnungen der
 Kassenzettel (`kassenzettel_zuordnung`, Kapitel 3.3) für angemeldete Nutzer
 **gar kein Recht**, weder zum Lesen noch zum Schreiben, wie schon
@@ -1019,8 +1088,11 @@ Systembetreuer per Datenbankbefehl; einen Knopf dafür gibt es nicht.
 **Hier endet der Schutz, und das ist die wichtigste Aussage dieses Kapitels.**
 Wer den Verwaltungszugang zur Datenbank besitzt, kann die Sperre aus Kapitel 3.3
 entfernen und danach jede Zeile ändern oder löschen. Das ist technisch nicht
-verhindert. Es gibt **keine Prüfsummenkette** und damit keine Möglichkeit, eine
-solche Änderung im Datenbestand selbst nachzuweisen.
+verhindert. Seit Spezifikation 3.89 kann er auch auf dem Weg der vierten
+Ausnahme löschen (Kapitel 3.3); dann bleibt eine Protokollzeile zurück, wer die
+Trigger entfernt, braucht sie aber nicht. Es gibt **keine Prüfsummenkette**
+und damit keine Möglichkeit, eine solche Änderung im Datenbestand selbst
+nachzuweisen.
 
 Den Verwaltungszugang hat der Systembetreuer (Kapitel 5.1). Dagegen stehen die
 Kontrollen aus Kapitel 4 — insbesondere die wöchentliche Sicherung **außerhalb
@@ -1216,7 +1288,13 @@ jüngste gilt — auch eine Korrektur muss korrigierbar bleiben.
 Dasselbe Muster überall: Ein Storno erzeugt einen Gegenbon. Eine
 Bestandsdifferenz erzeugt eine Korrekturbuchung mit Kommentar. Ein
 Monatsbericht in zweiter Fassung entsteht **neben** der ersten, die unverändert
-lesbar bleibt, und verlangt eine Begründung. Nichts verschwindet.
+lesbar bleibt, und verlangt eine Begründung. Nichts verschwindet, mit einer
+Ausnahme seit Spezifikation 3.89: Ein Admin kann eine Abrechnung, eine
+Inventur oder einen Einkauf löschen, solange nichts Späteres darauf aufbaut.
+Auch das hinterlässt einen Eintrag: Jede Löschung steht mit Person,
+Zeitpunkt, Pflichtbegründung und der Übersicht ihrer Auswirkung im
+Löschprotokoll, das sich selbst nicht ändern und nicht löschen lässt
+(Kapitel 3.3).
 
 ### 4.5 Bestandskontrolle und Inventur
 

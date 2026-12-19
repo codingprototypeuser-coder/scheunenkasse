@@ -1231,6 +1231,12 @@ zweites Mal: alle Bons und Kassenvorgänge, ohne Stichtag (Spezifikation 3.88,
 PR #191, Migration `20261219200000`). Soll das je wieder geschehen, ist das der
 Weg, der getragen hat. Er beginnt mit Fragen an den Inhaber, nicht mit SQL.
 
+**Seit Spez 3.89 erst prüfen, ob es die App kann.** Einzelne Abrechnungen,
+Inventuren und Einkäufe löscht der Admin selbst in der App (Detailansicht,
+„Löschen“), mit Übersicht, Schranke und Zeile im Löschprotokoll; dafür
+braucht es weder Sicherung noch Migration. Der Weg unten bleibt nur für Bons,
+Geldeinträge und Massenbereinigungen nötig.
+
 **1. Erst fragen, dann zählen.** Welche Datenbank, was „Buchung“ heißt (nur
 Bons, Verkauf und Geld, oder alles Bewegte) und was Bestand und Kasse danach
 zeigen sollen. Die dritte Frage erst stellen, nachdem prod lesend gezählt ist,
@@ -1304,7 +1310,9 @@ Bons und gehört in die Frage an den Inhaber.
 - **Zeilenzahlen fest**, gemessen lesend in prod; jede Abweichung bricht ab.
 - **Trigger sichtbar entfernen und wieder anlegen**, nie `disable trigger`
   oder `session_replication_role`. Vorher und nachher `pg_get_triggerdef`
-  vergleichen. Den Namen per `pg_catalog.concat(v_tab, '_unveraenderlich')`
+  vergleichen. Seit Spez 3.89 tragen siebzehn Tabellen die Trigger;
+  `loeschprotokoll` gehört nie zu einer Bereinigung, seine Trigger und Zeilen
+  werden nie angefasst. Den Namen per `pg_catalog.concat(v_tab, '_unveraenderlich')`
   bauen: Die Zeichenfolge `|| '_unveraenderlich'` darf es nur in
   `20260903080000_unveraenderlichkeit.sql` geben, sonst wird Probe (r) in
   `scripts/db-abgleich.test.mjs` rot.
@@ -1347,7 +1355,7 @@ und Adressen und wird danach gelöscht. Das Artefakt bleibt 400 Tage; der
 Inhaber hat 2026 entschieden, dass das reicht.
 
 **8. Nachmessen.** Lesend in prod je Tabelle die neue Zahl, nichts vor dem
-Stichtag außer der Anfangsbuchung, Bestand gegen Bewegungen, 16 + 16 Trigger.
+Stichtag außer der Anfangsbuchung, Bestand gegen Bewegungen, 17 + 17 Trigger.
 Danach den Bestand in der App gegen die Sicherung und gegen die letzte
 Inventur halten: Gezählte Menge gleich dem Bestand zum Zählzeitpunkt beweist,
 dass die Anfangsbuchung die richtige Grundlage hergestellt hat.
@@ -2033,7 +2041,10 @@ Reaktivierung nach einer Pause.
 - Probelauf gegen Produktion mit den echten Artikeln, denselben Geraeten und
   demselben WLAN. Mindestens 30 Bons in 20 Minuten von zwei Personen.
   Abschliessen als **eigener Kassenabschluss**, der den Probelauf vom Betrieb
-  trennt — **nicht** per Massenstorno, N-09 verbietet das Wegraeumen.
+  trennt — **nicht** per Massenstorno: Bons lassen sich nicht loeschen (N-09),
+  und ein Storno behauptete eine Ruecknahme, die es nicht gab. Die Abrechnung
+  des Probelaufs auch nicht loeschen (seit Spez 3.89 moeglich): Seine Bons
+  gehoerten danach wieder zur offenen Abrechnung.
 
   **Der Abschluss trägt seit dem 17.09.2026 ein Anlassfeld.** Beim
   Abschliessen des Probelaufs wird als Anlass **Probelauf** gewählt
