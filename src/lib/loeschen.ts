@@ -67,6 +67,9 @@ export const CODE_KENNUNG_GELOESCHT = 'SK164'
 export const HINWEIS_EINKAUF_GELD =
   'Ein Einkauf bucht kein Geld. Wurde dafür Geld entnommen und eingetragen, bleibt dieser Eintrag stehen.'
 export const HINWEIS_EINKAUF_PREIS = 'Verkäufe seit diesem Einkauf behalten ihren Einkaufspreis.'
+/** Steht im Dialog, sobald bei einem Getraenk der Einkaufspreis bleibt (Entwurf: Verweis auf „Getraenk bearbeiten“). */
+export const HINWEIS_PREIS_BLEIBT =
+  'Ein Einkaufspreis, der bleibt, lässt sich unter „Getränke“ beim Getränk ändern.'
 export const HINWEIS_UNTER_NULL = 'Der Bestand fällt unter null.'
 /** Der Satz hinter dem Betrag: der Dialog setzt `<Betrag />` davor. */
 export const HINWEIS_TRESOR_REST =

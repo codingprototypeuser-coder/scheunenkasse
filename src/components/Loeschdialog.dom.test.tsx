@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { Loeschdialog } from './Loeschdialog'
@@ -5,6 +6,7 @@ import { ENDGUELTIG_SATZ } from './Rueckfrage'
 import {
   HINWEIS_EINKAUF_GELD,
   HINWEIS_EINKAUF_PREIS,
+  HINWEIS_PREIS_BLEIBT,
   HINWEIS_TRESOR_REST,
   HINWEIS_UNTER_NULL,
   hinweisMonat,
@@ -45,12 +47,20 @@ function uebersicht(teil: Partial<LoeschUebersicht> = {}): LoeschUebersicht {
   }
 }
 
-function zeige(teil: Partial<Parameters<typeof Loeschdialog>[0]> = {}) {
+type Props = Parameters<typeof Loeschdialog>[0]
+
+/** Haelt die Begruendung wie useLoeschen, damit das Feld tippbar ist. */
+function MitBegruendung(props: Omit<Props, 'begruendung' | 'beiBegruendung'>) {
+  const [begruendung, setBegruendung] = useState('')
+  return <Loeschdialog {...props} begruendung={begruendung} beiBegruendung={setBegruendung} />
+}
+
+function zeige(teil: Partial<Omit<Props, 'begruendung' | 'beiBegruendung'>> = {}) {
   const beiLoeschen = vi.fn()
   const beiSchliessen = vi.fn()
   const beiErneutLaden = vi.fn()
   render(
-    <Loeschdialog
+    <MitBegruendung
       offen
       titel="Einkauf vom 18.12.2026 löschen?"
       uebersicht={uebersicht()}
@@ -116,6 +126,16 @@ describe('Loeschdialog', () => {
     expect(zeile.textContent).toMatch(/12/)
     expect(zeile.textContent).toMatch(/[−-]12/)
     expect(screen.getByText(HINWEIS_UNTER_NULL)).toBeDefined()
+    // Entwurf: Zeile hervorgehoben, nicht nur der Satz.
+    const bestand = zeile.querySelectorAll('td')[1] as HTMLElement
+    expect(bestand.className).toContain('text-gefahr')
+  })
+
+  it('hebt den Bestand ohne unter null nicht hervor', () => {
+    zeige()
+    const zeile = screen.getByText(/Cola/).closest('tr') as HTMLElement
+    const bestand = zeile.querySelectorAll('td')[1] as HTMLElement
+    expect(bestand.className).not.toContain('text-gefahr')
   })
 
   it('zeigt „bleibt“ beim Einkaufspreis ganzer Flaschen und alt → neu sonst', () => {
@@ -161,6 +181,20 @@ describe('Loeschdialog', () => {
     zeige()
     expect(screen.getByText(HINWEIS_EINKAUF_GELD)).toBeDefined()
     expect(screen.getByText(HINWEIS_EINKAUF_PREIS)).toBeDefined()
+  })
+
+  it('verweist auf „Getränke“, sobald ein Einkaufspreis bleibt', () => {
+    zeige()
+    expect(screen.getByText(HINWEIS_PREIS_BLEIBT)).toBeDefined()
+  })
+
+  it('lässt den Verweis weg, wenn sich jeder Einkaufspreis ändert', () => {
+    zeige({
+      uebersicht: uebersicht({
+        getraenke: [getraenk({ preisHeuteCent: 62, preisDanachCent: 59, preisBleibt: false })],
+      }),
+    })
+    expect(screen.queryByText(HINWEIS_PREIS_BLEIBT)).toBeNull()
   })
 
   it('zeigt bei einer Inventur keine Preisspalte und die Zahl ohne Änderung', () => {
@@ -218,6 +252,24 @@ describe('Loeschdialog', () => {
     expect(screen.getByText('2 noch nicht verschickte Mails')).toBeDefined()
   })
 
+  it('nennt unter „Verschwindet mit“ nur die Namen als Liste, ohne Füllwort', () => {
+    zeige({
+      uebersicht: uebersicht({
+        art: 'abrechnung',
+        getraenke: [],
+        abrechnung: { ...abrechnung, bestaetigt: true, mitgezaehlt: false, korrekturen: 2, mails: 1 },
+      }),
+    })
+    const liste = screen.getByRole('list')
+    expect(within(liste).getAllByRole('listitem').map((e) => e.textContent)).toEqual([
+      'Zählung',
+      'Bestätigung',
+      '2 Korrekturen',
+      '1 noch nicht verschickte Mail',
+    ])
+    expect(screen.queryByText('dabei')).toBeNull()
+  })
+
   it('zeigt je gespeichertem Monat den Monatssatz', () => {
     zeige({ uebersicht: uebersicht({ monate: ['2026-12'] }) })
     expect(screen.getByText(hinweisMonat(monatName('2026-12')))).toBeDefined()
@@ -246,6 +298,36 @@ describe('Loeschdialog', () => {
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByText('Das hat nicht geklappt')).toBeDefined()
     expect(within(dialog).getByText('Bitte kurz angeben, warum, mit mindestens drei Zeichen.')).toBeDefined()
+  })
+
+  it('setzt den Fehlerkasten direkt vor das Feld der Begründung, nicht über die Übersicht', () => {
+    zeige({ fehler: 'Bitte kurz angeben, warum, mit mindestens drei Zeichen.' })
+    const kasten = screen.getByText('Das hat nicht geklappt')
+    const feld = screen.getByRole('textbox', { name: /Begründung \(Pflicht\)/ })
+    const tabelle = screen.getByRole('table')
+    // Der Kasten folgt auf die Uebersicht und steht vor dem Feld.
+    expect(tabelle.compareDocumentPosition(kasten) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(kasten.compareDocumentPosition(feld) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText(HINWEIS_EINKAUF_PREIS).compareDocumentPosition(kasten) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('behält beim Neuladen der Übersicht Feld, Begründung und Fehlersatz und sendet nicht', () => {
+    const satz = 'Inzwischen hat sich etwas geändert. Bitte die Übersicht neu ansehen.'
+    const { beiLoeschen } = zeige({ laedt: true, fehler: satz })
+    const feld = screen.getByRole('textbox') as HTMLTextAreaElement
+    expect(screen.getByText(satz)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
+    expect(beiLoeschen).not.toHaveBeenCalled()
+    expect(feld.disabled).toBe(true)
+  })
+
+  it('zeigt den Satz der Datenbank auch bei einer Sperre nach dem Neuladen', () => {
+    const satz = 'Dieser Eintrag lässt sich nicht löschen. Bitte die Übersicht neu ansehen.'
+    zeige({
+      fehler: satz,
+      uebersicht: uebersicht({ loeschbar: false, sperren: [{ grund: 'berichtigt', satz: 'Probe.' }] }),
+    })
+    expect(screen.getByText(satz)).toBeDefined()
   })
 
   it('rendert nichts, wenn nicht offen', () => {

@@ -2469,6 +2469,22 @@ describe('Verlauf (F-54)', () => {
       await waitFor(() => expect(ladeWartendeAbschluesse).toHaveBeenCalledTimes(2))
       expect(screen.queryByRole('dialog', { name: DETAIL_TITEL })).toBeNull()
     })
+
+    it('schließt mit dem Detail auch den Löschdialog, er taucht beim nächsten Detail nicht wieder auf', async () => {
+      vi.mocked(ladeLoeschVorschau).mockResolvedValue(UEBERSICHT)
+      await baueMitVerlauf([MIT_FEHLBETRAG], 'admin')
+      const dialog = await oeffneDetail(/08\.09\.2026/)
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
+      await screen.findByRole('dialog', { name: /löschen\?/ })
+
+      // Das Detail darunter schliesst (etwa ueber einen Browser, der das Veto
+      // uebergeht); der Knopf wird direkt geklickt.
+      fireEvent.click(within(dialog).getByRole('button', { name: DETAIL_SCHLIESSEN, hidden: true }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: DETAIL_TITEL, hidden: true })).toBeNull())
+
+      await oeffneDetail(/08\.09\.2026/)
+      expect(screen.queryByRole('dialog', { name: /löschen\?/, hidden: true })).toBeNull()
+    })
   })
 })
 

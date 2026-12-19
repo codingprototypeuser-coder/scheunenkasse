@@ -16,6 +16,9 @@ export function useLoeschen(client: Kassenclient) {
   const [ladefehler, setLadefehler] = useState<string | null>(null)
   const [laeuft, setLaeuft] = useState(false)
   const [fehler, setFehler] = useState<string | null>(null)
+  // Die Begruendung lebt hier und nicht im Dialog: Nach SK161/SK162 laedt die
+  // Uebersicht neu, das Getippte bleibt stehen.
+  const [begruendung, setBegruendung] = useState('')
   // Das Ziel des geoeffneten Dialogs; Ref, damit laden() ohne Argumente geht.
   const ziel = useRef<{ art: Loeschart; id: string } | null>(null)
   // Nur die juengste Antwort der Vorschau zaehlt.
@@ -42,6 +45,7 @@ export function useLoeschen(client: Kassenclient) {
   function oeffnen(art: Loeschart, id: string) {
     ziel.current = { art, id }
     setFehler(null)
+    setBegruendung('')
     setUebersicht(null)
     setOffen(true)
     void laden()
@@ -73,6 +77,8 @@ export function useLoeschen(client: Kassenclient) {
     ladefehler,
     laeuft,
     fehler,
+    begruendung,
+    setBegruendung,
     oeffnen,
     laden,
     loeschen,

@@ -50,6 +50,8 @@ export function LoeschenAktion({
         ladefehler={dialog.ladefehler}
         laeuft={dialog.laeuft}
         fehler={dialog.fehler}
+        begruendung={dialog.begruendung}
+        beiBegruendung={dialog.setBegruendung}
         beiErneutLaden={() => void dialog.laden()}
         beiLoeschen={(begruendung) =>
           void dialog.loeschen(begruendung, () => void navigate(liste, { state: { hinweis } }))

@@ -1099,12 +1099,13 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setNachtragFehler(null)
     setNachtragHinweis(null)
     setKorrekturKennung(null)
+    // Sonst taucht ein offener Loeschdialog fuer die naechste Zeile wieder auf.
+    loeschen.schliessen()
   }
 
   /** Loescht die Abrechnung im Detail; danach Detail zu und alles neu laden. */
   function loescheAbrechnung(zeile: Abschlusszeile, begruendung: string) {
     void loeschen.loeschen(begruendung, () => {
-      loeschen.schliessen()
       schliesseDetail()
       // Nach schliesseDetail, denn das loescht den Hinweis.
       setNachtragHinweis(`Die Abrechnung vom ${formatiereDatum(zeile.zeitraumBis)} ist gelöscht.`)
@@ -2341,6 +2342,8 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           ladefehler={loeschen.ladefehler}
           laeuft={loeschen.laeuft}
           fehler={loeschen.fehler}
+          begruendung={loeschen.begruendung}
+          beiBegruendung={loeschen.setBegruendung}
           beiErneutLaden={() => void loeschen.laden()}
           beiLoeschen={(begruendung) => loescheAbrechnung(zeileImDialog, begruendung)}
           beiSchliessen={loeschen.schliessen}

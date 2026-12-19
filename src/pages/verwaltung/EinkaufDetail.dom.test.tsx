@@ -256,4 +256,38 @@ describe('EinkaufDetail', () => {
     await screen.findByText(satz)
     await waitFor(() => expect(ladeLoeschVorschau).toHaveBeenCalledTimes(2))
   })
+
+  it('behält nach SK162 die Begründung und den Satz der Datenbank, auch nach dem Neuladen', async () => {
+    const satz = 'Inzwischen hat sich etwas geändert. Bitte die Übersicht neu ansehen.'
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue(BELEG)
+    vi.mocked(ladeLoeschVorschau)
+      .mockResolvedValue({ ...UEBERSICHT, stand: 's2' })
+      .mockResolvedValueOnce(UEBERSICHT)
+    vi.mocked(loescheEintrag).mockRejectedValue(new AppError(satz, { klasse: 'dauerhaft', code: 'SK162' }))
+    baue('w1', 'admin')
+    await oeffneUndLoesche()
+    await waitFor(() => expect(ladeLoeschVorschau).toHaveBeenCalledTimes(2))
+    const knopf = screen.getByRole('button', { name: 'Endgültig löschen' })
+    await waitFor(() => expect(knopf.getAttribute('aria-disabled')).toBeNull())
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Testlauf')
+    expect(screen.getByText(satz)).toBeDefined()
+
+    fireEvent.click(knopf)
+    await waitFor(() => expect(loescheEintrag).toHaveBeenCalledTimes(2))
+    expect(loescheEintrag).toHaveBeenLastCalledWith(CLIENT, 'einkauf', 'w1', 'Testlauf', 's2')
+  })
+
+  it('zeigt nach SK161 den Satz der Datenbank neben den neuen Sperren', async () => {
+    const satz = 'Dieser Eintrag lässt sich nicht löschen. Bitte die Übersicht neu ansehen.'
+    const sperre = 'Pils 0,5 wurde am 18.12.2026 neu gezählt. Zuerst die Inventur vom 18.12.2026 löschen.'
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue(BELEG)
+    vi.mocked(ladeLoeschVorschau)
+      .mockResolvedValue({ ...UEBERSICHT, loeschbar: false, sperren: [{ grund: 'neu_gezaehlt', satz: sperre }] })
+      .mockResolvedValueOnce(UEBERSICHT)
+    vi.mocked(loescheEintrag).mockRejectedValue(new AppError(satz, { klasse: 'dauerhaft', code: 'SK161' }))
+    baue('w1', 'admin')
+    await oeffneUndLoesche()
+    await screen.findByText(sperre)
+    expect(screen.getByText(satz)).toBeDefined()
+  })
 })

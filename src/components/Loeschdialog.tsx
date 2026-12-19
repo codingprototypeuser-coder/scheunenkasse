@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import type { ReactElement } from 'react'
 import { Betrag } from './Betrag'
 import { Dialog } from './Dialog'
@@ -11,6 +11,7 @@ import { formatiereZeitpunkt, monatName } from '../lib/datetime'
 import {
   HINWEIS_EINKAUF_GELD,
   HINWEIS_EINKAUF_PREIS,
+  HINWEIS_PREIS_BLEIBT,
   HINWEIS_TRESOR_REST,
   HINWEIS_UNTER_NULL,
   NICHT_LOESCHBAR,
@@ -22,7 +23,8 @@ export interface LoeschdialogProps {
   offen: boolean
   /** z. B. „Einkauf vom 18.12.2026 löschen?“ */
   titel: string
-  /** null, solange geladen wird oder nach einem Ladefehler. */
+  /** null beim ersten Laden oder nach einem Ladefehler. Beim Neuladen bleibt
+      die alte Uebersicht stehen, Feld und Fehlersatz bleiben sichtbar. */
   uebersicht: LoeschUebersicht | null
   laedt: boolean
   ladefehler: string | null
@@ -30,6 +32,9 @@ export interface LoeschdialogProps {
   laeuft: boolean
   /** Antwort des Loeschens, unveraendert. */
   fehler: string | null
+  /** Die Begruendung haelt der Aufrufer, damit sie ein Neuladen uebersteht. */
+  begruendung: string
+  beiBegruendung: (text: string) => void
   beiErneutLaden: () => void
   beiLoeschen: (begruendung: string) => void
   beiSchliessen: () => void
@@ -60,23 +65,17 @@ function AbrechnungZeilen({ a }: { a: LoeschAbrechnung }) {
         <Zahlenzeile name="Geldeinträge im Zeitraum">{zahl(a.geldeintraegeImZeitraum)}</Zahlenzeile>
       </dl>
       <p className="text-sm font-semibold">Verschwindet mit</p>
-      <dl className="text-sm">
-        <Zahlenzeile name="Zählung">dabei</Zahlenzeile>
-        {a.bestaetigt && <Zahlenzeile name="Bestätigung">dabei</Zahlenzeile>}
-        {a.mitgezaehlt && <Zahlenzeile name="Mitgezählt">dabei</Zahlenzeile>}
+      <ul className="list-disc pl-5 text-sm">
+        <li>Zählung</li>
+        {a.bestaetigt && <li>Bestätigung</li>}
+        {a.mitgezaehlt && <li>Mitgezählt</li>}
         {a.korrekturen > 0 && (
-          <Zahlenzeile name={a.korrekturen === 1 ? '1 Korrektur' : `${zahl(a.korrekturen)} Korrekturen`}>
-            dabei
-          </Zahlenzeile>
+          <li>{a.korrekturen === 1 ? '1 Korrektur' : `${zahl(a.korrekturen)} Korrekturen`}</li>
         )}
         {a.mails > 0 && (
-          <Zahlenzeile
-            name={a.mails === 1 ? '1 noch nicht verschickte Mail' : `${zahl(a.mails)} noch nicht verschickte Mails`}
-          >
-            dabei
-          </Zahlenzeile>
+          <li>{a.mails === 1 ? '1 noch nicht verschickte Mail' : `${zahl(a.mails)} noch nicht verschickte Mails`}</li>
         )}
-      </dl>
+      </ul>
     </div>
   )
 }
@@ -118,7 +117,9 @@ function Getraenkeliste({ u }: { u: LoeschUebersicht }) {
               {g.groesse ? ` ${g.groesse}` : ''}
               {g.unterNull && <span className="block text-xs text-gefahr">{HINWEIS_UNTER_NULL}</span>}
             </td>
-            <td className="whitespace-nowrap py-2 pr-2 tabular-nums">
+            <td
+              className={`whitespace-nowrap py-2 pr-2 tabular-nums${g.unterNull ? ' font-semibold text-gefahr' : ''}`}
+            >
               {zahl(g.bestandHeute)} → {zahl(g.bestandDanach)}
             </td>
             {mitPreis && (
@@ -133,23 +134,35 @@ function Getraenkeliste({ u }: { u: LoeschUebersicht }) {
   )
 }
 
+function Fehlerkasten({ fehler }: { fehler: string | null }) {
+  if (fehler === null) return null
+  return (
+    <Hinweis art="fehler" titel="Das hat nicht geklappt">
+      <p>{fehler}</p>
+    </Hinweis>
+  )
+}
+
 function Inhalt({
   uebersicht,
   laeuft,
   fehler,
+  begruendung,
+  beiBegruendung,
   beiLoeschen,
   beiSchliessen,
-}: Pick<LoeschdialogProps, 'laeuft' | 'fehler' | 'beiLoeschen' | 'beiSchliessen'> & {
+}: Pick<
+  LoeschdialogProps,
+  'laeuft' | 'fehler' | 'begruendung' | 'beiBegruendung' | 'beiLoeschen' | 'beiSchliessen'
+> & {
   uebersicht: LoeschUebersicht
 }) {
-  // Der Zustand lebt hier und nicht im Dialog: Beim Schliessen verschwindet
-  // der Inhalt, die naechste Begruendung beginnt leer.
-  const [begruendung, setBegruendung] = useState('')
   const feldId = useId()
 
   if (!uebersicht.loeschbar) {
     return (
       <div className="flex w-[28rem] max-w-full flex-col gap-4">
+        <Fehlerkasten fehler={fehler} />
         <p className="font-semibold">{NICHT_LOESCHBAR}</p>
         {uebersicht.sperren.map((s) => (
           <p key={s.grund + s.satz}>{s.satz}</p>
@@ -166,11 +179,6 @@ function Inhalt({
   const u = uebersicht
   return (
     <div className="flex w-[28rem] max-w-full flex-col gap-4">
-      {fehler !== null && (
-        <Hinweis art="fehler" titel="Das hat nicht geklappt">
-          <p>{fehler}</p>
-        </Hinweis>
-      )}
       {u.abrechnung !== null && <AbrechnungZeilen a={u.abrechnung} />}
       {u.getraenke.length > 0 && <Getraenkeliste u={u} />}
       {u.art === 'inventur' && u.ohneAenderung > 0 && (
@@ -195,6 +203,7 @@ function Inhalt({
           <>
             <p>{HINWEIS_EINKAUF_GELD}</p>
             <p>{HINWEIS_EINKAUF_PREIS}</p>
+            {u.getraenke.some((g) => g.preisBleibt) && <p>{HINWEIS_PREIS_BLEIBT}</p>}
           </>
         )}
         {u.monate.map((m) => (
@@ -202,6 +211,10 @@ function Inhalt({
         ))}
       </div>
 
+      {/* Direkt ueber dem Feld: Der Dialog rollt, die Knopfreihe klebt unten.
+          Ganz oben laege die Antwort ausserhalb des Ausschnitts, in dem getippt
+          und geklickt wird, und der Knopf wirkte tot. */}
+      <Fehlerkasten fehler={fehler} />
       <label htmlFor={feldId} className="flex flex-col gap-1">
         <span>Begründung (Pflicht)</span>
         <textarea
@@ -211,7 +224,7 @@ function Inhalt({
           aria-required="true"
           disabled={laeuft}
           value={begruendung}
-          onChange={(e) => setBegruendung(e.target.value)}
+          onChange={(e) => beiBegruendung(e.target.value)}
         />
       </label>
       <p>{ENDGUELTIG_SATZ}</p>
@@ -253,6 +266,8 @@ export function Loeschdialog({
   ladefehler,
   laeuft,
   fehler,
+  begruendung,
+  beiBegruendung,
   beiErneutLaden,
   beiLoeschen,
   beiSchliessen,
@@ -260,7 +275,7 @@ export function Loeschdialog({
   if (!offen) return null
 
   let inhalt: ReactElement
-  if (laedt) {
+  if (laedt && uebersicht === null) {
     inhalt = (
       <div className="flex flex-col gap-4">
         <Warten />
@@ -287,8 +302,11 @@ export function Loeschdialog({
     inhalt = (
       <Inhalt
         uebersicht={uebersicht}
-        laeuft={laeuft}
+        // Waehrend des Neuladens gilt der alte stand nicht mehr: nicht senden.
+        laeuft={laeuft || laedt}
         fehler={fehler}
+        begruendung={begruendung}
+        beiBegruendung={beiBegruendung}
         beiLoeschen={beiLoeschen}
         beiSchliessen={beiSchliessen}
       />
