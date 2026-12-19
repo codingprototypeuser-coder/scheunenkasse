@@ -2,6 +2,13 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.10.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.10.0...v1.10.1) (2026-12-19)
+
+### Wartung
+
+* **db:** keep each summary correction inside its inventory window ([f19b471](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/f19b471c2fd1a89c1081df65dddcc941027f0493))
+* **db:** remove all receipts and cash movements up to 2026-12-19 in prod ([da381f4](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/da381f473586ee520a149cb7638cc6bc8f52e49a))
+
 ## [1.10.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.9.2...v1.10.0) (2026-12-18)
 
 ### Neu
