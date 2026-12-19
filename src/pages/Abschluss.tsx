@@ -11,6 +11,7 @@ import { Geldfeld } from '../components/Geldfeld'
 import { Hinweis } from '../components/Hinweis'
 import { Datumsfeld } from '../components/Datumsfeld'
 import { Knopf } from '../components/Knopf'
+import { Loeschdialog } from '../components/Loeschdialog'
 import { Pfeilsymbol } from '../components/Pfeilsymbol'
 import { Teilenknopf } from '../components/Teilenknopf'
 import { Warten } from '../components/Warten'
@@ -73,6 +74,7 @@ import type {
   Zaehlzeile,
 } from '../abschluss/typen'
 import { neueKennung } from '../lib/kennung'
+import { CODE_KENNUNG_GELOESCHT } from '../lib/loeschen'
 import {
   alsEingabewert,
   formatiereDatum,
@@ -87,6 +89,7 @@ import type { Schnellkennung } from '../lib/navigation'
 import { useAsync } from '../lib/useAsync'
 import type { Kassenclient } from '../lib/supabase'
 import { Seitenzweck } from '../hilfe/Seitenzweck'
+import { useLoeschen } from './verwaltung/useLoeschen'
 
 /**
  * Der Kassenabschluss (F-17, F-50 bis F-55, Etappe 7) — die Seite, mit der
@@ -481,6 +484,8 @@ export function Abschluss({ client }: { client: Kassenclient }) {
    * Scheitern.
    */
   const [nachtragHinweis, setNachtragHinweis] = useState<string | null>(null)
+  // Der Loeschdialog der Abrechnung (Spez 3.89); der Knopf sitzt im Detail.
+  const loeschen = useLoeschen(client)
   /**
    * Der Idempotenz-Anker der naechsten Korrektur (N-04) — dieselbe Figur wie
    * `zaehlkennung`.
@@ -844,6 +849,9 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         verlauf.neuLaden()
         wartende.neuLaden()
       }
+      // SK164: Die Kennung gehoert zu einer inzwischen geloeschten Abrechnung.
+      // Die Zaehlung bleibt, nur der naechste Versuch bekommt eine neue Kennung.
+      if (angekommen.code === CODE_KENNUNG_GELOESCHT) setZaehlkennung(neueKennung())
     } finally {
       setSchliesst(false)
     }
@@ -1091,6 +1099,20 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setNachtragFehler(null)
     setNachtragHinweis(null)
     setKorrekturKennung(null)
+  }
+
+  /** Loescht die Abrechnung im Detail; danach Detail zu und alles neu laden. */
+  function loescheAbrechnung(zeile: Abschlusszeile, begruendung: string) {
+    void loeschen.loeschen(begruendung, () => {
+      loeschen.schliessen()
+      schliesseDetail()
+      // Nach schliesseDetail, denn das loescht den Hinweis.
+      setNachtragHinweis(`Die Abrechnung vom ${formatiereDatum(zeile.zeitraumBis)} ist gelöscht.`)
+      periode.neuLaden()
+      bargeld.neuLaden()
+      verlauf.neuLaden()
+      wartende.neuLaden()
+    })
   }
 
   /**
@@ -2293,6 +2315,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
              PROFILkennung wie oben, aus demselben Grund. */
           istEigenerAbschluss={zeileImDialog.nutzerId === profil?.id}
           darfKorrigieren={hatMindestensRolle(profil?.rolle, 'admin')}
+          darfLoeschen={hatMindestensRolle(profil?.rolle, 'admin')}
           korrekturKennung={korrekturKennung}
           laeuft={nachtragLaeuft}
           fehler={nachtragFehler}
@@ -2302,7 +2325,25 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             void korrigieren(zeileImDialog, korrekturKennung, feld, wertCent, begruendung)
           }
           beiErneutLaden={() => ladeDetailUndZeile(zeileImDialog.id)}
+          beiLoeschen={() => loeschen.oeffnen('abrechnung', zeileImDialog.id)}
           beiSchliessen={schliesseDetail}
+        />
+      )}
+
+      {/* Der Loeschdialog als GESCHWISTER des Details: Es bleibt darunter offen,
+          wie bei der Rueckfrage zum Bestaetigen. */}
+      {zeileImDialog !== null && (
+        <Loeschdialog
+          offen={loeschen.offen}
+          titel={`Abrechnung vom ${formatiereDatum(zeileImDialog.zeitraumBis)} löschen?`}
+          uebersicht={loeschen.uebersicht}
+          laedt={loeschen.laedt}
+          ladefehler={loeschen.ladefehler}
+          laeuft={loeschen.laeuft}
+          fehler={loeschen.fehler}
+          beiErneutLaden={() => void loeschen.laden()}
+          beiLoeschen={(begruendung) => loescheAbrechnung(zeileImDialog, begruendung)}
+          beiSchliessen={loeschen.schliessen}
         />
       )}
     </div>

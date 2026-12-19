@@ -1,14 +1,12 @@
-import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { hatMindestensRolle } from '../../auth/rollen'
 import { useSession } from '../../auth/useSession'
 import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Loeschdialog } from '../../components/Loeschdialog'
-import { ladeLoeschVorschau, loescheEintrag } from '../../data/loeschen'
-import { zuAppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
-import type { Loeschart, LoeschUebersicht } from '../../lib/loeschen'
+import type { Loeschart } from '../../lib/loeschen'
+import { useLoeschen } from './useLoeschen'
 
 /**
  * Der Knopf „Loeschen“ samt Dialog fuer die Detailseiten von Inventur und
@@ -35,73 +33,28 @@ export function LoeschenAktion({
 }) {
   const { profil } = useSession()
   const navigate = useNavigate()
-  const [offen, setOffen] = useState(false)
-  const [uebersicht, setUebersicht] = useState<LoeschUebersicht | null>(null)
-  const [laedt, setLaedt] = useState(false)
-  const [ladefehler, setLadefehler] = useState<string | null>(null)
-  const [laeuft, setLaeuft] = useState(false)
-  const [fehler, setFehler] = useState<string | null>(null)
-  // Nur die juengste Antwort der Vorschau zaehlt.
-  const ladezaehler = useRef(0)
+  const dialog = useLoeschen(client)
 
   if (!hatMindestensRolle(profil?.rolle, 'admin')) return null
 
-  async function laden() {
-    const nummer = ++ladezaehler.current
-    setLaedt(true)
-    setLadefehler(null)
-    try {
-      const antwort = await ladeLoeschVorschau(client, art, id)
-      if (nummer === ladezaehler.current) setUebersicht(antwort)
-    } catch (unbekannt) {
-      if (nummer !== ladezaehler.current) return
-      setUebersicht(null)
-      setLadefehler(zuAppError(unbekannt).message)
-    } finally {
-      if (nummer === ladezaehler.current) setLaedt(false)
-    }
-  }
-
-  function oeffnen() {
-    setFehler(null)
-    setUebersicht(null)
-    setOffen(true)
-    void laden()
-  }
-
-  async function loeschen(begruendung: string) {
-    if (uebersicht === null || laeuft) return
-    setLaeuft(true)
-    setFehler(null)
-    try {
-      await loescheEintrag(client, art, id, begruendung, uebersicht.stand)
-      void navigate(liste, { state: { hinweis } })
-    } catch (unbekannt) {
-      const f = zuAppError(unbekannt)
-      setFehler(f.message)
-      // Der Stand ist veraltet: Der Satz bleibt stehen, die Uebersicht kommt neu.
-      if (f.code === 'SK161' || f.code === 'SK162') void laden()
-    } finally {
-      setLaeuft(false)
-    }
-  }
-
   return (
     <>
-      <Knopf symbol="loeschen" betonung="zweit" onClick={oeffnen}>
+      <Knopf symbol="loeschen" betonung="zweit" onClick={() => dialog.oeffnen(art, id)}>
         Löschen
       </Knopf>
       <Loeschdialog
-        offen={offen}
+        offen={dialog.offen}
         titel={titel}
-        uebersicht={uebersicht}
-        laedt={laedt}
-        ladefehler={ladefehler}
-        laeuft={laeuft}
-        fehler={fehler}
-        beiErneutLaden={() => void laden()}
-        beiLoeschen={(begruendung) => void loeschen(begruendung)}
-        beiSchliessen={() => setOffen(false)}
+        uebersicht={dialog.uebersicht}
+        laedt={dialog.laedt}
+        ladefehler={dialog.ladefehler}
+        laeuft={dialog.laeuft}
+        fehler={dialog.fehler}
+        beiErneutLaden={() => void dialog.laden()}
+        beiLoeschen={(begruendung) =>
+          void dialog.loeschen(begruendung, () => void navigate(liste, { state: { hinweis } }))
+        }
+        beiSchliessen={dialog.schliessen}
       />
     </>
   )

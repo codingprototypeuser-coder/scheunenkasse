@@ -137,6 +137,7 @@ const vorgaben: ComponentProps<typeof Abschlussdetail> = {
   darfGegenzeichnen: false,
   istEigenerAbschluss: false,
   darfKorrigieren: false,
+  darfLoeschen: false,
   korrekturKennung: KENNUNG_A,
   laeuft: false,
   fehler: null,
@@ -146,6 +147,7 @@ const vorgaben: ComponentProps<typeof Abschlussdetail> = {
   beiGegenzeichnen: () => {},
   beiKorrigieren: () => {},
   beiErneutLaden: () => {},
+  beiLoeschen: () => {},
   beiSchliessen: () => {},
 }
 
@@ -1004,6 +1006,26 @@ describe('Abschlussdetail', () => {
     expect(screen.getByRole('button', { name: KORREKTUR_MINUS }).getAttribute('aria-pressed')).toBe(
       'false',
     )
+  })
+
+  it('zeigt „Löschen“ nur bei darfLoeschen und ruft beiLoeschen', () => {
+    const beiLoeschen = vi.fn()
+    const { unmount } = rendere(<Abschlussdetail {...vorgaben} beiLoeschen={beiLoeschen} />)
+    expect(screen.queryByRole('button', { name: 'Löschen' })).toBeNull()
+    unmount()
+
+    rendere(<Abschlussdetail {...vorgaben} darfLoeschen beiLoeschen={beiLoeschen} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }))
+    expect(beiLoeschen).toHaveBeenCalledTimes(1)
+  })
+
+  it('wacht bei laeuft: „Löschen“ ist beschaeftigt und ruft nichts', () => {
+    const beiLoeschen = vi.fn()
+    rendere(<Abschlussdetail {...vorgaben} darfLoeschen laeuft beiLoeschen={beiLoeschen} />)
+    const knopf = screen.getByRole('button', { name: 'Löschen' })
+    expect(knopf.getAttribute('aria-busy')).toBe('true')
+    fireEvent.click(knopf)
+    expect(beiLoeschen).not.toHaveBeenCalled()
   })
 
   it('lässt sich über einen sichtbaren Knopf schliessen', () => {

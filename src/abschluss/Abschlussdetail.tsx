@@ -310,6 +310,7 @@ export function Abschlussdetail({
   darfGegenzeichnen,
   istEigenerAbschluss,
   darfKorrigieren,
+  darfLoeschen,
   korrekturKennung,
   laeuft,
   fehler,
@@ -317,6 +318,7 @@ export function Abschlussdetail({
   beiGegenzeichnen,
   beiKorrigieren,
   beiErneutLaden,
+  beiLoeschen,
   beiSchliessen,
 }: {
   /** Die Zeile aus dem Verlauf. Sie wird NICHT noch einmal gelesen. */
@@ -361,6 +363,8 @@ export function Abschlussdetail({
    */
   istEigenerAbschluss: boolean
   darfKorrigieren: boolean
+  /** Anzeige, nicht Durchsetzung: Die Datenbank prueft die Admin-Rolle (Spez 3.89). */
+  darfLoeschen: boolean
   /**
    * Der Idempotenz-Anker der naechsten Korrektur (N-04).
    *
@@ -381,6 +385,8 @@ export function Abschlussdetail({
   beiGegenzeichnen: () => void
   beiKorrigieren: (feld: Korrekturfeld, wertCent: number, begruendung: string) => void
   beiErneutLaden: () => void
+  /** Oeffnet den Loeschdialog der Seite (Geschwister dieses Dialogs). */
+  beiLoeschen: () => void
   beiSchliessen: () => void
 }): ReactElement {
   const [frage, setFrage] = useState(false)
@@ -877,6 +883,20 @@ export function Abschlussdetail({
             >
               {DETAIL_SCHLIESSEN}
             </Knopf>
+            {darfLoeschen && (
+              <Knopf
+                type="button"
+                symbol="loeschen"
+                betonung="zweit"
+                aria-busy={laeuft || undefined}
+                onClick={() => {
+                  if (laeuft) return
+                  beiLoeschen()
+                }}
+              >
+                Löschen
+              </Knopf>
+            )}
             {/* Geteilt werden die KORRIGIERTEN Werte (die Zahl, die gilt), ohne
                 Namen, obwohl diese Ansicht welche zeigt. */}
             <Teilenknopf

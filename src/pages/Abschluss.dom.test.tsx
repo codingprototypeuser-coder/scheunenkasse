@@ -21,6 +21,8 @@ import {
   ladeWartendeAbschluesse,
 } from '../data/kassenabschluss'
 import { ladeMailStoerungen } from '../data/nutzerVerwaltung'
+import { ladeLoeschVorschau, loescheEintrag } from '../data/loeschen'
+import type { LoeschUebersicht } from '../lib/loeschen'
 import { STOERUNG_VERWEIS, VERSAND_STEHT_SATZ, VERSAND_STEHT_TITEL, stoerungSatz } from '../nutzer/mailstand'
 import type {
   Abschlusszeile,
@@ -75,6 +77,7 @@ vi.mock('../data/bargeld')
 vi.mock('../data/kasseneroeffnung')
 vi.mock('../data/kassenabschluss')
 vi.mock('../data/nutzerVerwaltung')
+vi.mock('../data/loeschen')
 // Die Nachfrage vor dem Hinweis „Der Mailversand läuft nicht.“ wartet im
 // Betrieb 30 s; hier 0, damit die Faelle nicht warten. Das Warten selbst
 // prueft src/nutzer/mailstand.test.ts.
@@ -2422,6 +2425,51 @@ describe('Verlauf (F-54)', () => {
     await waitFor(() => expect(ladeAbschlussdetail).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(within(dialog).queryByText(DETAIL_LADEFEHLER_TITEL)).toBeNull())
   })
+  describe('Löschen aus dem Detail (Spezifikation 3.89)', () => {
+    const UEBERSICHT: LoeschUebersicht = {
+      art: 'abrechnung', id: 'a-1', bezeichnung: 'Abrechnung vom 08.09.2026', loeschbar: true, sperren: [],
+      monate: [], stand: 's1', abrechnung: null, getraenke: [], ohneAenderung: 0, bezahltAus: null,
+      betragCent: null,
+    }
+
+    it('zeigt „Löschen“ nur einem Admin', async () => {
+      await baueMitVerlauf([MIT_FEHLBETRAG], 'verwalter')
+      const dialog = await oeffneDetail(/08\.09\.2026/)
+      expect(within(dialog).queryByRole('button', { name: 'Löschen' })).toBeNull()
+    })
+
+    it('öffnet den Löschdialog neben dem Detail und lädt die Vorschau', async () => {
+      vi.mocked(ladeLoeschVorschau).mockResolvedValue(UEBERSICHT)
+      await baueMitVerlauf([MIT_FEHLBETRAG], 'admin')
+      const dialog = await oeffneDetail(/08\.09\.2026/)
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
+
+      expect(await screen.findByRole('heading', { name: /löschen\?/ })).toBeDefined()
+      expect(ladeLoeschVorschau).toHaveBeenCalledWith(CLIENT, 'abrechnung', 'a-1')
+      // Das Detail bleibt darunter offen.
+      expect(screen.getByRole('dialog', { name: DETAIL_TITEL, hidden: true })).toBeDefined()
+    })
+
+    it('schließt nach dem Löschen, nennt den Satz und lädt viermal neu', async () => {
+      vi.mocked(ladeLoeschVorschau).mockResolvedValue(UEBERSICHT)
+      vi.mocked(loescheEintrag).mockResolvedValue(undefined as never)
+      await baueMitVerlauf([MIT_FEHLBETRAG], 'admin')
+      const dialog = await oeffneDetail(/08\.09\.2026/)
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
+      const lDialog = await screen.findByRole('dialog', { name: /löschen\?/ })
+      fireEvent.change(await within(lDialog).findByRole('textbox'), { target: { value: 'Testlauf' } })
+      fireEvent.click(within(lDialog).getByRole('button', { name: 'Endgültig löschen' }))
+
+      expect(await screen.findByText('Die Abrechnung vom 08.09.2026 ist gelöscht.')).toBeDefined()
+      expect(loescheEintrag).toHaveBeenCalledWith(CLIENT, 'abrechnung', 'a-1', 'Testlauf', 's1')
+      await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(ladeBargeld).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(ladeAbschluesse).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(ladeWartendeAbschluesse).toHaveBeenCalledTimes(2))
+      expect(screen.queryByRole('dialog', { name: DETAIL_TITEL })).toBeNull()
+    })
+  })
 })
 
 
@@ -2697,6 +2745,36 @@ describe('Nachlese zu Etappe 7', () => {
 
     expect(await screen.findByText(/inzwischen abgerechnet oder hat neues Anfangsgeld bekommen/)).toBeDefined()
     await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
+  })
+
+  it('nimmt nach SK164 eine neue Kennung und behält die Zählung', async () => {
+    vi.mocked(bucheAbschluss)
+      .mockRejectedValueOnce(
+        new AppError('Dieser Eintrag wurde gelöscht und kann nicht erneut gebucht werden. Bitte neu speichern.', {
+          klasse: 'dauerhaft', status: 400, code: 'SK164',
+        }),
+      )
+      .mockResolvedValue({
+        abschlussId: 'a-1', bereitsGebucht: false, sollCent: 4000, istCent: 5000, differenzCent: 1000,
+        uebergabeCent: 1000, zeitraumVon: '2026-09-09T15:00:00+00:00', zeitraumBis: '2026-09-09T21:00:00+00:00',
+      })
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abrechnen' }))
+    expect(await screen.findByText(/kann nicht erneut gebucht werden/)).toBeDefined()
+
+    // Die Zaehlung bleibt stehen: nur noch einmal bestaetigen.
+    fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ja, abrechnen' }))
+
+    await waitFor(() => expect(bucheAbschluss).toHaveBeenCalledTimes(2))
+    const erste = vi.mocked(bucheAbschluss).mock.calls[0]?.[1]
+    const zweite = vi.mocked(bucheAbschluss).mock.calls[1]?.[1]
+    expect(erste).toBeTruthy()
+    expect(zweite).toBeTruthy()
+    expect(zweite).not.toBe(erste)
   })
 })
 
