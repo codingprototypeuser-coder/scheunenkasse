@@ -62,3 +62,17 @@ export interface GeloeschterEintrag {
 
 /** Fehlercode, wenn eine geloeschte Kennung erneut gebucht wird. */
 export const CODE_KENNUNG_GELOESCHT = 'SK164'
+
+/** Feste Hinweissaetze der Loeschuebersicht, wortgleich aus dem Entwurf (Spez 3.89). */
+export const HINWEIS_EINKAUF_GELD =
+  'Ein Einkauf bucht kein Geld. Wurde dafür Geld entnommen und eingetragen, bleibt dieser Eintrag stehen.'
+export const HINWEIS_EINKAUF_PREIS = 'Verkäufe seit diesem Einkauf behalten ihren Einkaufspreis.'
+export const HINWEIS_UNTER_NULL = 'Der Bestand fällt unter null.'
+/** Der Satz hinter dem Betrag: der Dialog setzt `<Betrag />` davor. */
+export const HINWEIS_TRESOR_REST =
+  ' gingen bei dieser Abrechnung in den Tresor. Die App rechnet sie danach wieder zur Kasse. Liegt das Geld wirklich im Tresor, danach als „In den Tresor“ mit dem damaligen Zeitpunkt nachtragen.'
+export const NICHT_LOESCHBAR = 'Dieser Eintrag lässt sich nicht löschen.'
+
+export function hinweisMonat(monatText: string): string {
+  return `Die Monatsabrechnung ${monatText} ist gespeichert und zeigt diesen Eintrag weiter. Sie lässt sich danach neu erzeugen.`
+}
