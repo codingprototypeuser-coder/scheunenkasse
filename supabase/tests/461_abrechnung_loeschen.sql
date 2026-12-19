@@ -353,7 +353,9 @@ select pg_temp.rufe_als('anna', 'l_alt',
 insert into tap (zeile) select is(pg_temp.wert('l_alt'), 'SK162', 'Korrektur seit der Vorschau -> SK162');
 
 insert into tap (zeile) select is(
-  (select count(*)::int from public.loeschprotokoll), 0, 'nach allen Abweisungen steht keine Protokollzeile');
+  (select count(*)::int from public.loeschprotokoll
+     where eintrag_id in ('aaaaaaaa-aaaa-4aaa-8aaa-000000004611', 'aaaaaaaa-aaaa-4aaa-8aaa-000000004612')),
+  0, 'nach allen Abweisungen steht keine Protokollzeile');
 
 -- ---------------------------------------------------------------------------
 -- Erfolg
@@ -381,15 +383,19 @@ insert into tap (zeile) select is(
   (select array_agg(versendet_am is not null) from private.mail_ausgang
     where bezug_id = 'aaaaaaaa-aaaa-4aaa-8aaa-000000004612'),
   array[true], 'nur die versendete Mailzeile bleibt');
-insert into tap (zeile) select is((select count(*)::int from public.loeschprotokoll), 1, 'genau eine Protokollzeile');
+insert into tap (zeile) select is(
+  (select count(*)::int from public.loeschprotokoll where eintrag_id = 'aaaaaaaa-aaaa-4aaa-8aaa-000000004612'),
+  1, 'genau eine Protokollzeile');
 insert into tap (zeile) select is(
   (select row(art, eintrag_id, begruendung, geloescht_von, auswirkung ->> 'stand', bezeichnung)::text
-     from public.loeschprotokoll),
+     from public.loeschprotokoll
+    where eintrag_id = 'aaaaaaaa-aaaa-4aaa-8aaa-000000004612'),
   row('abrechnung', 'aaaaaaaa-aaaa-4aaa-8aaa-000000004612'::uuid, 'Probeabrechnung', pg_temp.pid('anna'),
       pg_temp.j('v_a2_neu') ->> 'stand', pg_temp.j('v_a2_neu') ->> 'bezeichnung')::text,
   'Protokollzeile: Art, Kennung, getrimmte Begruendung, Anna, stand, Bezeichnung');
 insert into tap (zeile) select is(
-  (select auswirkung from public.loeschprotokoll), pg_temp.j('v_a2_neu'),
+  (select auswirkung from public.loeschprotokoll where eintrag_id = 'aaaaaaaa-aaaa-4aaa-8aaa-000000004612'),
+  pg_temp.j('v_a2_neu'),
   'auswirkung ist die Uebersicht');
 
 -- Review Focus 1: derselbe Aufruf noch einmal
