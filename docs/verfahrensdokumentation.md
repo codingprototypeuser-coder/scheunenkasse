@@ -637,6 +637,7 @@ kasseneroeffnung
 kassenabschluss
 kassenabschluss_korrektur
 kassenabschluss_zaehlung
+loeschprotokoll
 monatsabschluss
 preisliste_beendung
 preisliste_position

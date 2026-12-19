@@ -8,11 +8,11 @@
 // belegt nichts (Ruling R160).
 //
 //   (a)  das echte Paar — keine Befunde
-//   (a2) der Parser liest die echte Sechzehnermenge aus 080
+//   (a2) der Parser liest die echte Siebzehnermenge aus 080
 //   (a3) DER ANKER: Literale ausserhalb des erwartet-Blocks zaehlen NICHT mit
 //   (a4) fehlt der erwartet-Block, ist das eine Vorbedingung und kein Befund
 //   (a5) ein Kommentar, der den Blockanfang zitiert, gilt nicht als Block
-//   (b)  DER FALL: eine siebzehnte Buchungstabelle, die im Dokument fehlt
+//   (b)  DER FALL: eine achtzehnte Buchungstabelle, die im Dokument fehlt
 //   (c)  das Dokument nennt eine Tabelle, die keinen Trigger mehr traegt
 //   (d)  ein Lueckenverweis im Text ohne Eintrag im Register
 //   (e)  ein Registereintrag ohne Frage im Katalog
@@ -39,11 +39,11 @@ const PROBE = join(WURZEL, 'supabase', 'tests', '080_unveraenderlichkeit.sql')
 const DOKUMENT = join(WURZEL, 'docs', 'verfahrensdokumentation.md')
 const KATALOG = join(WURZEL, 'docs', 'fragen-steuerberater.md')
 
-const DIE_SECHZEHN = [
+const DIE_SIEBZEHN = [
   'bargeld_bewegung', 'bestand_bewegung', 'bestandskorrektur', 'bon',
   'bon_position', 'inventur', 'inventur_position', 'kassenabschluss',
   'kassenabschluss_korrektur', 'kassenabschluss_zaehlung', 'kasseneroeffnung',
-  'monatsabschluss', 'preisliste_beendung', 'preisliste_position', 'wareneingang',
+  'loeschprotokoll', 'monatsabschluss', 'preisliste_beendung', 'preisliste_position', 'wareneingang',
   'wareneingang_position',
 ]
 
@@ -62,8 +62,8 @@ test('(a) das echte Paar traegt keine Befunde', () => {
   assert.deepEqual(befunde, [], befunde.map((b) => b.satz).join('\n'))
 })
 
-test('(a2) die Datenbankprobe fuehrt genau die sechzehn Tabellen', () => {
-  assert.deepEqual(tabellenAusDatenbankprobe(readFileSync(PROBE, 'utf8')), DIE_SECHZEHN)
+test('(a2) die Datenbankprobe fuehrt genau die siebzehn Tabellen', () => {
+  assert.deepEqual(tabellenAusDatenbankprobe(readFileSync(PROBE, 'utf8')), DIE_SIEBZEHN)
 })
 
 test('(a3) Literale ausserhalb des erwartet-Blocks zaehlen NICHT mit', () => {
