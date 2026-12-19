@@ -49,7 +49,9 @@ returns jsonb language sql as $f$
   select antwort::jsonb from befund where schluessel = p_schluessel
 $f$;
 
--- Zwei Protokollzeilen mit verschiedenem Zeitpunkt, Anna als Person.
+-- Zwei Protokollzeilen mit verschiedenem Zeitpunkt, Anna als Person. Die neue
+-- steht bei now(), dem Beginn dieser Transaktion: jede festgeschriebene echte
+-- Zeile (auch aus einer Handprobe kurz davor) ist aelter.
 insert into public.loeschprotokoll
   (art, eintrag_id, geloescht_von, geloescht_am, begruendung, bezeichnung, auswirkung)
 select 'einkauf', '00000000-0000-4000-8000-000000004641'::uuid, p.id,
@@ -58,7 +60,7 @@ select 'einkauf', '00000000-0000-4000-8000-000000004641'::uuid, p.id,
 insert into public.loeschprotokoll
   (art, eintrag_id, geloescht_von, geloescht_am, begruendung, bezeichnung, auswirkung)
 select 'inventur', '00000000-0000-4000-8000-000000004642'::uuid, p.id,
-       now() - interval '1 hour', 'Probe neu', 'zzz-test-464 neu', '{}'::jsonb
+       now(), 'Probe neu', 'zzz-test-464 neu', '{}'::jsonb
   from profil p where p.name = 'anna';
 
 -- Als benutzer und verwalter (Anna wird in der Transaktion umgestellt).

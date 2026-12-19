@@ -110,6 +110,8 @@ alter table public.kassenabschluss_zaehlung  disable trigger kassenabschluss_zae
 alter table public.kassenabschluss           disable trigger kassenabschluss_unveraenderlich;
 alter table public.kasseneroeffnung          disable trigger kasseneroeffnung_unveraenderlich;
 alter table public.monatsabschluss           disable trigger monatsabschluss_unveraenderlich;
+alter table public.bon                       disable trigger bon_unveraenderlich;
+alter table public.bargeld_bewegung          disable trigger bargeld_bewegung_unveraenderlich;
 
 delete from public.kassenabschluss_korrektur;
 delete from public.kassenabschluss_zaehlung;
@@ -117,11 +119,20 @@ delete from public.kassenabschluss;
 delete from public.kasseneroeffnung;
 delete from public.monatsabschluss;
 
+-- Regel 3 liest alle Bons und Geldeintraege. Nachgetragene Zeilen aus dev
+-- (etwa aus einer Handprobe) wuerden sonst A2, A3, A6 und A7 sperren, im
+-- gleitenden Fenster ohne Codeaenderung. Die eigenen Zeilen fuer A4 und A5
+-- entstehen danach und bleiben wirksam.
+update public.bon set nachtraeglich = false where nachtraeglich;
+update public.bargeld_bewegung set nachtraeglich = false where nachtraeglich;
+
 alter table public.kassenabschluss_korrektur enable trigger kassenabschluss_korrektur_unveraenderlich;
 alter table public.kassenabschluss_zaehlung  enable trigger kassenabschluss_zaehlung_unveraenderlich;
 alter table public.kassenabschluss           enable trigger kassenabschluss_unveraenderlich;
 alter table public.kasseneroeffnung          enable trigger kasseneroeffnung_unveraenderlich;
 alter table public.monatsabschluss           enable trigger monatsabschluss_unveraenderlich;
+alter table public.bon                       enable trigger bon_unveraenderlich;
+alter table public.bargeld_bewegung          enable trigger bargeld_bewegung_unveraenderlich;
 
 -- ---------------------------------------------------------------------------
 -- Aufbau, alles direkt als Eigentuemer
