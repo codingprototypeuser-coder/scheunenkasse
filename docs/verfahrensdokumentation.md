@@ -67,7 +67,7 @@ nicht. Welche Frist das ist, ist offen — siehe **L2**.
 | 0.1.34 | 17.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.2 und 3.3: Auf Entscheidung des Projektinhabers sind seit dem 17.12.2026 alle Buchungen vor dem 1.12.2026 aus der Datenbank entfernt (Spezifikation 3.85), weil es Test- und Probedaten waren, auch die Probebuchungen, von denen 2.2 bis hier sagte, sie blieben stehen. Der Bestand blieb über eine Anfangsbuchung zum 30.11.2026 erhalten, die Sperre gegen Ändern und Löschen gilt danach unverändert. |
 | 0.1.35 | 17.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.4: Seit der Bereinigung vom 17.12.2026 (Spezifikation 3.85) fehlen die Bonnummern 1 bis 15 des Jahres 2026; der erste verbliebene Bon trägt die Nummer 16. Die Lücke ist die Folge des Löschens und keine abgebrochene Buchung. |
 | 0.1.36 | 18.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 3.3: Auf Entscheidung des Projektinhabers ist am 18.12.2026 eine Inventur gelöscht, die zu einem Test gehörte und den Bestand nicht verändert hatte (Spezifikation 3.86). Die Testkorrektur davor blieb und ist durch eine Gegenbuchung zurückgenommen; die Sperre gegen Ändern und Löschen gilt danach unverändert. |
-| 0.1.37 | 19.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.2, 3.3 und 3.4: Auf Entscheidung des Projektinhabers sind am 19.12.2026 alle Bons und Kassenvorgänge bis zur Kasseneröffnung vom 19.12.2026, 18:35, aus der Datenbank entfernt (Spezifikation 3.88). Der Bestand blieb über eine Sammelkorrektur erhalten, Einkäufe, Inventuren und Bestandskorrekturen blieben. Die Bonnummern des Jahres 2026 beginnen neu bei 1; die Sperre gegen Ändern und Löschen gilt danach unverändert. |
+| 0.1.37 | 19.12.2026 | — (Entwurf) | **Änderung an der Systembeschreibung.** Kapitel 2.2, 3.3 und 3.4: Auf Entscheidung des Projektinhabers sind am 19.12.2026 alle Bons und Kassenvorgänge bis zur Kasseneröffnung vom 19.12.2026, 18:35, aus der Datenbank entfernt (Spezifikation 3.88). Der Bestand blieb über drei Sammelkorrekturen erhalten, Einkäufe, Inventuren und Bestandskorrekturen blieben. Die Bonnummern des Jahres 2026 beginnen neu bei 1; die Sperre gegen Ändern und Löschen gilt danach unverändert. |
 
 ### 0.3 Wie dieses Dokument zu lesen ist
 
@@ -260,9 +260,12 @@ Ausdruck unterschrieben und ein Datenbankabzug gezogen.
 > Nummern 16 bis 25, die beiden Abrechnungen vom 18.12. und 19.12.2026 (beide
 > mit dem Anlass „Probelauf“) samt Zählungen und Korrekturen, drei
 > Kasseneröffnungen und zwei Einlagen. Einkäufe, Inventuren und
-> Bestandskorrekturen blieben. Der Bestand blieb, wie er war: Eine
-> Sammelkorrektur vom 19.12.2026 fasst je Getränk zusammen, was die gelöschten
-> Bons aus dem Bestand genommen hatten (zusammen 304 Stück). Die Eröffnung von
+> Bestandskorrekturen blieben. Der Bestand blieb, wie er war: Drei
+> Sammelkorrekturen fassen je Getränk zusammen, was die gelöschten Bons aus
+> dem Bestand genommen hatten (zusammen 304 Stück). Es sind drei, weil die drei
+> Inventuren bleiben: Jede Menge steht weiter in dem Abschnitt zwischen zwei
+> Inventuren, in dem sie verkauft wurde (13.12., 18.12. und 19.12.2026), damit
+> jeder Inventurvergleich weiter aufgeht. Die Eröffnung von
 > 18:35, mit der die laufende Periode beginnt, und die Einlage von 18:34
 > blieben. Vor dem Löschen wurde eine Sicherung des Stands gezogen und
 > tabellenweise gegen die Zeilenzahlen geprüft: das Artefakt

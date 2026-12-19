@@ -44,11 +44,22 @@
 -- der Zahlen unten nicht mehr, und der Block aendert nichts.
 --
 -- DER BESTAND BLEIBT, WIE ER IST (Entscheidung des Inhabers). Die Bons haben
--- zusammen 304 Stueck aus dem Bestand genommen. Eine Sammelkorrektur fasst
--- ihre Bewegungen je Getraenk zusammen: ein Kopf in bestandskorrektur und je
--- Getraenk eine Bewegung vom Typ korrektur, beide eine Sekunde vor der
--- Eroeffnung, die bleibt. Sie traegt das Konto, das diese Eroeffnung gebucht
--- hat.
+-- zusammen 304 Stueck aus dem Bestand genommen. Sammelkorrekturen fassen ihre
+-- Bewegungen je Getraenk zusammen: ein Kopf in bestandskorrektur und je
+-- Getraenk eine Bewegung vom Typ korrektur. Sie tragen das Konto, das die
+-- Eroeffnung gebucht hat, die bleibt.
+--
+-- DREI SAMMELKORREKTUREN, NICHT EINE. Die drei Inventuren bleiben (17.12.,
+-- 18:34 und 18:37, und 18.12., 22:11), und jede haelt den Soll-Bestand ihres
+-- Zaehlzeitpunkts fest. inventur_vergleich rechnet je Fenster zwischen zwei
+-- Inventuren "Anfang plus Bewegungen"; laege die ganze Korrektur am 19.12.,
+-- ginge kein Fenster mehr auf, auch nicht das bis zur naechsten Inventur.
+-- Deshalb bleibt jede Menge in ihrem Abschnitt: je Abschnitt zwischen zwei
+-- Inventuren ein Kopf, datiert auf die letzte geloeschte Bewegung dieses
+-- Abschnitts. Gemessen am 19.12.2026: vor dem 17.12. 2 Stueck (2 Getraenke),
+-- zwischen 17.12. und 18.12. abends 298 Stueck (8 Getraenke), danach
+-- 4 Stueck (2 Getraenke). Mehr als ein Kopf je Abschnitt geht nicht
+-- (bestand_bewegung_je_korrektur_und_artikel), weniger traegt nicht.
 --
 -- DER ZAEHLER: bestand_bewegung_fortschreiben laeuft nur AFTER INSERT. Das
 -- Loeschen laesst artikel_bestand also stehen, die Sammelkorrektur zaehlte ihn
@@ -75,9 +86,12 @@ declare
     'e1c1fe7e-c6ac-4c56-a77c-8b188aeded98',
     'e61a8636-3167-4743-8318-f544cb11e804'
   ]::uuid[];
-  c_sammel_id  constant uuid := '09366a77-4bae-40b3-9e0e-efa34373ce70';
-  -- Eine Sekunde vor der Eroeffnung, die bleibt (18:35:50).
-  c_sammel_am  constant timestamptz := timestamptz '2026-12-19 18:35:49 Europe/Berlin';
+  -- Die Koepfe der Sammelkorrekturen, in der Reihenfolge der Abschnitte.
+  c_sammel_ids constant uuid[] := array[
+    '09366a77-4bae-40b3-9e0e-efa34373ce70',
+    '72b1d4cd-5873-499d-b3ae-3ed76b318579',
+    '2d93922f-30c8-4846-85e0-3dc6c394778b'
+  ]::uuid[];
   c_jahr       constant integer := 2026;
   c_letzte_nummer constant bigint := 25;
   -- Zeilenzahlen, gemessen am 19.12.2026 lesend in prod. Weicht eine ab, ist
@@ -93,7 +107,8 @@ declare
     "kasseneroeffnung": 3,
     "bargeld_bewegung": 2,
     "monatsabschluss": 0,
-    "sammelkorrektur": 8
+    "sammelkoepfe": 3,
+    "sammelkorrektur": 12
   }';
   -- Tabellen, deren Unveraenderlichkeitstrigger fuer das Loeschen weichen.
   -- monatsabschluss fehlt mit Absicht: Sie hat nichts zu loeschen.
@@ -155,11 +170,6 @@ begin
     raise exception 'Die laufende Kassenperiode beginnt nicht mit der erwarteten Eröffnung. Es wurde nichts gelöscht.'
       using errcode = 'SK090';
   end if;
-  if c_sammel_am >= v_von_vor then
-    raise exception 'Die Sammelkorrektur läge nicht vor der Eröffnung, die bleibt. Es wurde nichts gelöscht.'
-      using errcode = 'SK090';
-  end if;
-
   if not exists (select 1 from public.bargeld_bewegung where id = c_einlage) then
     raise exception 'Die Einlage, die bleiben soll, fehlt. Es wurde nichts gelöscht.'
       using errcode = 'SK090';
@@ -193,10 +203,43 @@ begin
 
   create temporary table leeren_kassenabschluss on commit drop as
     select id from public.kassenabschluss;
+  -- Der Abschnitt einer Bewegung: wie viele Inventuren vor ihr liegen. Die
+  -- Grenze ist gezaehlt_am, die Zeit der Bewegung erstellt_am, beides wie in
+  -- inventur_vergleich.
   create temporary table leeren_bewegung on commit drop as
-    select id, artikel_id, menge
-      from public.bestand_bewegung
-     where bon_id is not null;
+    select bb.id, bb.artikel_id, bb.menge, bb.erstellt_am,
+           (select count(*) from public.inventur i
+             where i.gezaehlt_am < bb.erstellt_am)::integer as abschnitt
+      from public.bestand_bewegung bb
+     where bb.bon_id is not null;
+
+  -- inventur_vergleich nimmt das Fenster offen; eine Bewegung genau auf einer
+  -- Grenze gehoerte zu keinem Abschnitt.
+  if exists (select 1 from leeren_bewegung lb
+               join public.inventur i on i.gezaehlt_am = lb.erstellt_am) then
+    raise exception 'Eine Bewegung eines Bons liegt genau auf dem Zeitpunkt einer Inventur. Es wurde nichts gelöscht.'
+      using errcode = 'SK090';
+  end if;
+
+  -- Je Abschnitt ein Kopf, datiert auf seine letzte geloeschte Bewegung: Der
+  -- Zeitpunkt liegt damit sicher im Abschnitt.
+  create temporary table leeren_sammel on commit drop as
+    select a.abschnitt,
+           c_sammel_ids[row_number() over (order by a.abschnitt)] as id,
+           a.am
+      from (select abschnitt, max(erstellt_am) as am
+              from leeren_bewegung
+             group by abschnitt) a;
+
+  select count(*) into v_n from leeren_sammel where id is not null;
+  if v_n <> (c_erwartet ->> 'sammelkoepfe')::integer
+     or exists (select 1 from leeren_sammel where id is null) then
+    raise exception 'Sammelkorrekturen: % statt % Abschnitte. Es wurde nichts gelöscht.', v_n, c_erwartet ->> 'sammelkoepfe' using errcode = 'SK090';
+  end if;
+  if exists (select 1 from leeren_sammel where am >= v_von_vor) then
+    raise exception 'Eine Sammelkorrektur läge nicht vor der Eröffnung, die bleibt. Es wurde nichts gelöscht.'
+      using errcode = 'SK090';
+  end if;
 
   -- -------------------------------------------------------------------------
   -- 3. Trigger sichtbar entfernen.
@@ -299,26 +342,34 @@ begin
   end if;
 
   -- -------------------------------------------------------------------------
-  -- 6. Sammelkorrektur, dann den Zaehler des Bestands zurueckstellen.
+  -- 6. Sammelkorrekturen, dann den Zaehler des Bestands zurueckstellen.
   -- -------------------------------------------------------------------------
 
   insert into public.bestandskorrektur (id, nutzer_id, kommentar, erstellt_am)
-  values (c_sammel_id, v_nutzer,
-          'Die Bons bis zum 19.12.2026 wurden gelöscht. Diese Buchung hält den Bestand, wie er war.',
-          c_sammel_am);
+  select s.id, v_nutzer,
+         'Die Bons bis zum 19.12.2026 wurden gelöscht. Diese Buchung hält den Bestand, wie er war.',
+         s.am
+    from leeren_sammel s;
 
   insert into public.bestand_bewegung (artikel_id, menge, typ, bestandskorrektur_id, nutzer_id, erstellt_am)
-  select lb.artikel_id, lb.summe, 'korrektur'::public.bestand_typ, c_sammel_id, v_nutzer, c_sammel_am
-    from (select artikel_id, sum(menge)::integer as summe
-            from leeren_bewegung
-           group by artikel_id) lb
-   where lb.summe <> 0;
+  select lb.artikel_id, sum(lb.menge)::integer, 'korrektur'::public.bestand_typ, s.id, v_nutzer, s.am
+    from leeren_bewegung lb
+    join leeren_sammel s on s.abschnitt = lb.abschnitt
+   group by lb.artikel_id, s.id, s.am
+  having sum(lb.menge) <> 0;
   get diagnostics v_n = row_count;
   if v_n <> (c_erwartet ->> 'sammelkorrektur')::integer then
-    raise exception 'Sammelkorrektur: % statt % Getränke. Es wurde nichts gelöscht.', v_n, c_erwartet ->> 'sammelkorrektur' using errcode = 'SK090';
+    raise exception 'Sammelkorrekturen: % statt % Zeilen. Es wurde nichts gelöscht.', v_n, c_erwartet ->> 'sammelkorrektur' using errcode = 'SK090';
+  end if;
+  -- Ein Kopf ohne Zeile staende als leere Korrektur in der Liste.
+  if exists (select 1 from leeren_sammel s
+              where not exists (select 1 from public.bestand_bewegung bb
+                                 where bb.bestandskorrektur_id = s.id)) then
+    raise exception 'Eine Sammelkorrektur hätte keine Zeile. Es wurde nichts gelöscht.'
+      using errcode = 'SK090';
   end if;
 
-  -- Der Fortschreibungstrigger hat die Sammelkorrektur eben vom Zaehler
+  -- Der Fortschreibungstrigger hat die Sammelkorrekturen eben vom Zaehler
   -- abgezogen, das Loeschen davor aber nichts zurueckgegeben.
   update public.artikel_bestand ab
      set menge = v.menge
@@ -393,7 +444,25 @@ begin
       using errcode = 'SK090';
   end if;
 
-  raise notice 'Bons und Kasse: geleert, Sammelkorrektur für % Getränke gebucht.',
-    (select count(*) from public.bestand_bewegung where bestandskorrektur_id = c_sammel_id);
+  -- Je Inventur: Was vor ihr geloescht wurde, steht vor ihr als Korrektur.
+  -- Daran haengt, dass jeder Inventurvergleich weiter aufgeht.
+  if exists (
+    select 1
+      from public.inventur i
+      cross join (select distinct artikel_id from leeren_bewegung) a
+     where coalesce((select sum(lb.menge) from leeren_bewegung lb
+                      where lb.artikel_id = a.artikel_id and lb.erstellt_am < i.gezaehlt_am), 0)
+           <>
+           coalesce((select sum(bb.menge) from public.bestand_bewegung bb
+                      where bb.artikel_id = a.artikel_id
+                        and bb.bestandskorrektur_id = any (c_sammel_ids)
+                        and bb.erstellt_am < i.gezaehlt_am), 0)) then
+    raise exception 'Eine Sammelkorrektur liegt nicht im Abschnitt ihrer Bons. Es wurde nichts gelöscht.'
+      using errcode = 'SK090';
+  end if;
+
+  raise notice 'Bons und Kasse: geleert, % Sammelkorrekturen mit % Zeilen gebucht.',
+    (select count(*) from public.bestandskorrektur where id = any (c_sammel_ids)),
+    (select count(*) from public.bestand_bewegung where bestandskorrektur_id = any (c_sammel_ids));
 end
 $leeren$;
