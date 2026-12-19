@@ -28,6 +28,10 @@ describe('HILFE', () => {
     expect(Object.keys(HILFE).sort()).toEqual([...erwartet].sort())
   })
 
+  it('zeigt „Gelöschte Einträge“ nur ab Admin', () => {
+    expect(alleMenuepunkte().find((p) => p.kennung === 'geloescht')?.ab).toBe('admin')
+  })
+
   it('hat keinen Abschnitt ohne Menuepunkt', () => {
     // Die Gegenrichtung zum Fall darueber, und die, die der Typpruefer NICHT
     // sieht: Faellt ein Punkt aus NAVIGATION, bliebe sein Abschnitt hier

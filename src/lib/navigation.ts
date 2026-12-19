@@ -38,6 +38,7 @@ export type Punktkennung =
   | 'wochenuebersicht'
   | 'monatsabschluss'
   | 'bons'
+  | 'geloescht'
   | 'nutzer'
   | 'hilfe'
 
@@ -130,6 +131,13 @@ export const NAVIGATION: readonly Navigationseintrag[] = [
         ab: AB_VERWALTER,
       },
       { art: 'punkt', kennung: 'bons', zu: '/verwaltung/bons', text: 'Bons', ab: AB_VERWALTER },
+      {
+        art: 'punkt',
+        kennung: 'geloescht',
+        zu: '/verwaltung/geloescht',
+        text: 'Gelöschte Einträge',
+        ab: 'admin',
+      },
     ],
   },
   { art: 'punkt', kennung: 'nutzer', zu: '/verwaltung/nutzer', text: 'Nutzer', ab: 'admin' },

@@ -125,6 +125,22 @@ describe('sichtbareNavigation', () => {
     expect(punkt?.ab).toBe('verwalter')
   })
 
+  it('zeigt „Gelöschte Einträge“ als letzten Punkt der „Berichte“ nur der Adminin', () => {
+    const berichte = (rolle: Rolle) =>
+      sichtbareNavigation(darfAls(rolle)).find((eintrag) => eintrag.art === 'gruppe' && eintrag.kennung === 'berichte')
+
+    const alsAdmin = berichte('admin')
+    expect(alsAdmin?.art === 'gruppe' && alsAdmin.punkte.map((punkt) => punkt.kennung)).toEqual([
+      'auswertungen',
+      'wochenuebersicht',
+      'monatsabschluss',
+      'bons',
+      'geloescht',
+    ])
+    const alsVerwalter = berichte('verwalter')
+    expect(alsVerwalter?.art === 'gruppe' && alsVerwalter.punkte.map((punkt) => punkt.kennung)).not.toContain('geloescht')
+  })
+
   it('zeigt „Nutzer" erst der Adminin, und dann vor der Hilfe', () => {
     const alsVerwalterin = alleMenuepunkte(sichtbareNavigation(darfAls('verwalter')))
     const alsAdminin = alleMenuepunkte(sichtbareNavigation(darfAls('admin')))
@@ -155,7 +171,7 @@ describe('NAVIGATION', () => {
     // zwei Elemente mit derselben id.
     expect(new Set(pfade).size).toBe(pfade.length)
     expect(new Set(kennungen).size).toBe(kennungen.length)
-    expect(punkte).toHaveLength(16)
+    expect(punkte).toHaveLength(17)
   })
 
   it('traegt an jedem Verwaltungspunkt eine ausdrueckliche Mindestrolle', () => {

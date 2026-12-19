@@ -125,6 +125,9 @@ const GRUPPEN: Record<string, string[]> = {
  */
 const DIREKT_VOR_GRUPPEN = ['Einkauf']
 
+/** Nur fuer Admins (Spez 3.89): letzter Punkt der Gruppe „Berichte“, nach „Bons“. */
+const ADMIN_IN_BERICHTE = ['Gelöschte Einträge']
+
 /** Nur fuer Admins (Etappe 13): die Nutzerverwaltung (F-03), als direkter Punkt. */
 const ADMINPUNKTE = ['Nutzer']
 
@@ -283,12 +286,13 @@ describe('Navigation der Shell', () => {
   // Der Fall, der die ORDNUNG in der Navigation traegt (M7): Mit `===` statt
   // `>=` saehe eine Adminin die Verwaltung nicht mehr, und die beiden Faelle
   // darueber blieben trotzdem gruen. Seit Etappe 13 kommt „Nutzer" dazu.
-  it('zeigt einer Adminin alle elf Verwaltungspunkte und dazu „Nutzer"', () => {
+  it('zeigt einer Adminin alle elf Verwaltungspunkte, dazu „Gelöschte Einträge“ und „Nutzer"', () => {
     baue({ ...ANNA, rolle: 'admin' })
 
     expect(sichtbareVerwaltungspunkte()).toEqual([
       ...DIREKT_VOR_GRUPPEN,
       ...Object.values(GRUPPEN).flat(),
+      ...ADMIN_IN_BERICHTE,
       ...ADMINPUNKTE,
     ])
     expect(screen.getByRole('link', { name: 'Nutzer' }).getAttribute('href')).toBe('/verwaltung/nutzer')

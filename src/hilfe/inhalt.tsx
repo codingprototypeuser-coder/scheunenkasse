@@ -591,7 +591,7 @@ export const HILFE = {
       </p>
     ),
     werZusatz:
-      'Eine Abrechnung bestätigen dürfen nur Verwalter und Admin. Korrigieren kann sie nur ein Admin, und die Korrektur wird daneben festgehalten.',
+      'Eine Abrechnung bestätigen dürfen nur Verwalter und Admin. Korrigieren kann sie nur ein Admin, und die Korrektur wird daneben festgehalten. Löschen kann sie nur ein Admin, solange sie die jüngste ist.',
     soGehtEs: (
       <ol>
         <li>
@@ -609,7 +609,7 @@ export const HILFE = {
         </li>
         <li>
           „Kasse abrechnen“: Geld zählen, „Abrechnen“, „Ja, abrechnen“. Gebucht
-          ist die Abrechnung unveränderlich.
+          lässt sich die Abrechnung nur noch korrigieren oder als jüngste löschen.
         </li>
       </ol>
     ),
@@ -781,6 +781,7 @@ export const HILFE = {
   },
   einkauf: {
     wozu: <p>Einkäufe erfassen: Ein gespeicherter Einkauf erhöht den Bestand.</p>,
+    werZusatz: 'Löschen kann nur ein Admin.',
     soGehtEs: (
       <ol>
         <li>„Neu“ antippen, „Geschäft“ und „Einkaufsdatum“ wählen.</li>
@@ -812,8 +813,9 @@ export const HILFE = {
     gutZuWissen: (
       <ul>
         <li>
-          Ein gespeicherter Einkauf ist unveränderlich; Fehler werden über „Nachzählen“
-          und die Pflege des Getränks richtiggestellt.
+          Ein gespeicherter Einkauf lässt sich nicht ändern; Fehler werden über „Nachzählen“
+          und die Pflege des Getränks richtiggestellt, ein falscher Einkauf lässt sich
+          von einem Admin löschen.
         </li>
         <li>
           Ist das Lesen per KI eingeschaltet, wird das Foto zum Lesen an einen KI-Dienst
@@ -882,6 +884,7 @@ export const HILFE = {
         Das ganze Lager zählen; für einzelne Getränke reicht Nachzählen.
       </p>
     ),
+    werZusatz: 'Löschen kann nur ein Admin.',
     soGehtEs: (
       <ol>
         <li>
@@ -1076,6 +1079,53 @@ export const HILFE = {
         <li>Der Klick auf eine der beiden Antworten ist die Bestätigung, es folgt keine weitere Rückfrage.</li>
         <li>Zurückgenommen wird immer der ganze Bon, nie einzelne Getränke.</li>
         <li>Ein Rücknahme-Bon lässt sich selbst nicht zurücknehmen.</li>
+      </ul>
+    ),
+  },
+
+  geloescht: {
+    wozu: (
+      <p>
+        Wer wann welche Abrechnung, Inventur oder welchen Einkauf gelöscht hat,
+        und warum.
+      </p>
+    ),
+    soGehtEs: (
+      <ol>
+        <li>
+          Den Eintrag öffnen und „Löschen“ tippen: bei einer Abrechnung im
+          Detail, bei Inventur und Einkauf auf der Detailseite.
+        </li>
+        <li>
+          Die Übersicht zeigt vorher, was sich ändert. Unter „Begründung
+          (Pflicht)“ den Grund eintragen, dann „Endgültig löschen“.
+        </li>
+        <li>Hier steht danach, wer was gelöscht hat und warum.</li>
+      </ol>
+    ),
+    beispiel: (
+      <p>
+        Ein Einkauf wurde doppelt gespeichert: Den zweiten öffnen, „Löschen“
+        tippen, als Begründung „Doppelt erfasst“ eintragen und „Endgültig
+        löschen“. Der Bestand sinkt wieder um die Menge dieses Einkaufs.
+      </p>
+    ),
+    gutZuWissen: (
+      <ul>
+        <li>
+          Zuerst das Spätere: Von den Abrechnungen lässt sich nur die jüngste
+          löschen, bei Inventur und Einkauf gilt es, bis ein Getränk danach neu
+          gezählt oder berichtigt wurde.
+        </li>
+        <li>
+          Eine Abrechnung bleibt endgültig, wenn für ihren Zeitraum nachgetragen
+          wurde.
+        </li>
+        <li>
+          Wurde danach nachgezählt und der Bestand stimmte, steht er nach dem
+          Löschen anders als gezählt.
+        </li>
+        <li>Der Einkaufspreis ganzer Flaschen bleibt auch nach dem Löschen eines Einkaufs.</li>
       </ul>
     ),
   },

@@ -138,6 +138,13 @@ describe('Hilfeseite', () => {
     expect(abschnitte()).not.toContain('Nutzer')
   })
 
+  it('zeigt einer Verwalterin „Gelöschte Einträge“ nicht', () => {
+    baue('verwalter')
+
+    expect(abschnitte()).not.toContain('Gelöschte Einträge')
+    expect(document.getElementById('geloescht')).toBeNull()
+  })
+
   it('zeigt einer Adminin „Nutzer"', () => {
     baue('admin')
 
@@ -189,6 +196,7 @@ describe('Hilfeseite', () => {
       'Wochenübersicht',
       'Monatsabrechnung',
       'Bons',
+      'Gelöschte Einträge',
       'Nutzer',
       'Begriffe',
       'Was ist neu',
