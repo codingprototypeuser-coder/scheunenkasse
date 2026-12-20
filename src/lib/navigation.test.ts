@@ -218,8 +218,8 @@ describe('istUnter', () => {
 describe('Schnellfelder', () => {
   it('zeigt ohne Mindestrolle nur die vier Felder fuer jede Person', () => {
     expect(sichtbareSchnellfelder(() => false).map((f) => f.kennung)).toEqual([
-      'geld',
       'kasse',
+      'geld',
       'tresor',
       'bruch',
     ])
@@ -227,12 +227,12 @@ describe('Schnellfelder', () => {
 
   it('zeigt mit Rolle alle sechs in Tabellenreihenfolge', () => {
     expect(sichtbareSchnellfelder(() => true).map((f) => f.kennung)).toEqual([
-      'geld',
       'kasse',
+      'lieferung',
+      'geld',
       'tresor',
       'bruch',
       'festpreise',
-      'lieferung',
     ])
   })
 

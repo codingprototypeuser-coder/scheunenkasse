@@ -227,14 +227,15 @@ export interface Schnellfeld {
 }
 
 export const SCHNELL: readonly Schnellfeld[] = [
-  // Ein Feld fuer beide Richtungen, wortgleich mit Knopf und Dialog der
-  // Abrechnung (3.91); bis dahin zwei Felder, die denselben Dialog oeffneten.
-  { kennung: 'geld', zu: '/abschluss?aktion=geld', text: 'Geld ein- oder austragen' },
+  // Die Kasse zuerst, direkt danach „Einkauf erfassen“ (3.92); wer es nicht
+  // sehen darf, bekommt das Geldfeld an zweiter Stelle. Das Geldfeld gilt fuer
+  // beide Richtungen, wortgleich mit Knopf und Dialog der Abrechnung (3.91).
   { kennung: 'kasse', zu: '/', text: 'Kasse' },
+  { kennung: 'lieferung', zu: '/verwaltung/einkauf/neu', text: 'Einkauf erfassen', ab: AB_VERWALTER },
+  { kennung: 'geld', zu: '/abschluss?aktion=geld', text: 'Geld ein- oder austragen' },
   { kennung: 'tresor', zu: '/abschluss?aktion=tresor', text: 'Geld in den Tresor geben' },
   { kennung: 'bruch', zu: '/bestand?aktion=bruch', text: 'Bruch eintragen' },
   { kennung: 'festpreise', zu: '/?aktion=festpreise', text: 'Festpreise', ab: AB_VERWALTER },
-  { kennung: 'lieferung', zu: '/verwaltung/einkauf/neu', text: 'Einkauf erfassen', ab: AB_VERWALTER },
 ]
 
 /**

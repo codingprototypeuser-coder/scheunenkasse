@@ -35,7 +35,9 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "„Kasse“ steht unter „Schnell“ im Menü jetzt an erster Stelle, für Verwalter und Admin direkt gefolgt von „Einkauf erfassen“."
+  ],
   "versionen": [
     {
       "version": "1.12.0",

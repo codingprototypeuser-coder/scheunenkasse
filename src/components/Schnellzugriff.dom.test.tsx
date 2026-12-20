@@ -26,8 +26,8 @@ describe('Schnellzugriff', () => {
     const links = within(screen.getByRole('list', { name: 'Schnell' })).getAllByRole('link')
 
     expect(links.map((link) => link.textContent)).toEqual([
-      'Geld ein- oder austragen',
       'Kasse',
+      'Geld ein- oder austragen',
       'Geld in den Tresor geben',
       'Bruch eintragen',
     ])
