@@ -271,16 +271,11 @@ interface Eroeffnungsentwurf {
   erneut: boolean
 }
 
-/**
- * Die Art ist vorwaehlbar, weil die Schnellfelder „Geld eingelegt“ und „Geld
- * entnommen“ (3.19) den Dialog mit IHRER Art oeffnen. Der eigene Knopf der
- * Seite bleibt bei der Vorgabe.
- */
-function neuerBargeldentwurf(typ: 'einlage' | 'entnahme' = 'einlage'): Bargeldentwurf {
+function neuerBargeldentwurf(): Bargeldentwurf {
   const jetzt = alsEingabewert(geraetezeitJetzt())
   return {
     kennung: neueKennung(),
-    typ,
+    typ: 'einlage',
     betrag: '',
     betragFehler: null,
     kommentar: '',
@@ -292,8 +287,7 @@ function neuerBargeldentwurf(typ: 'einlage' | 'entnahme' = 'einlage'): Bargelden
 
 /** Die Werte von `?aktion=`, die diese Seite kennt (src/lib/navigation.ts). */
 const AKTIONEN = [
-  'geld-eingelegt',
-  'geld-entnommen',
+  'geld',
   'tresor',
 ] as const satisfies readonly Schnellkennung[]
 type Aktion = (typeof AKTIONEN)[number]
@@ -585,12 +579,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     setEroeffnung(neuerEroeffnungsentwurf(erneut))
   }
 
-  function oeffneBargeld(typ?: 'einlage' | 'entnahme') {
+  function oeffneBargeld() {
     if (arbeitet) return
     setBargeldFehler(null)
     setTresorWarnung(null)
     setSchonGebucht(null)
-    setEntwurf(neuerBargeldentwurf(typ))
+    setEntwurf(neuerBargeldentwurf())
   }
 
   function oeffneTresor() {
@@ -603,7 +597,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
   /*
    * SCHNELLZUGRIFF AUS DEM MENUE (3.19). Ein Link wie
-   * `/abschluss?aktion=geld-entnommen` oeffnet den Dialog — aber erst, wenn
+   * `/abschluss?aktion=geld` oeffnet den Dialog — aber erst, wenn
    * die Seite steht: Zeitraum und Bargeld geladen, nichts laeuft nach, und
    * der Zeitraum stammt aus einem Durchlauf NACH dem Klick. Wer schon auf der
    * Seite war, sieht sonst einen Dialog ueber einem Stand, der aelter ist als
@@ -714,8 +708,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         eroeffnung !== null ||
         frageAbschluss
       if (hatPeriode && !andererDialogOffen) {
-        if (wunsch.aktion === 'geld-eingelegt') oeffneBargeld('einlage')
-        else if (wunsch.aktion === 'geld-entnommen') oeffneBargeld('entnahme')
+        if (wunsch.aktion === 'geld') oeffneBargeld()
         else oeffneTresor()
       }
     }
@@ -1340,7 +1333,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               <Knopf
                 className="min-h-touch-kasse"
                 aria-busy={arbeitet || undefined}
-                onClick={() => oeffneBargeld()}
+                onClick={oeffneBargeld}
               >
                 Geld ein- oder austragen
               </Knopf>

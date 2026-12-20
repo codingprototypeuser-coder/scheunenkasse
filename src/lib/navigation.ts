@@ -206,12 +206,13 @@ export function alleMenuepunkte(
 
 /**
  * Die Schnellfelder: sechs Handgriffe, die der Abend am haeufigsten braucht
- * und die sonst zwei Seiten tief liegen. Jedes Feld ist ein Sprungziel mit dem
- * Suchparameter `aktion`; die Zielseite oeffnet danach ihren Dialog (useAktion).
+ * und die sonst zwei Seiten tief liegen. Jedes Feld ist ein Sprungziel, meist
+ * mit dem Suchparameter `aktion`; die Zielseite oeffnet danach ihren Dialog
+ * (useAktion). „Kasse“ und „Einkauf erfassen“ fuehren ohne ihn auf die Seite.
  */
 export type Schnellkennung =
-  | 'geld-eingelegt'
-  | 'geld-entnommen'
+  | 'geld'
+  | 'kasse'
   | 'tresor'
   | 'bruch'
   | 'festpreise'
@@ -226,8 +227,10 @@ export interface Schnellfeld {
 }
 
 export const SCHNELL: readonly Schnellfeld[] = [
-  { kennung: 'geld-eingelegt', zu: '/abschluss?aktion=geld-eingelegt', text: 'Geld eingelegt' },
-  { kennung: 'geld-entnommen', zu: '/abschluss?aktion=geld-entnommen', text: 'Geld entnommen' },
+  // Ein Feld fuer beide Richtungen, wortgleich mit Knopf und Dialog der
+  // Abrechnung (3.91); bis dahin zwei Felder, die denselben Dialog oeffneten.
+  { kennung: 'geld', zu: '/abschluss?aktion=geld', text: 'Geld ein- oder austragen' },
+  { kennung: 'kasse', zu: '/', text: 'Kasse' },
   { kennung: 'tresor', zu: '/abschluss?aktion=tresor', text: 'Geld in den Tresor geben' },
   { kennung: 'bruch', zu: '/bestand?aktion=bruch', text: 'Bruch eintragen' },
   { kennung: 'festpreise', zu: '/?aktion=festpreise', text: 'Festpreise', ab: AB_VERWALTER },

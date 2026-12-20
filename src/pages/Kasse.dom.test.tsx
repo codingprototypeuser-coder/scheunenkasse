@@ -3046,7 +3046,13 @@ describe('Kasse in der Shell: offener Bon (3.19)', () => {
 
     // Das Aufraeumen des Effekts beim Abhaengen: Ohne es fragte die Shell auf
     // /bestand mit dem Satz eines Bons nach, den es nicht mehr gibt.
-    fireEvent.click(navigation().getByRole('link', { name: 'Kasse' }))
+    // Der Menuepunkt, nicht das gleichnamige Schnellfeld (3.91).
+    const schnell = navigation().getByRole('list', { name: 'Schnell' })
+    const kasse = navigation()
+      .getAllByRole('link', { name: 'Kasse' })
+      .find((link) => !schnell.contains(link))
+    if (kasse === undefined) throw new Error('Menuepunkt „Kasse“ fehlt')
+    fireEvent.click(kasse)
     expect(verlassenDialog()).toBeNull()
     await warteAufKacheln()
     expect(router.ort).toBe('/')

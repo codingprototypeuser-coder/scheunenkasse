@@ -3109,30 +3109,32 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
     return halt
   }
 
-  it('oeffnet aus ?aktion=geld-entnommen den Geld-Dialog mit „Geld entnommen“ und Zweck', async () => {
-    await baueMitPeriode(LAUFENDE_PERIODE, [], 'benutzer', ['/abschluss?aktion=geld-entnommen'])
+  it('oeffnet aus ?aktion=geld den Geld-Dialog wie der eigene Knopf der Seite', async () => {
+    await baueMitPeriode(LAUFENDE_PERIODE, [], 'benutzer', ['/abschluss?aktion=geld'])
 
+    // Ein Feld fuer beide Richtungen (3.91): dieselbe Vorgabe wie der Knopf,
+    // beide Arten waehlbar.
     const dialog = await screen.findByRole('dialog', { name: BARGELD_TITEL })
     const drin = within(dialog)
-    expect(drin.getByRole('button', { name: 'Geld entnommen' }).getAttribute('aria-pressed')).toBe('true')
-    expect(drin.getByRole('button', { name: 'Geld eingelegt' }).getAttribute('aria-pressed')).toBe('false')
-    expect(drin.getByRole('group', { name: 'Zweck' })).toBeDefined()
+    expect(drin.getByRole('button', { name: 'Geld eingelegt' }).getAttribute('aria-pressed')).toBe('true')
+    expect(drin.getByRole('button', { name: 'Geld entnommen' }).getAttribute('aria-pressed')).toBe('false')
     await waitFor(() => expect(router.ort).toBe('/abschluss'))
     // Beim ersten Ladevorgang genuegt dieser: kein zusaetzliches Nachladen.
     expect(ladePeriode).toHaveBeenCalledTimes(1)
     expect(ladeBargeld).toHaveBeenCalledTimes(1)
   })
 
-  it('oeffnet aus ?aktion=geld-eingelegt den Geld-Dialog mit „Geld eingelegt“', async () => {
-    await baueMitPeriode(LAUFENDE_PERIODE, [], 'benutzer', ['/abschluss?aktion=geld-eingelegt'])
+  it.each(['geld-eingelegt', 'geld-entnommen'])(
+    'oeffnet aus der frueheren Adresse ?aktion=%s nichts',
+    async (alt) => {
+      await baueMitPeriode(LAUFENDE_PERIODE, [], 'benutzer', [`/abschluss?aktion=${alt}`])
 
-    const dialog = await screen.findByRole('dialog', { name: BARGELD_TITEL })
-    expect(
-      within(dialog).getByRole('button', { name: 'Geld eingelegt' }).getAttribute('aria-pressed'),
-    ).toBe('true')
-    expect(within(dialog).queryByRole('group', { name: 'Zweck' })).toBeNull()
-    await waitFor(() => expect(router.ort).toBe('/abschluss'))
-  })
+      expect(await screen.findByRole('button', { name: BARGELD_TITEL })).toBeDefined()
+      // Ein Durchlauf mehr: Ein erkannter Wunsch oeffnete spaetestens jetzt.
+      await act(async () => {})
+      expect(screen.queryByRole('dialog')).toBeNull()
+    },
+  )
 
   it('oeffnet aus ?aktion=tresor den Tresor-Dialog', async () => {
     await baueMitPeriode(LAUFENDE_PERIODE, [], 'benutzer', ['/abschluss?aktion=tresor'])
@@ -3159,7 +3161,7 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
     expect(ladePeriode).toHaveBeenCalledTimes(1)
     const halt = halteNaechstenZeitraum()
 
-    gehe('/abschluss?aktion=geld-entnommen')
+    gehe('/abschluss?aktion=geld')
 
     await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(ladeBargeld).toHaveBeenCalledTimes(2))
@@ -3169,7 +3171,7 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
     await act(async () => halt.loesen(LAUFENDE_PERIODE))
 
     const dialog = await screen.findByRole('dialog', { name: BARGELD_TITEL })
-    expect(within(dialog).getByRole('button', { name: 'Geld entnommen' }).getAttribute('aria-pressed')).toBe(
+    expect(within(dialog).getByRole('button', { name: 'Geld eingelegt' }).getAttribute('aria-pressed')).toBe(
       'true',
     )
   })
@@ -3179,7 +3181,7 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
     expect(await screen.findByRole('button', { name: BARGELD_TITEL })).toBeDefined()
     const halt = halteNaechstenZeitraum()
 
-    gehe('/abschluss?aktion=geld-entnommen')
+    gehe('/abschluss?aktion=geld')
     await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(router.ort).toBe('/abschluss'))
 
@@ -3213,10 +3215,10 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
     baue()
     expect(await screen.findByText('Der Zeitraum konnte nicht geladen werden')).toBeDefined()
 
-    gehe('/abschluss?aktion=geld-entnommen')
+    gehe('/abschluss?aktion=geld')
 
     const dialog = await screen.findByRole('dialog', { name: BARGELD_TITEL })
-    expect(within(dialog).getByRole('button', { name: 'Geld entnommen' }).getAttribute('aria-pressed')).toBe(
+    expect(within(dialog).getByRole('button', { name: 'Geld eingelegt' }).getAttribute('aria-pressed')).toBe(
       'true',
     )
     expect(ladePeriode).toHaveBeenCalledTimes(2)
@@ -3272,7 +3274,7 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
     expect(await screen.findByRole('button', { name: BARGELD_TITEL })).toBeDefined()
     const halt = halteNaechstenZeitraum()
 
-    gehe('/abschluss?aktion=geld-entnommen')
+    gehe('/abschluss?aktion=geld')
     await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(router.ort).toBe('/abschluss'))
 
@@ -3293,7 +3295,7 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
     await baueMitPeriode()
     expect(await screen.findByRole('button', { name: BARGELD_TITEL })).toBeDefined()
 
-    gehe('/abschluss?aktion=geld-entnommen')
+    gehe('/abschluss?aktion=geld')
     const dialog = await screen.findByRole('dialog', { name: BARGELD_TITEL })
     await waitFor(() => expect(router.ort).toBe('/abschluss'))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
@@ -3304,7 +3306,7 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
 
     expect(router.ort).toBe('/abschluss')
     // Haette `erledigt` einen Eintrag angelegt statt zu ersetzen, stuende
-    // hier wieder ?aktion=geld-entnommen, und die Seite laedt neu.
+    // hier wieder ?aktion=geld, und die Seite laedt neu.
     await act(async () => {})
     expect(vi.mocked(ladePeriode).mock.calls.length).toBe(aufrufe)
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -3336,7 +3338,7 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
     expect(await screen.findByRole('button', { name: BARGELD_TITEL })).toBeDefined()
 
     // Als Link gesucht: Im Dialog gibt es gleich einen Knopf desselben Namens.
-    fireEvent.click(screen.getByRole('link', { name: 'Geld entnommen' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Geld ein- oder austragen' }))
     const dialog = await screen.findByRole('dialog', { name: BARGELD_TITEL })
     await waitFor(() => expect(router.ort).toBe('/abschluss'))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
@@ -3359,7 +3361,7 @@ describe('Schnellzugriff aus dem Menü (3.19)', () => {
     expect(zeile).not.toBeNull()
     const halt = halteNaechstenZeitraum()
 
-    gehe('/abschluss?aktion=geld-entnommen')
+    gehe('/abschluss?aktion=geld')
     await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
     fireEvent.click(within(zeile as HTMLElement).getByRole('button', { name: DETAIL_OEFFNEN }))
     const detail = await screen.findByRole('dialog', { name: DETAIL_TITEL })

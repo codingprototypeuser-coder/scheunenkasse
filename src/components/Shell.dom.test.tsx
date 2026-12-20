@@ -183,6 +183,19 @@ function eintraegeDerLeiste() {
   }))
 }
 
+/**
+ * Der Menuepunkt „Kasse“. Seit 3.91 heisst auch ein Schnellfeld so; der Punkt
+ * ist der einzige Link dieses Namens ausserhalb der Liste „Schnell“.
+ */
+function kassenpunkt(): HTMLElement {
+  const schnell = screen.getByRole('list', { name: 'Schnell' })
+  const punkte = screen
+    .getAllByRole('link', { name: 'Kasse' })
+    .filter((link) => !schnell.contains(link))
+  expect(punkte).toHaveLength(1)
+  return punkte[0] as HTMLElement
+}
+
 function sichtbareVerwaltungspunkte() {
   // In MENUEREIHENFOLGE, so wie die Eintraege im <nav> stehen. Bis 3.17 kamen
   // erst die Punkte aller Gruppen und dann die direkten Links; das ging nur,
@@ -318,7 +331,7 @@ describe('Navigation der Shell', () => {
       .filter((punkt) => punkt.closest('ul[aria-labelledby]') === null)
       .map((punkt) => punkt.textContent)
     expect(beschriftungen.slice(0, 2)).toEqual(['Kasse', 'Bestand'])
-    expect(screen.getByRole('link', { name: 'Kasse' }).getAttribute('href')).toBe('/')
+    expect(kassenpunkt().getAttribute('href')).toBe('/')
   })
 
   // Was diesen Fall traegt, ist NICHT das `end` am Wurzelpfad: react-router
@@ -332,7 +345,7 @@ describe('Navigation der Shell', () => {
     expect(screen.getByRole('link', { name: 'Bestand' }).getAttribute('aria-current')).toBe(
       'page',
     )
-    expect(screen.getByRole('link', { name: 'Kasse' }).getAttribute('aria-current')).toBeNull()
+    expect(kassenpunkt().getAttribute('aria-current')).toBeNull()
   })
 
   it('fuehrt die Punkte auf ihre Routen', () => {
@@ -458,7 +471,7 @@ describe('Gruppen der Navigation', () => {
     baue({ ...ANNA, rolle: 'admin' })
 
     for (const element of [
-      screen.getByRole('link', { name: 'Kasse' }),
+      kassenpunkt(),
       screen.getByRole('button', { name: 'Getränke und Preise' }),
     ]) {
       expect(element.className).toMatch(/(^|\s)lg:px-2(\s|$)/)
@@ -966,7 +979,7 @@ describe('Rueckfrage vor dem Verlassen der Kasse', () => {
   it('fragt beim bereits aktiven Punkt nicht zurueck', () => {
     baue(ANNA, '/', SPERRSATZ)
 
-    fireEvent.click(screen.getByRole('link', { name: 'Kasse' }))
+    fireEvent.click(kassenpunkt())
 
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByText('Startseite')).toBeDefined()
@@ -1025,7 +1038,7 @@ describe('Block „Schnell“ in der Navigation', () => {
     baue({ ...ANNA, rolle: 'benutzer' })
 
     const liste = schnell()
-    const kasse = screen.getByRole('link', { name: 'Kasse' })
+    const kasse = kassenpunkt()
 
     expect(liste.compareDocumentPosition(kasse) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(liste).getAllByRole('link')).toHaveLength(4)
@@ -1048,10 +1061,10 @@ describe('Block „Schnell“ in der Navigation', () => {
     expect(screen.getByRole('button', { name: 'Menü' }).getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('fragt bei „Geld entnommen“ zurueck und fuehrt nach „Trotzdem verlassen“ dorthin', async () => {
+  it('fragt bei „Geld ein- oder austragen“ zurueck und fuehrt nach „Trotzdem verlassen“ dorthin', async () => {
     baue(ANNA, '/', SPERRSATZ)
 
-    fireEvent.click(within(schnell()).getByRole('link', { name: 'Geld entnommen' }))
+    fireEvent.click(within(schnell()).getByRole('link', { name: 'Geld ein- oder austragen' }))
 
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Kasse verlassen?')
     expect(screen.getByTestId('standort').textContent).toBe('/')
@@ -1059,8 +1072,27 @@ describe('Block „Schnell“ in der Navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Trotzdem verlassen' }))
 
     await vi.waitFor(() => {
-      expect(screen.getByTestId('standort').textContent).toBe('/abschluss?aktion=geld-entnommen')
+      expect(screen.getByTestId('standort').textContent).toBe('/abschluss?aktion=geld')
     })
+  })
+
+  it('fuehrt mit „Kasse“ ohne Parameter auf die Kasse', async () => {
+    baue(ANNA, '/bestand')
+
+    fireEvent.click(within(schnell()).getByRole('link', { name: 'Kasse' }))
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('standort').textContent).toBe('/')
+    })
+  })
+
+  it('fragt bei „Kasse“ auf der Kasse nicht zurueck, obwohl ein Sperrsatz steht', () => {
+    baue(ANNA, '/', SPERRSATZ)
+
+    fireEvent.click(within(schnell()).getByRole('link', { name: 'Kasse' }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByTestId('standort').textContent).toBe('/')
   })
 
   it('schliesst „Schnell“, sobald eine Gruppe oeffnet', () => {

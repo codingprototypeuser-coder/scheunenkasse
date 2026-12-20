@@ -11,14 +11,14 @@ import type { Schnellfeld, Schnellkennung } from '../lib/navigation'
 /**
  * Die Symbole der Schnellfelder. Die Zuordnung liegt hier und nicht in
  * src/lib/navigation.ts, weil lib/ keine Komponenten kennt. Fest sind nur
- * `bruch`, `einschalten` (wie am Festpreise-Knopf der Kasse) und `foto`;
- * ein Symbol fuer Geld gibt es nicht, und es kommt kein neues dazu (3.7).
- * Eingelegt/entnommen/Tresor nehmen daher die Bilder der Handlung selbst:
- * etwas hinzufuegen, etwas herausholen, etwas wegschliessen.
+ * `bruch`, `einschalten` (wie am Festpreise-Knopf der Kasse) und `foto`.
+ * `geld` (zwei Pfeile in beide Richtungen) und `kasse` (ein Bon) kamen mit
+ * 3.91 nur fuer diese Felder dazu. Der Tresor nimmt das Bild der Handlung
+ * selbst: etwas wegschliessen.
  */
 const SYMBOLE: Record<Schnellkennung, Symbolname> = {
-  'geld-eingelegt': 'neu',
-  'geld-entnommen': 'herunterladen',
+  geld: 'geld',
+  kasse: 'kasse',
   tresor: 'passwort',
   bruch: 'bruch',
   festpreise: 'einschalten',

@@ -91,7 +91,7 @@ export const EINSTIEG: ReactNode = (
     </p>
     <p>
       <strong>Schnell:</strong> Ganz oben im Menü stehen unter „Schnell“ die
-      Handgriffe des Abends: „Geld eingelegt“, „Geld entnommen“, „Geld in den
+      Handgriffe des Abends: „Geld ein- oder austragen“, „Kasse“, „Geld in den
       Tresor geben“ und „Bruch eintragen“ für alle, „Festpreise“ und „Einkauf
       erfassen“ für Verwalter und Admin. Ein Tipp öffnet den passenden Dialog
       oder die Seite dazu. Auf breiten Bildschirmen klappt „Schnell“ in der

@@ -26,8 +26,8 @@ describe('Schnellzugriff', () => {
     const links = within(screen.getByRole('list', { name: 'Schnell' })).getAllByRole('link')
 
     expect(links.map((link) => link.textContent)).toEqual([
-      'Geld eingelegt',
-      'Geld entnommen',
+      'Geld ein- oder austragen',
+      'Kasse',
       'Geld in den Tresor geben',
       'Bruch eintragen',
     ])
@@ -77,12 +77,12 @@ describe('Schnellzugriff', () => {
     expect(auf.onWechsel).toHaveBeenCalledWith(false)
   })
 
-  it('meldet einen Klick auf „Geld entnommen“ mit dem Ziel an beiPunkt', () => {
+  it('meldet einen Klick auf „Geld ein- oder austragen“ mit dem Ziel an beiPunkt', () => {
     const { beiPunkt } = baue()
 
-    fireEvent.click(screen.getByRole('link', { name: 'Geld entnommen' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Geld ein- oder austragen' }))
 
     expect(beiPunkt).toHaveBeenCalledTimes(1)
-    expect(beiPunkt.mock.calls[0]?.[1]).toBe('/abschluss?aktion=geld-entnommen')
+    expect(beiPunkt.mock.calls[0]?.[1]).toBe('/abschluss?aktion=geld')
   })
 })

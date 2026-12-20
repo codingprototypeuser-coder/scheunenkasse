@@ -189,6 +189,24 @@ export const PFADE = {
       <path d="m16 19 2 2 4-4" />
     </>
   ),
+  // arrow-left-right (Spez 3.91: Schnellfeld „Geld ein- oder austragen“)
+  geld: (
+    <>
+      <path d="M8 3 4 7l4 4" />
+      <path d="M4 7h16" />
+      <path d="m16 21 4-4-4-4" />
+      <path d="M20 17H4" />
+    </>
+  ),
+  // receipt-text (Spez 3.91: Schnellfeld „Kasse“)
+  kasse: (
+    <>
+      <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
+      <path d="M14 8H8" />
+      <path d="M16 12H8" />
+      <path d="M13 16H8" />
+    </>
+  ),
 } satisfies Record<string, ReactElement>
 
 export type Symbolname = keyof typeof PFADE
