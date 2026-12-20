@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.12.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.11.1...v1.12.0) (2026-12-20)
+
+### Neu
+
+* **ui:** merge the two money fields under Schnell and add Kasse ([a7b402c](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/a7b402c9639cc307060897bd0a8db3c88dd01ee3))
+
 ## [1.11.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.11.0...v1.11.1) (2026-12-20)
 
 ### Behoben

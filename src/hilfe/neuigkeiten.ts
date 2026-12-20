@@ -35,10 +35,15 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Unter „Schnell“ im Menü steht jetzt ein Feld „Geld ein- oder austragen“ statt „Geld eingelegt“ und „Geld entnommen“, dazu neu „Kasse“."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.12.0",
+      "datum": "2026-12-20",
+      "punkte": [
+        "Unter „Schnell“ im Menü steht jetzt ein Feld „Geld ein- oder austragen“ statt „Geld eingelegt“ und „Geld entnommen“, dazu neu „Kasse“."
+      ]
+    },
     {
       "version": "1.11.1",
       "datum": "2026-12-20",
