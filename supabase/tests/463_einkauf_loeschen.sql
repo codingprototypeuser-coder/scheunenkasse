@@ -109,6 +109,12 @@ returns date language sql as $f$
   select (now() at time zone 'Europe/Berlin')::date
 $f$;
 
+-- Uhrzeit eines Zeitpunkts wie in den Saetzen (Ergaenzung 3.90).
+create or replace function pg_temp.uhr(p_zeit timestamptz)
+returns text language sql as $f$
+  select to_char(p_zeit at time zone 'Europe/Berlin', 'HH24:MI')
+$f$;
+
 -- Tag eines Zeitpunkts wie in den Saetzen.
 create or replace function pg_temp.tag(p_zeit timestamptz)
 returns text language sql as $f$
@@ -490,8 +496,9 @@ insert into tap (zeile) select is(
   jsonb_build_array(jsonb_build_object(
     'grund', 'neu_gezaehlt',
     'satz', 'zzz-test-LE-F 0,5 l wurde am ' || pg_temp.tag(now() + interval '1 minute')
+            || ' um ' || pg_temp.uhr(now() + interval '1 minute')
             || ' neu gezählt. Zuerst die Inventur vom ' || pg_temp.tag(now() + interval '1 minute')
-            || ' löschen.')),
+            || ', ' || pg_temp.uhr(now() + interval '1 minute') || ' löschen.')),
   'Grund neu_gezaehlt fuer F mit seinem Satz, allein');
 
 insert into public.bestandskorrektur (id, nutzer_id, kommentar)
@@ -507,8 +514,9 @@ insert into tap (zeile) select is(
     jsonb_build_object(
       'grund', 'neu_gezaehlt',
       'satz', 'zzz-test-LE-F 0,5 l wurde am ' || pg_temp.tag(now() + interval '1 minute')
+              || ' um ' || pg_temp.uhr(now() + interval '1 minute')
               || ' neu gezählt. Zuerst die Inventur vom ' || pg_temp.tag(now() + interval '1 minute')
-              || ' löschen.'),
+              || ', ' || pg_temp.uhr(now() + interval '1 minute') || ' löschen.'),
     jsonb_build_object(
       'grund', 'berichtigt',
       'satz', 'Der Bestand von zzz-test-LE-S wurde am ' || pg_temp.tag(now())

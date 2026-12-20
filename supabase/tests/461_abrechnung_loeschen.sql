@@ -297,7 +297,7 @@ insert into tap (zeile) select ok(pg_temp.j('v_a2') -> 'bezahlt_aus' = 'null'::j
   'bezahlt_aus und betrag_cent leer');
 insert into tap (zeile) select is((pg_temp.j('v_a2') -> 'abrechnung' ->> 'anfangsgeld_heute_cent')::int, 3000, 'Anfangsgeld heute 3000');
 insert into tap (zeile) select is((pg_temp.j('v_a2') -> 'abrechnung' ->> 'anfangsgeld_danach_cent')::int, 4000, 'Anfangsgeld danach 4000');
-insert into tap (zeile) select is((pg_temp.j('v_a2') -> 'abrechnung' ->> 'tresor_cent')::int, 1500, 'tresor_cent = uebergabe_cent');
+insert into tap (zeile) select is((pg_temp.j('v_a2') -> 'abrechnung' ->> 'tresor_cent')::int, 1500, 'tresor_cent = uebergabe_cent, eine Korrektur eines anderen Felds aendert ihn nicht');
 insert into tap (zeile) select is(pg_temp.j('v_a2') -> 'abrechnung' ->> 'bestaetigt', 'true', 'bestaetigt');
 insert into tap (zeile) select is(pg_temp.j('v_a2') -> 'abrechnung' ->> 'mitgezaehlt', 'false', 'nicht mitgezaehlt');
 insert into tap (zeile) select is((pg_temp.j('v_a2') -> 'abrechnung' ->> 'korrekturen')::int, 1, 'eine Korrektur');
@@ -598,6 +598,80 @@ insert into tap (zeile) select is(
 insert into tap (zeile) select is(
   (select count(*)::int from public.loeschprotokoll where eintrag_id = 'aaaaaaaa-aaaa-4aaa-8aaa-000000004617'),
   0, 'und keine Protokollzeile steht');
+
+-- ---------------------------------------------------------------------------
+-- Ergaenzung 3.90: tresor_cent ist der korrigierte Betrag wie in
+-- v_kassenabschluss_stand.uebergabe_korrigiert_cent, also die juengste
+-- Korrektur des Felds uebergabe_cent (erstellt_am, dann id), sonst
+-- uebergabe_cent.
+--   A8  [now-12h, now-6h)  uebergabe_cent 3000
+-- ---------------------------------------------------------------------------
+
+insert into public.kassenabschluss
+  (id, nutzer_id, zeitraum_von, zeitraum_bis, soll_cent, ist_cent,
+   wechselgeld_start_cent, wechselgeld_rest_cent, uebergabe_cent, bestaetigung_pflichtig)
+values ('aaaaaaaa-aaaa-4aaa-8aaa-000000004618', pg_temp.pid('anna'),
+        now() - interval '12 hours', now() - interval '6 hours',
+        8600, 8600, 5600, 5600, 3000, false);
+
+select pg_temp.rufe_als('anna', 'v_a8_ohne', pg_temp.vorschau('abrechnung', 'aaaaaaaa-aaaa-4aaa-8aaa-000000004618'));
+insert into tap (zeile) select is((pg_temp.j('v_a8_ohne') -> 'abrechnung' ->> 'tresor_cent')::int, 3000,
+  'ohne Korrektur: tresor_cent = uebergabe_cent');
+
+insert into public.kassenabschluss_korrektur
+  (id, kassenabschluss_id, nutzer_id, feld, wert_cent, begruendung, erstellt_am)
+values ('99999999-9999-4999-8999-000000004681', 'aaaaaaaa-aaaa-4aaa-8aaa-000000004618',
+        pg_temp.pid('anna'), 'uebergabe_cent', 4500, 'zzz-test Tresor falsch gezählt', now() - interval '3 hours');
+
+select pg_temp.rufe_als('anna', 'v_a8_eine', pg_temp.vorschau('abrechnung', 'aaaaaaaa-aaaa-4aaa-8aaa-000000004618'));
+insert into tap (zeile) select is((pg_temp.j('v_a8_eine') -> 'abrechnung' ->> 'tresor_cent')::int, 4500,
+  'mit Korrektur: tresor_cent ist der korrigierte Betrag');
+
+-- Eine spaetere Korrektur gewinnt; eine fruehere, die erst danach eingefuegt
+-- wird, und eine spaetere eines anderen Felds aendern nichts.
+insert into public.kassenabschluss_korrektur
+  (id, kassenabschluss_id, nutzer_id, feld, wert_cent, begruendung, erstellt_am)
+values ('99999999-9999-4999-8999-000000004682', 'aaaaaaaa-aaaa-4aaa-8aaa-000000004618',
+        pg_temp.pid('anna'), 'uebergabe_cent', 4200, 'zzz-test nochmals nachgezählt', now() - interval '2 hours'),
+       ('99999999-9999-4999-8999-000000004680', 'aaaaaaaa-aaaa-4aaa-8aaa-000000004618',
+        pg_temp.pid('anna'), 'uebergabe_cent', 9900, 'zzz-test ältere Korrektur', now() - interval '4 hours'),
+       ('99999999-9999-4999-8999-000000004683', 'aaaaaaaa-aaaa-4aaa-8aaa-000000004618',
+        pg_temp.pid('anna'), 'soll_cent', 7700, 'zzz-test anderes Feld später', now() - interval '1 hour');
+
+select pg_temp.rufe_als('anna', 'v_a8_zwei', pg_temp.vorschau('abrechnung', 'aaaaaaaa-aaaa-4aaa-8aaa-000000004618'));
+insert into tap (zeile) select is((pg_temp.j('v_a8_zwei') -> 'abrechnung' ->> 'tresor_cent')::int, 4200,
+  'mehrere Korrekturen: tresor_cent ist die juengste nach erstellt_am');
+
+-- Gleicher Zeitpunkt: die groessere id gewinnt, wie in der View.
+insert into public.kassenabschluss_korrektur
+  (id, kassenabschluss_id, nutzer_id, feld, wert_cent, begruendung, erstellt_am)
+values ('99999999-9999-4999-8999-000000004685', 'aaaaaaaa-aaaa-4aaa-8aaa-000000004618',
+        pg_temp.pid('anna'), 'uebergabe_cent', 4300, 'zzz-test gleicher Zeitpunkt b', now() - interval '30 minutes'),
+       ('99999999-9999-4999-8999-000000004684', 'aaaaaaaa-aaaa-4aaa-8aaa-000000004618',
+        pg_temp.pid('anna'), 'uebergabe_cent', 4400, 'zzz-test gleicher Zeitpunkt a', now() - interval '30 minutes');
+
+select pg_temp.rufe_als('anna', 'v_a8_gleich', pg_temp.vorschau('abrechnung', 'aaaaaaaa-aaaa-4aaa-8aaa-000000004618'));
+insert into tap (zeile) select is((pg_temp.j('v_a8_gleich') -> 'abrechnung' ->> 'tresor_cent')::int, 4300,
+  'gleicher Zeitpunkt: die Korrektur mit der groesseren id');
+insert into tap (zeile) select is(
+  (pg_temp.j('v_a8_gleich') -> 'abrechnung' ->> 'tresor_cent')::int,
+  (select uebergabe_korrigiert_cent from public.v_kassenabschluss_stand
+    where id = 'aaaaaaaa-aaaa-4aaa-8aaa-000000004618'),
+  'tresor_cent gleich uebergabe_korrigiert_cent der View');
+-- tresor_cent gehoert nicht zum stand: Eine weitere Korrektur aendert ihn
+-- nur ueber die Zahl der Korrekturen. Gegenprobe ueber die Kernfelder.
+insert into tap (zeile) select is(
+  (pg_temp.j('v_a8_gleich') ->> 'stand'),
+  md5(jsonb_build_object(
+    'loeschbar',               (pg_temp.j('v_a8_gleich') ->> 'loeschbar')::boolean,
+    'gruende',                 '[]'::jsonb,
+    'monate',                  pg_temp.j('v_a8_gleich') -> 'monate',
+    'anfangsgeld_danach_cent', 5600,
+    'bestaetigt',              false,
+    'mitgezaehlt',             false,
+    'korrekturen',             6,
+    'mails',                   0)::text),
+  'stand haengt nicht an tresor_cent');
 
 insert into tap (zeile) select * from finish();
 select string_agg(zeile, E'\n' order by nr) as tap from tap;

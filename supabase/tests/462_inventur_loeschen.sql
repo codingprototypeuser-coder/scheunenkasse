@@ -111,6 +111,12 @@ returns text language sql as $f$
   select to_char(p_zeit at time zone 'Europe/Berlin', 'DD.MM.YYYY')
 $f$;
 
+-- Uhrzeit eines Zeitpunkts wie in den Saetzen (Ergaenzung 3.90).
+create or replace function pg_temp.uhr(p_zeit timestamptz)
+returns text language sql as $f$
+  select to_char(p_zeit at time zone 'Europe/Berlin', 'HH24:MI')
+$f$;
+
 create or replace function pg_temp.monat(p_zeit timestamptz)
 returns text language sql as $f$
   select to_char(p_zeit at time zone 'Europe/Berlin', 'YYYY-MM')
@@ -288,8 +294,9 @@ insert into tap (zeile) select is(
   jsonb_build_array(jsonb_build_object(
     'grund', 'neu_gezaehlt',
     'satz', 'zzz-test-LI-G1 0,5 l wurde am ' || pg_temp.tag(now() - interval '3 days')
+            || ' um ' || pg_temp.uhr(now() - interval '3 days')
             || ' neu gezählt. Zuerst die Inventur vom ' || pg_temp.tag(now() - interval '3 days')
-            || ' löschen.')),
+            || ', ' || pg_temp.uhr(now() - interval '3 days') || ' löschen.')),
   'Grund neu_gezaehlt mit seinem Satz, allein');
 
 -- Die neue Sperre kam nach der Vorschau v3: SK161, nicht SK162.
@@ -460,6 +467,63 @@ insert into tap (zeile) select is(
 select pg_temp.rufe_als('anna', 'l_i4',
   pg_temp.loeschen('aaaaaaaa-aaaa-4aaa-8aaa-000000004624', 'Probe', pg_temp.j('v_i4') ->> 'stand'));
 insert into tap (zeile) select is(pg_temp.wert('l_i4'), 'SK161', 'gesperrte Inventur -> SK161');
+
+-- ---------------------------------------------------------------------------
+-- Ergaenzung 3.90: zwei spaetere Inventuren am selben Tag. Der Satz nennt
+-- die Uhrzeit, sonst waere nicht zu erkennen, welche zuerst zu loeschen ist.
+--   I5  now-4d                 G2 Soll 10 Ist 9 (-1), G3 Soll 10 Ist 9 (-1)
+--   I6  vorgestern 09:15 Uhr   G2 ohne Abweichung
+--   I7  vorgestern 17:40 Uhr   G3 ohne Abweichung
+-- Feste Ortszeiten am selben Kalendertag in Berlin, beide nach I5 und in
+-- der Vergangenheit.
+-- ---------------------------------------------------------------------------
+
+create temporary table zeiten as
+select (((now() at time zone 'Europe/Berlin')::date - 2) + time '09:15') at time zone 'Europe/Berlin' as frueh,
+       (((now() at time zone 'Europe/Berlin')::date - 2) + time '17:40') at time zone 'Europe/Berlin' as spaet;
+
+insert into public.inventur (id, nutzer_id, gezaehlt_am)
+values ('aaaaaaaa-aaaa-4aaa-8aaa-000000004625', pg_temp.pid('anna'), now() - interval '4 days');
+insert into public.inventur_position (inventur_id, artikel_id, soll_menge, ist_menge)
+values ('aaaaaaaa-aaaa-4aaa-8aaa-000000004625', '22222222-2222-4222-8222-000000004622', 10, 9),
+       ('aaaaaaaa-aaaa-4aaa-8aaa-000000004625', '22222222-2222-4222-8222-000000004623', 10, 9);
+insert into public.bestand_bewegung (artikel_id, menge, typ, inventur_id, nutzer_id, erstellt_am)
+values ('22222222-2222-4222-8222-000000004622', -1, 'inventur',
+        'aaaaaaaa-aaaa-4aaa-8aaa-000000004625', pg_temp.pid('anna'), now() - interval '4 days'),
+       ('22222222-2222-4222-8222-000000004623', -1, 'inventur',
+        'aaaaaaaa-aaaa-4aaa-8aaa-000000004625', pg_temp.pid('anna'), now() - interval '4 days');
+
+insert into public.inventur (id, nutzer_id, gezaehlt_am)
+select 'aaaaaaaa-aaaa-4aaa-8aaa-000000004626'::uuid, pg_temp.pid('anna'), frueh from zeiten
+union all
+select 'aaaaaaaa-aaaa-4aaa-8aaa-000000004627'::uuid, pg_temp.pid('anna'), spaet from zeiten;
+insert into public.inventur_position (inventur_id, artikel_id, soll_menge, ist_menge)
+values ('aaaaaaaa-aaaa-4aaa-8aaa-000000004626', '22222222-2222-4222-8222-000000004622', 9, 9),
+       ('aaaaaaaa-aaaa-4aaa-8aaa-000000004627', '22222222-2222-4222-8222-000000004623', 9, 9);
+
+insert into tap (zeile) select ok(
+  (select pg_temp.tag(frueh) = pg_temp.tag(spaet) and frueh > now() - interval '4 days' and spaet < now()
+     from zeiten),
+  'Gegenprobe: I6 und I7 am selben Tag, nach I5, in der Vergangenheit');
+
+select pg_temp.rufe_als('anna', 'v_i5', pg_temp.vorschau('aaaaaaaa-aaaa-4aaa-8aaa-000000004625'));
+insert into tap (zeile) select is(
+  pg_temp.j('v_i5') -> 'sperren',
+  (select jsonb_build_array(
+     jsonb_build_object(
+       'grund', 'neu_gezaehlt',
+       'satz', 'zzz-test-LI-G2 0,5 l wurde am ' || pg_temp.tag(frueh) || ' um 09:15'
+               || ' neu gezählt. Zuerst die Inventur vom ' || pg_temp.tag(frueh) || ', 09:15 löschen.'),
+     jsonb_build_object(
+       'grund', 'neu_gezaehlt',
+       'satz', 'zzz-test-LI-G3 wurde am ' || pg_temp.tag(spaet) || ' um 17:40'
+               || ' neu gezählt. Zuerst die Inventur vom ' || pg_temp.tag(spaet) || ', 17:40 löschen.'))
+     from zeiten),
+  'zwei spaetere Inventuren am selben Tag: die Saetze unterscheiden sich in der Uhrzeit');
+insert into tap (zeile) select isnt(
+  pg_temp.j('v_i5') -> 'sperren' -> 0 ->> 'satz',
+  pg_temp.j('v_i5') -> 'sperren' -> 1 ->> 'satz',
+  'die beiden Saetze sind verschieden');
 
 -- ---------------------------------------------------------------------------
 -- v_bestand_kontrolle: Zaehler gleich Summe der Bewegungen
