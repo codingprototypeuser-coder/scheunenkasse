@@ -97,7 +97,7 @@ describe('Loeschdialog', () => {
 
   it('nennt bei einer Sperre jeden Satz und bietet kein Löschen an', () => {
     const satz =
-      'Pils 0,5 wurde am 18.12.2026 neu gezählt. Zuerst die Inventur vom 18.12.2026 löschen.'
+      'Pils 0,5 wurde am 18.12.2026 um 19:30 neu gezählt. Zuerst die Inventur vom 18.12.2026, 19:30 löschen.'
     zeige({
       uebersicht: uebersicht({ loeschbar: false, sperren: [{ grund: 'neu_gezaehlt', satz }] }),
     })
@@ -273,6 +273,12 @@ describe('Loeschdialog', () => {
   it('zeigt je gespeichertem Monat den Monatssatz', () => {
     zeige({ uebersicht: uebersicht({ monate: ['2026-12'] }) })
     expect(screen.getByText(hinweisMonat(monatName('2026-12')))).toBeDefined()
+  })
+
+  it('begrenzt die Begründung auf 500 Zeichen wie die Datenbank', () => {
+    zeige()
+    const feld = screen.getByRole('textbox', { name: /Begründung \(Pflicht\)/ }) as HTMLTextAreaElement
+    expect(feld.maxLength).toBe(500)
   })
 
   it('reicht die Begründung an beiLoeschen', () => {

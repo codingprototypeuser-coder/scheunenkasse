@@ -35,7 +35,9 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Beim Löschen nennt der Hinweis auf eine spätere Inventur jetzt auch die Uhrzeit, und der Tresorbetrag einer korrigierten Abrechnung stimmt."
+  ],
   "versionen": [
     {
       "version": "1.11.0",

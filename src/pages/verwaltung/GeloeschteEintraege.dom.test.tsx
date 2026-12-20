@@ -42,6 +42,17 @@ const EINTRAEGE: GeloeschterEintrag[] = [
   },
 ]
 
+function viele(anzahl: number): GeloeschterEintrag[] {
+  return Array.from({ length: anzahl }, (_, i) => ({
+    id: `e${i}`,
+    art: 'einkauf' as const,
+    bezeichnung: `Einkauf Nummer ${i}`,
+    begruendung: 'Probelauf',
+    geloeschtVon: 'Anna Admin',
+    geloeschtAm: '2026-12-19T10:30:00+01:00',
+  }))
+}
+
 describe('GeloeschteEintraege', () => {
   it('zeigt die Überschrift und den Leersatz, wenn nichts gelöscht wurde', async () => {
     vi.mocked(ladeGeloeschteEintraege).mockResolvedValue([])
@@ -76,6 +87,29 @@ describe('GeloeschteEintraege', () => {
     expect(zweite.getByText('Inventur vom 01.12.2026')).toBeDefined()
     expect(zweite.getByText('Probelauf')).toBeDefined()
     expect(zweite.getByText('Bernd Boss')).toBeDefined()
+  })
+
+  it('sagt unter der Tabelle, dass nur die neuesten 100 Einträge gezeigt werden, wenn es 100 sind', async () => {
+    vi.mocked(ladeGeloeschteEintraege).mockResolvedValue(viele(100))
+    baue()
+
+    await waitFor(() => screen.getByRole('table'))
+    expect(screen.getAllByRole('row')).toHaveLength(101)
+    const satz = screen.getByText('Gezeigt werden die neuesten 100 Einträge.')
+    // Der Satz steht nach der Tabelle, nicht darin.
+    expect(screen.getByRole('table').contains(satz)).toBe(false)
+    expect(
+      screen.getByRole('table').compareDocumentPosition(satz) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('schweigt bei 99 Einträgen über die Grenze', async () => {
+    vi.mocked(ladeGeloeschteEintraege).mockResolvedValue(viele(99))
+    baue()
+
+    await waitFor(() => screen.getByRole('table'))
+    expect(screen.getAllByRole('row')).toHaveLength(100)
+    expect(screen.queryByText('Gezeigt werden die neuesten 100 Einträge.')).toBeNull()
   })
 
   it('zeigt einen Ladefehler mit „Erneut versuchen“, das neu lädt', async () => {

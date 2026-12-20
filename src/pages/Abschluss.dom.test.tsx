@@ -2470,6 +2470,31 @@ describe('Verlauf (F-54)', () => {
       expect(screen.queryByRole('dialog', { name: DETAIL_TITEL })).toBeNull()
     })
 
+    it('schließt nach SK160 Löschdialog und Detail, nennt den Satz und lädt viermal neu', async () => {
+      const satz = 'Diesen Eintrag gibt es nicht mehr.'
+      vi.mocked(ladeLoeschVorschau).mockResolvedValue(UEBERSICHT)
+      vi.mocked(loescheEintrag).mockRejectedValue(
+        new AppError(satz, { klasse: 'dauerhaft', status: 400, code: 'SK160' }),
+      )
+      await baueMitVerlauf([MIT_FEHLBETRAG], 'admin')
+      const dialog = await oeffneDetail(/08\.09\.2026/)
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
+      const lDialog = await screen.findByRole('dialog', { name: /löschen\?/ })
+      fireEvent.change(await within(lDialog).findByRole('textbox'), { target: { value: 'Testlauf' } })
+      fireEvent.click(within(lDialog).getByRole('button', { name: 'Endgültig löschen' }))
+
+      expect(await screen.findByText(satz)).toBeDefined()
+      await waitFor(() => expect(ladePeriode).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(ladeBargeld).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(ladeAbschluesse).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(ladeWartendeAbschluesse).toHaveBeenCalledTimes(2))
+      expect(screen.queryByRole('dialog', { name: DETAIL_TITEL, hidden: true })).toBeNull()
+      expect(screen.queryByRole('dialog', { name: /löschen\?/, hidden: true })).toBeNull()
+      // Der Satz steht genau einmal, auf der Seite, nicht im Dialog.
+      expect(screen.getAllByText(satz)).toHaveLength(1)
+      expect(loescheEintrag).toHaveBeenCalledTimes(1)
+    })
+
     it('schließt mit dem Detail auch den Löschdialog, er taucht beim nächsten Detail nicht wieder auf', async () => {
       vi.mocked(ladeLoeschVorschau).mockResolvedValue(UEBERSICHT)
       await baueMitVerlauf([MIT_FEHLBETRAG], 'admin')

@@ -221,6 +221,8 @@ function Inhalt({
           id={feldId}
           className="rounded-kachel border border-rand bg-flaeche px-3 py-2"
           rows={3}
+          // Die Datenbank nimmt hoechstens 500 Zeichen (SK163, Ergaenzung 3.90).
+          maxLength={500}
           aria-required="true"
           disabled={laeuft}
           value={begruendung}

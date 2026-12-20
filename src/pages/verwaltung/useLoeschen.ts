@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { ladeLoeschVorschau, loescheEintrag } from '../../data/loeschen'
 import { zuAppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
+import { CODE_EINTRAG_FEHLT } from '../../lib/loeschen'
 import type { Loeschart, LoeschUebersicht } from '../../lib/loeschen'
 
 /**
@@ -51,8 +52,17 @@ export function useLoeschen(client: Kassenclient) {
     void laden()
   }
 
-  /** Bei Erfolg wird `beiErfolg` gerufen; der Dialog schliesst der Aufrufer. */
-  async function loeschen(begruendung: string, beiErfolg: () => void) {
+  /**
+   * Bei Erfolg wird `beiErfolg` gerufen; der Dialog schliesst der Aufrufer.
+   * Gibt es den Eintrag nicht mehr (SK160, ein anderer Admin war schneller),
+   * schliesst der Dialog hier, und `beiFehlt` erhaelt den Satz der Datenbank:
+   * Die Seite behandelt den Eintrag dann wie geloescht (Ergaenzung 3.90).
+   */
+  async function loeschen(
+    begruendung: string,
+    beiErfolg: () => void,
+    beiFehlt: (satz: string) => void,
+  ) {
     const aktuell = ziel.current
     if (aktuell === null || uebersicht === null || laeuft) return
     setLaeuft(true)
@@ -62,6 +72,11 @@ export function useLoeschen(client: Kassenclient) {
       beiErfolg()
     } catch (unbekannt) {
       const f = zuAppError(unbekannt)
+      if (f.code === CODE_EINTRAG_FEHLT) {
+        setOffen(false)
+        beiFehlt(f.message)
+        return
+      }
       setFehler(f.message)
       // Der Stand ist veraltet: Der Satz bleibt stehen, die Uebersicht kommt neu.
       if (f.code === 'SK161' || f.code === 'SK162') void laden()

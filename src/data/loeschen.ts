@@ -1,5 +1,6 @@
 import type { Kassenclient } from '../lib/supabase'
 import { zuAppError } from '../lib/errors'
+import { GRENZE_GELOESCHTE } from '../lib/loeschen'
 import type {
   GeloeschterEintrag,
   LoeschAbrechnung,
@@ -143,9 +144,9 @@ export async function loescheEintrag(
   return uebersichtUmsetzen(data as unknown as UebersichtRoh)
 }
 
-/** Die Protokollliste, neueste zuerst (nur Admin). */
+/** Die Protokollliste, neueste zuerst, hoechstens GRENZE_GELOESCHTE Zeilen (nur Admin). */
 export async function ladeGeloeschteEintraege(client: Kassenclient): Promise<GeloeschterEintrag[]> {
-  const { data, error, status } = await client.rpc('geloeschte_eintraege')
+  const { data, error, status } = await client.rpc('geloeschte_eintraege', { p_grenze: GRENZE_GELOESCHTE })
   if (error !== null && error !== undefined) throw zuAppError(error, status)
   return (data as unknown as EintragRoh[]).map((e) => ({
     id: e.id,

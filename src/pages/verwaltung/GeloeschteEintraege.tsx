@@ -4,6 +4,7 @@ import { Warten } from '../../components/Warten'
 import { Seitenzweck } from '../../hilfe/Seitenzweck'
 import { ladeGeloeschteEintraege } from '../../data/loeschen'
 import { formatiereZeitpunkt } from '../../lib/datetime'
+import { GRENZE_GELOESCHTE } from '../../lib/loeschen'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
 
@@ -72,6 +73,12 @@ export function GeloeschteEintraege({ client }: { client: Kassenclient }) {
             ))}
           </tbody>
         </table>
+      )}
+
+      {liste.length >= GRENZE_GELOESCHTE && (
+        // Die Datenbank liefert hoechstens so viele; ohne den Satz saehe die
+        // Liste vollstaendig aus (Ergaenzung 3.90).
+        <p className="text-sm text-text-schwach">Gezeigt werden die neuesten {GRENZE_GELOESCHTE} Einträge.</p>
       )}
     </div>
   )

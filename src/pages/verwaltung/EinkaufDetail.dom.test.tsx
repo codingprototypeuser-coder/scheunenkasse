@@ -246,6 +246,26 @@ describe('EinkaufDetail', () => {
     expect(loescheEintrag).toHaveBeenCalledWith(CLIENT, 'einkauf', 'w1', 'Testlauf', 's1')
   })
 
+  it('geht nach SK160 (ein anderer Admin war schneller) zur Liste und nennt dort den Satz', async () => {
+    const satz = 'Diesen Eintrag gibt es nicht mehr.'
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue(BELEG)
+    vi.mocked(ladeLieferungen).mockResolvedValue([])
+    vi.mocked(ladeLieferanten).mockResolvedValue([])
+    vi.mocked(ladeArtikel).mockResolvedValue([])
+    vi.mocked(ladeLoeschVorschau).mockResolvedValue(UEBERSICHT)
+    vi.mocked(loescheEintrag).mockRejectedValue(new AppError(satz, { klasse: 'dauerhaft', code: 'SK160' }))
+    baue('w1', 'admin')
+    await oeffneUndLoesche()
+    const hinweis = await screen.findByText(satz)
+    // Die Liste steht da, der Dialog und die veraltete Detailseite sind weg.
+    expect(ladeLieferungen).toHaveBeenCalled()
+    expect(screen.queryByRole('heading', { name: 'Einkauf vom 28.11.2026 löschen?' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Endgültig löschen' })).toBeNull()
+    expect(hinweis.closest('[role="status"]')?.textContent).toContain('Gelöscht')
+    expect(loescheEintrag).toHaveBeenCalledTimes(1)
+    expect(ladeLoeschVorschau).toHaveBeenCalledTimes(1)
+  })
+
   it('lädt die Vorschau neu, wenn die Datenbank SK162 meldet', async () => {
     const satz = 'Inzwischen hat sich etwas geändert. Bitte die Übersicht neu ansehen.'
     vi.mocked(ladeEinkaufBeleg).mockResolvedValue(BELEG)
@@ -279,7 +299,7 @@ describe('EinkaufDetail', () => {
 
   it('zeigt nach SK161 den Satz der Datenbank neben den neuen Sperren', async () => {
     const satz = 'Dieser Eintrag lässt sich nicht löschen. Bitte die Übersicht neu ansehen.'
-    const sperre = 'Pils 0,5 wurde am 18.12.2026 neu gezählt. Zuerst die Inventur vom 18.12.2026 löschen.'
+    const sperre = 'Pils 0,5 wurde am 18.12.2026 um 19:30 neu gezählt. Zuerst die Inventur vom 18.12.2026, 19:30 löschen.'
     vi.mocked(ladeEinkaufBeleg).mockResolvedValue(BELEG)
     vi.mocked(ladeLoeschVorschau)
       .mockResolvedValue({ ...UEBERSICHT, loeschbar: false, sperren: [{ grund: 'neu_gezaehlt', satz: sperre }] })

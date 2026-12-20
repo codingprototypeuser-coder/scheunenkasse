@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Kassenclient } from '../lib/supabase'
 import { AppError } from '../lib/errors'
+import { GRENZE_GELOESCHTE } from '../lib/loeschen'
 import { ladeGeloeschteEintraege, ladeLoeschVorschau, loescheEintrag } from './loeschen'
 
 function clientMit(antwort: { data: unknown; error: unknown; status?: number }) {
@@ -151,7 +152,9 @@ describe('loeschen (Datenmodul)', () => {
       error: null,
     })
     const liste = await ladeGeloeschteEintraege(client)
-    expect(rpc).toHaveBeenCalledWith('geloeschte_eintraege')
+    // Die Grenze steht ausdruecklich im Aufruf: dieselbe Konstante nennt die Seite.
+    expect(rpc).toHaveBeenCalledWith('geloeschte_eintraege', { p_grenze: 100 })
+    expect(GRENZE_GELOESCHTE).toBe(100)
     expect(liste).toEqual([
       {
         id: 'p1',

@@ -63,6 +63,15 @@ export interface GeloeschterEintrag {
 /** Fehlercode, wenn eine geloeschte Kennung erneut gebucht wird. */
 export const CODE_KENNUNG_GELOESCHT = 'SK164'
 
+/** Fehlercode, wenn der Eintrag inzwischen geloescht ist (ein anderer Admin war schneller). */
+export const CODE_EINTRAG_FEHLT = 'SK160'
+
+/**
+ * Hoechstzahl der Zeilen auf der Seite „Geloeschte Eintraege“. Das Datenmodul
+ * uebergibt sie als p_grenze, die Seite nennt sie, sobald sie erreicht ist.
+ */
+export const GRENZE_GELOESCHTE = 100
+
 /** Feste Hinweissaetze der Loeschuebersicht, wortgleich aus dem Entwurf (Spez 3.89). */
 export const HINWEIS_EINKAUF_GELD =
   'Ein Einkauf bucht kein Geld. Wurde dafür Geld entnommen und eingetragen, bleibt dieser Eintrag stehen.'

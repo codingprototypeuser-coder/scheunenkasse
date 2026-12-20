@@ -11,7 +11,9 @@ import { useLoeschen } from './useLoeschen'
 /**
  * Der Knopf „Loeschen“ samt Dialog fuer die Detailseiten von Inventur und
  * Einkauf (Spez 3.89). Nur ein Admin sieht ihn; die Berechtigung erzwingt die
- * Datenbank. Nach dem Loeschen geht es mit dem Satz im Router-Zustand zur Liste.
+ * Datenbank. Nach dem Loeschen geht es mit dem Satz im Router-Zustand zur Liste,
+ * ebenso, wenn es den Eintrag schon nicht mehr gibt (SK160). Der Titel
+ * „Geloescht“ stimmt in beiden Faellen.
  */
 export function LoeschenAktion({
   client,
@@ -54,7 +56,12 @@ export function LoeschenAktion({
         beiBegruendung={dialog.setBegruendung}
         beiErneutLaden={() => void dialog.laden()}
         beiLoeschen={(begruendung) =>
-          void dialog.loeschen(begruendung, () => void navigate(liste, { state: { hinweis } }))
+          void dialog.loeschen(
+            begruendung,
+            () => void navigate(liste, { state: { hinweis } }),
+            // SK160: geloescht hat ein anderer, die Liste nennt den Satz der Datenbank.
+            (satz) => void navigate(liste, { state: { hinweis: satz } }),
+          )
         }
         beiSchliessen={dialog.schliessen}
       />

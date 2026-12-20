@@ -1103,17 +1103,26 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     loeschen.schliessen()
   }
 
-  /** Loescht die Abrechnung im Detail; danach Detail zu und alles neu laden. */
+  /**
+   * Loescht die Abrechnung im Detail; danach Detail zu, Satz auf die Seite und
+   * alles neu laden. Gibt es sie schon nicht mehr (SK160, ein anderer Admin
+   * war schneller), genauso, nur mit dem Satz der Datenbank (Ergaenzung 3.90).
+   */
   function loescheAbrechnung(zeile: Abschlusszeile, begruendung: string) {
-    void loeschen.loeschen(begruendung, () => {
+    function danach(satz: string) {
       schliesseDetail()
       // Nach schliesseDetail, denn das loescht den Hinweis.
-      setNachtragHinweis(`Die Abrechnung vom ${formatiereDatum(zeile.zeitraumBis)} ist gelöscht.`)
+      setNachtragHinweis(satz)
       periode.neuLaden()
       bargeld.neuLaden()
       verlauf.neuLaden()
       wartende.neuLaden()
-    })
+    }
+    void loeschen.loeschen(
+      begruendung,
+      () => danach(`Die Abrechnung vom ${formatiereDatum(zeile.zeitraumBis)} ist gelöscht.`),
+      danach,
+    )
   }
 
   /**
