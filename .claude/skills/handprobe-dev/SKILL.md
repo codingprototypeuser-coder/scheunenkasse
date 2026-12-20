@@ -77,6 +77,18 @@ EOF
 - **Ein Fehler** schreibt `FEHLER: …` und `<ordner>/_fehler.png`; das Bild zuerst ansehen.
 - **Bereitstehend:** `page`, `APP`, `shot(name, { full, element })`, `text(selektor)`, `anmelden(adresse, pfad)`, `abmelden()`.
 
+### Als Admin: der Inhaber meldet sich an
+
+Für Admin-Seiten startet das Chromium aus Abschnitt 2 **sichtbar**: derselbe Aufruf ohne `--headless=new`, statt `about:blank` die Adresse `http://127.0.0.1:5180/anmelden`. Der Inhaber meldet sich in diesem Fenster selbst an und überlässt es danach ganz dem Schrittläufer; wer parallel darin klickt, lenkt Eingaben in fremde Felder. Das Passwort wird weder genannt noch getippt.
+
+- **Vorher fragen**, ob er am Rechner sitzt, und ankündigen, was in dev gebucht wird und ob eine Mail entsteht (Abschnitt 1). Wer eine Abrechnung bucht, bekommt selbst keine.
+- **Die Schritte rufen `anmelden()` nicht**: `schritt.mjs` übernimmt die offene, angemeldete Seite. Der erste Schritt liest den Namen in der Kopfzeile und belegt damit die Rolle.
+- **Zweiter Tab** für Wettläufe und veraltete Ansichten: `const zwei = await page.context().newPage()`, beide Klicks in einem `Promise.all`, am Ende `await zwei.close()`.
+- **390 px am Rechner:** `await page.setViewportSize({ width: 390, height: 844 })`, dann `scrollWidth` gegen `innerWidth` und die Box des Dialogs messen. Die Bildschirmtastatur zeigt das nicht (Skill `android-emulator`).
+- **Am Ende** `return await abmelden()`; das beendet auch die Sitzung des Inhabers in diesem Profil.
+
+Gemessen am 20.12.2026 (Spezifikation 3.89): Einkauf, Inventur und Abrechnung als Admin angelegt und gelöscht, Wettlauf aus zwei Tabs, danach `npm run test:db` mit den echten Zeilen grün.
+
 ## 4. Testdaten und Fallen
 
 **Testdaten** tragen das Präfix `zzz` und liegen in einer **eingeschalteten** zzz-Gruppe; dev-Testdaten bleiben stehen (Entscheidung des Inhabers), deshalb im Bericht auflisten.
