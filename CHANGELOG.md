@@ -2,6 +2,25 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.11.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.10.1...v1.11.0) (2026-12-20)
+
+### Neu
+
+* **data:** read the deletion log and call preview and delete ([79bc70a](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/79bc70a2d11279477b7e933c94be1cc830768827))
+* **db:** add deletion log and a transaction-bound exception to the immutability guard ([19310b7](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/19310b7b8e02cdccb820720fe0a7d9abd0e9cfed))
+* **db:** let an admin delete a purchase and reset stock and derived glass price ([53659be](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/53659bea1646c40aa8252e8e81aeb5fdd3ff6945))
+* **db:** let an admin delete an inventory while no later count builds on it ([454bc64](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/454bc6479a1b65e7b96578399d1f5f33fad968de))
+* **db:** let an admin delete the latest settlement with a preview ([6d9554a](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/6d9554af46d16e8f6541c90754d3fae1ffdb961c))
+* show deleted entries to admins and explain deletion in the help ([dcddc20](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/dcddc205c91a7087b6ff2dee4ac4fd3492c7cbd1))
+* **ui:** add a delete dialog that shows the effect and asks for a reason ([943c320](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/943c32095a16c60174f93c1a5d705df11c4e4886))
+* **ui:** let an admin delete an inventory or a purchase from its detail page ([1fb79c8](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/1fb79c80ecc0fe0d3587b7539743aa07316cac85))
+* **ui:** let an admin delete the latest settlement from its detail dialog ([b062862](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/b062862c4561f749a2a94e307a4f89b4cc8d951f))
+
+### Behoben
+
+* **hilfe:** say plainly when an inventory or a purchase can be deleted ([3c0cc89](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/3c0cc89cddf772701ff663e510fbb60b0f7b0d1d))
+* **ui:** keep the delete answer, the reason and the overview in view ([8d557e9](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/8d557e95f4c0b6edd3ef923934fc938ff27c8369))
+
 ## [1.10.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.10.0...v1.10.1) (2026-12-19)
 
 ### Wartung

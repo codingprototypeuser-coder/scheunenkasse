@@ -35,10 +35,15 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Ein Admin kann eine Abrechnung, eine Inventur oder einen Einkauf löschen. Vorher zeigt die App, was sich dadurch ändert, und unter „Gelöschte Einträge“ steht, wer was gelöscht hat."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.11.0",
+      "datum": "2026-12-20",
+      "punkte": [
+        "Ein Admin kann eine Abrechnung, eine Inventur oder einen Einkauf löschen. Vorher zeigt die App, was sich dadurch ändert, und unter „Gelöschte Einträge“ steht, wer was gelöscht hat."
+      ]
+    },
     {
       "version": "1.10.0",
       "datum": "2026-12-18",
