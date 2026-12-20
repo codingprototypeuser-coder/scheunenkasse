@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.12.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.12.0...v1.12.1) (2026-12-20)
+
+### Behoben
+
+* **ui:** put Kasse first under Schnell, followed by Einkauf erfassen ([752d895](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/752d895a409d35eff70e11a0a02f396a48369aec))
+
 ## [1.12.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.11.1...v1.12.0) (2026-12-20)
 
 ### Neu
