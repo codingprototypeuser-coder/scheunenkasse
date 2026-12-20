@@ -2,6 +2,13 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.11.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.11.0...v1.11.1) (2026-12-20)
+
+### Behoben
+
+* **db:** show the corrected safe amount and the recount time in delete previews ([c39c56b](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/c39c56bb0b12d9b2cb26e45146acf680eab1fda5))
+* **ui:** limit the delete reason, handle an entry deleted elsewhere and name the list limit ([cbfc173](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/cbfc1734d362fe5da4667657c11d1c8770746213))
+
 ## [1.11.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.10.1...v1.11.0) (2026-12-20)
 
 ### Neu
