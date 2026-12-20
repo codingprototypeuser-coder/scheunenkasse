@@ -72,17 +72,19 @@ return r + '\n' + (await zeile.innerText())
 EOF
 ```
 
-- **Konten:** `vera.verwalter@example.org` (Verwalter), `anna.tresen@example.org` (Benutzer). Das Admin-Konto des Inhabers hat kein Passwort in der Tabelle: Admin-Seiten nur, wenn er sich selbst anmeldet. Anna nie anheben (macht `test:db` rot).
+- **Konten:** `adam.admin@example.org` (Admin, seit 20.12.2026), `vera.verwalter@example.org` (Verwalter), `anna.tresen@example.org` (Benutzer). Keines davon anheben oder herabstufen (macht `test:db` rot). Das Konto des Inhabers hat kein Passwort in der Tabelle.
 - **Je Schritt ein Aufruf**, mit `return` dessen, was gelesen werden soll. Bilder mit dem Read-Werkzeug ansehen, nicht nur Text lesen.
 - **Ein Fehler** schreibt `FEHLER: …` und `<ordner>/_fehler.png`; das Bild zuerst ansehen.
 - **Bereitstehend:** `page`, `APP`, `shot(name, { full, element })`, `text(selektor)`, `anmelden(adresse, pfad)`, `abmelden()`.
 
-### Als Admin: der Inhaber meldet sich an
+### Als Admin
 
-Für Admin-Seiten startet das Chromium aus Abschnitt 2 **sichtbar**: derselbe Aufruf ohne `--headless=new`, statt `about:blank` die Adresse `http://127.0.0.1:5180/anmelden`. Der Inhaber meldet sich in diesem Fenster selbst an und überlässt es danach ganz dem Schrittläufer; wer parallel darin klickt, lenkt Eingaben in fremde Felder. Das Passwort wird weder genannt noch getippt.
+Admin-Seiten gehen seit dem 20.12.2026 mit `anmelden('adam.admin@example.org', '<pfad>')` wie jede andere Probe. Adam bekommt keine Mails; bucht er eine bestätigungspflichtige Abrechnung, geht die Mail an die übrigen Empfänger (Abschnitt 1).
+
+Nur wenn es **das Konto des Inhabers** sein muss (seine Daten, sein Postfach, eine Abnahme durch ihn selbst), startet das Chromium aus Abschnitt 2 **sichtbar**: derselbe Aufruf ohne `--headless=new`, statt `about:blank` die Adresse `http://127.0.0.1:5180/anmelden`. Der Inhaber meldet sich in diesem Fenster selbst an und überlässt es danach ganz dem Schrittläufer; wer parallel darin klickt, lenkt Eingaben in fremde Felder. Das Passwort wird weder genannt noch getippt.
 
 - **Vorher fragen**, ob er am Rechner sitzt, und ankündigen, was in dev gebucht wird und ob eine Mail entsteht (Abschnitt 1). Wer eine Abrechnung bucht, bekommt selbst keine.
-- **Die Schritte rufen `anmelden()` nicht**: `schritt.mjs` übernimmt die offene, angemeldete Seite. Der erste Schritt liest den Namen in der Kopfzeile und belegt damit die Rolle.
+- **Die Schritte rufen dann `anmelden()` nicht**: `schritt.mjs` übernimmt die offene, angemeldete Seite. Der erste Schritt liest den Namen in der Kopfzeile und belegt damit die Rolle.
 - **Zweiter Tab** für Wettläufe und veraltete Ansichten: `const zwei = await page.context().newPage()`, beide Klicks in einem `Promise.all`, am Ende `await zwei.close()`.
 - **390 px am Rechner:** `await page.setViewportSize({ width: 390, height: 844 })`, dann `scrollWidth` gegen `innerWidth` und die Box des Dialogs messen. Die Bildschirmtastatur zeigt das nicht (Skill `android-emulator`).
 - **Am Ende** `return await abmelden()`; das beendet auch die Sitzung des Inhabers in diesem Profil.

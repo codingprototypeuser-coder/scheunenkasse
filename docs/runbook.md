@@ -1942,10 +1942,11 @@ select u.email, p.rolle, u.last_sign_in_at
 
 ### 1.5 Testnutzer in dev
 
-Drei feste Konten in `scheunenkasse-dev`. Anna und Bernd sind am 02.09.2026
+Vier feste Konten in `scheunenkasse-dev`. Anna und Bernd sind am 02.09.2026
 ueber das Dashboard mit „Auto Confirm User" angelegt, Vera am 02.12.2026 per
 SQL (Zeilenform von Annas Konto abgeschrieben, Passwort per
-`extensions.crypt`, Rolle danach auf `verwalter`). Die Passwoerter stehen in
+`extensions.crypt`, Rolle danach auf `verwalter`), Adam am 20.12.2026 auf
+demselben Weg mit Rolle `admin`. Die Passwoerter stehen in
 `ae_localdocs/testnutzer-dev.md` und nirgends im Repository.
 
 | E-Mail | Rolle | aktiv | Zweck |
@@ -1953,9 +1954,18 @@ SQL (Zeilenform von Annas Konto abgeschrieben, Passwort per
 | `anna.tresen@example.org` | benutzer | ja | Normalfall |
 | `bernd.gesperrt@example.org` | benutzer | **nein** | Fixture fuer die Auth-Phase `deaktiviert` |
 | `vera.verwalter@example.org` | **verwalter** | ja | Selbstanmeldung im Emulator (`mess.mjs anmelden`), Verwalterseiten |
+| `adam.admin@example.org` | **admin** | ja | Selbstanmeldung fuer Admin-Seiten (Nutzer, Geloeschte Eintraege, Loeschen, Abrechnung korrigieren) |
 
 Vera hat keine Kontaktadresse und `mails_empfangen = false`, bekommt also nie
 Post. `test:db` vor und nach dem Anlegen: 3344 Zusicherungen, alle gruen.
+
+Adam ist vom Projektinhaber am 20.12.2026 beauftragt, damit die Handprobe von
+Admin-Seiten nicht mehr an seiner Anmeldung haengt. Auch er hat keine
+Kontaktadresse und `mails_empfangen = false`. Das Passwort hat ein Skript
+erzeugt und nur in die Tabelle geschrieben. `test:db` vor und nach dem Anlegen:
+3861 Zusicherungen, alle gruen; die Anmeldung und die Seite „Gelöschte
+Einträge“ sind im Browser gemessen. **Nur dev:** In prod gibt es kein solches
+Konto, und dort meldet sich kein Werkzeug selbst an.
 
 Das Wegwerfkonto der Handabnahme von Etappe 13 (`zzz-test-anmeldename@konto.scheunenkasse.invalid`)
 ist am 15.09.2026 im Dashboard geloescht; sein Profil „zzz-test Umbenannt“ bleibt ohne Konto als
