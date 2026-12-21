@@ -577,6 +577,62 @@ describe('Kasse', () => {
     expect(sperre.setzeSperrsatz).toHaveBeenLastCalledWith(null)
   })
 
+  it('zeigt an den Kacheln die Menge im Bon und raeumt sie nach dem Buchen ab (3.94)', async () => {
+    baue()
+    await fuelleBon()
+    expect(kacheln().getByRole('button', { name: /^Cola.*1 im Bon$/ })).toBeTruthy()
+    fireEvent.click(kacheln().getByRole('tab', { name: 'Bier' }))
+    expect(kacheln().getByRole('button', { name: /^Pils.*3 im Bon$/ })).toBeTruthy()
+
+    fireEvent.click(bonbereich().getByRole('button', { name: 'Pils 0,5 l, eine weniger' }))
+    expect(kacheln().getByRole('button', { name: /^Pils.*2 im Bon$/ })).toBeTruthy()
+
+    await buche(1)
+    await screen.findByText(/Bon 17\/2026 gebucht/)
+    expect(kacheln().getByRole('button', { name: /^Pils/ }).textContent).not.toContain('im Bon')
+  })
+
+  it('stellt beide Meldungsregionen am Telefon ueber die Leiste und haelt nur dann mehr Platz frei', async () => {
+    // Ohne das laege „Bon gebucht … Rückgeld“ am Telefon unter dem Bildrand:
+    // Kassiert wird jetzt von den Kacheln aus. jsdom rechnet kein Layout,
+    // geprueft sind die Klassen; die Lage misst die Handprobe.
+    baue()
+    await fuelleBon()
+    const kasten = meldung().parentElement
+    expect(kasten).toBe(alarm().parentElement)
+    expect(kasten?.className).toMatch(/(^|\s)telefon:fixed(\s|$)/)
+    // Ohne eigene Ebene laegen gesperrte Knoepfe des Bons UEBER dem Kasten:
+    // `opacity` macht sie zu Ebenen, und sie stehen spaeter im Baum (gesehen
+    // in der Handprobe vom 22.12.2026).
+    expect(kasten?.className).toMatch(/(^|\s)telefon:z-10(\s|$)/)
+    const rahmen = kasten?.closest('aside')
+    expect(rahmen?.className).toMatch(/(^|\s)telefon:pb-leiste-frei(\s|$)/)
+
+    await buche(1)
+    await screen.findByText(/Bon 17\/2026 gebucht/)
+    expect(rahmen?.className).toMatch(/(^|\s)telefon:pb-leiste-meldung(\s|$)/)
+    expect(rahmen?.className).not.toMatch(/(^|\s)telefon:pb-leiste-frei(\s|$)/)
+  })
+
+  it('deckelt den Meldungskasten bei 40 % der Bildhoehe, den Sperrhinweis mit seinen Knoepfen nicht', async () => {
+    // Handprobe vom 22.12.2026: Bei 852x393 blieben vom Hinweis „Keine Antwort
+    // vom Server“ 157 von 266 px, und „Bon verwerfen“ lag unter der Leiste.
+    // Die Kacheln sind dann gesperrt, der Kasten darf sie also verdecken.
+    vi.mocked(kassiereBon).mockRejectedValueOnce(new AppError('Keine Verbindung.', { klasse: 'netz' }))
+    baue()
+    await fuelleBon()
+    const kasten = meldung().parentElement
+    expect(kasten?.className).toMatch(/(^|\s)telefon:max-h-\[40svh\](\s|$)/)
+
+    await buche(1)
+    fireEvent.click(await within(screen.getByRole('dialog')).findByRole('button', { name: 'Zurück' }))
+    await waitFor(() => {
+      expect(hinweisKnopf('Bon verwerfen')).toBeTruthy()
+    })
+    expect(kasten?.className).not.toContain('40svh')
+    expect(kasten?.className).toMatch(/(^|\s)telefon:max-h-\[calc\(100svh-var\(--spacing-leiste\)\)\](\s|$)/)
+  })
+
   it('bestaetigt ohne „Gegeben“, wenn das Feld leer bleibt', async () => {
     baue()
     await fuelleBon()

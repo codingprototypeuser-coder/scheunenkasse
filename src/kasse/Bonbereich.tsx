@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import { Betrag } from '../components/Betrag'
 import { Ganzzahlfeld } from '../components/Ganzzahlfeld'
@@ -8,7 +8,7 @@ import { Knopf } from '../components/Knopf'
 import { Rueckfrage } from '../components/Rueckfrage'
 import { anzeigename, summeCent } from './bonReducer'
 import { leseMenge, pruefe } from './menge'
-import { LEERER_BON_SATZ, VERWERFEN_TITEL, verwerfenRueckfrageSatz } from './saetze'
+import { LEERER_BON_SATZ, bonAnzahlSatz, VERWERFEN_TITEL, verwerfenRueckfrageSatz } from './saetze'
 import type { Bon } from './typen'
 
 // Die Folge der Rueckfrage (Spezifikation 3.7). Hier und nicht in saetze.ts,
@@ -100,6 +100,7 @@ export function Bonbereich({
   const [mengenFehler, setMengenFehler] = useState<Record<string, string | null>>({})
   const [rueckfrageOffen, setRueckfrageOffen] = useState(false)
   const sperrgrundId = useId()
+  const bereichRef = useRef<HTMLElement>(null)
 
   const leer = bon.positionen.length === 0
   const knoepfeGesperrt = leer || gesperrt
@@ -178,8 +179,22 @@ export function Bonbereich({
     }
   }
 
+  // Der Sprung aus der Leiste (3.94): Am Telefon steht der Bon unter den
+  // Kacheln. Der Fokus geht mit, damit Tastatur und Screenreader dort
+  // weitermachen, wo das Bild hinspringt.
+  function springeZumBon() {
+    if (leer) return
+    bereichRef.current?.focus({ preventScroll: true })
+    bereichRef.current?.scrollIntoView({ block: 'start' })
+  }
+
   return (
-    <section aria-label="Offener Bon" className="flex min-h-0 flex-1 flex-col gap-3">
+    <section
+      ref={bereichRef}
+      tabIndex={-1}
+      aria-label="Offener Bon"
+      className="flex min-h-0 flex-1 flex-col gap-3 outline-none"
+    >
       {leer ? (
         <p className="text-text-schwach">{LEERER_BON_SATZ}</p>
       ) : (
@@ -300,19 +315,6 @@ export function Bonbereich({
         </ul>
       )}
 
-      <p className="flex justify-between text-bon font-semibold">
-        <span>Summe</span>
-        <Betrag cent={summeCent(bon)} />
-      </p>
-
-      {kassierenSperrgrund !== null && (
-        // role="status" per aria-describedby (Ruling R40): Der Grund kann im
-        // Ruhezustand stehen, ein alert unterbraeche bei jedem Nachladen.
-        <p id={sperrgrundId} role="status" className="text-sm text-text-schwach">
-          {kassierenSperrgrund}
-        </p>
-      )}
-
       {/* EIN KNOPFPAAR STEHT IN ZWEI GLEICHEN RASTERSPALTEN (Handabnahme am
           iPhone, 18.09.2026): Vorher teilte nur „Kassieren“ die Zeile mit
           flex-1, „Verwerfen“ war so breit wie sein Wort — am Geraet sah das
@@ -328,8 +330,8 @@ export function Bonbereich({
           unten (in Rueckfrage.tsx), „Zurueck“/„Buchen“ im Bezahlen-Dialog, die zweite Rueckfrage
           in Kasse.tsx und der Sperr-Dialog in Shell.tsx (dort erst ab sm,
           Begruendung dort). Die Betragsvorschlaege im Bezahlen-Dialog sind
-          kein Paar und bleiben eine umbrechende Flexzeile. */}
-      <div className="grid grid-cols-2 gap-2">
+          kein Paar; sie stehen in so vielen gleichen Spalten, wie passen. */}
+      <div className="grid grid-cols-2 gap-x-2 gap-y-3 telefon:grid-cols-1">
         <Knopf
           aria-disabled={knoepfeGesperrt || undefined}
           className="min-h-touch-kasse"
@@ -341,19 +343,69 @@ export function Bonbereich({
         >
           Verwerfen
         </Knopf>
-        <Knopf
-          ref={kassierenRef}
-          betonung="haupt"
-          aria-disabled={kassierenGesperrt || undefined}
-          aria-describedby={kassierenSperrgrund === null ? undefined : sperrgrundId}
-          className="min-h-touch-kasse"
-          onClick={() => {
-            if (kassierenGesperrt) return
-            onKassieren()
-          }}
-        >
-          Kassieren
-        </Knopf>
+        {/* DIE FESTE LEISTE (Spezifikation 3.94). Am Telefon klebt diese
+            Huelle am unteren Bildrand, quer nur unter der Bon-Spalte; dort
+            verdeckte sie sonst die einzige sichtbare Kachelreihe. Gemessen am
+            21.12.2026: Ab zwei Getraenken lag „Kassieren“ unter der Kante.
+
+            Am Tablet traegt sie `contents` und erzeugt keinen Kasten: Summe
+            und Sperrgrund stehen als ganze Zeilen vor dem Knopfpaar
+            (`-order-1`), und „Verwerfen“ und „Kassieren“ teilen sich weiter
+            die zwei Rasterspalten. So gibt es Summe und „Kassieren“ nur
+            EINMAL im Baum, und der Fokus findet nach dem Buchen denselben
+            Knopf wieder (R14).
+
+            `fixed` und nicht `sticky`: Eine klebende Leiste bliebe in ihrem
+            Elternkasten, und der Bon liegt am Telefon UNTER den Kacheln; sie
+            erschiene erst beim Hinscrollen. */}
+        <div className="contents telefon:fixed telefon:right-0 telefon:bottom-0 telefon:z-10 telefon:flex telefon:w-full telefon:items-center telefon:justify-between telefon:gap-3 telefon:bg-buehne telefon:pt-2 telefon:pr-[max(1rem,env(safe-area-inset-right))] telefon:pb-[calc(0.5rem+env(safe-area-inset-bottom))] telefon:pl-4 telefon:text-primaer-text md:telefon:w-2/5">
+          <div className="col-span-2 -order-1 telefon:relative telefon:flex telefon:min-h-touch-kasse telefon:flex-col telefon:justify-center">
+            {/* Der Knopf deckt mit `after` auch die Summe darunter ab: ein
+                Ziel in voller Leistenhoehe, der Betrag bleibt Text. */}
+            <button
+              type="button"
+              aria-disabled={leer || undefined}
+              onClick={springeZumBon}
+              className="hidden text-left text-sm whitespace-nowrap after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaer-text telefon:block"
+            >
+              {bonAnzahlSatz(bon.positionen.reduce((anzahl, p) => anzahl + p.menge, 0))}
+              {!leer && <span aria-hidden="true"> ↓</span>}
+            </button>
+            <p className="flex justify-between text-bon font-semibold telefon:text-2xl telefon:leading-tight">
+              <span className="telefon:sr-only">Summe</span>
+              <Betrag cent={summeCent(bon)} />
+            </p>
+          </div>
+
+          {kassierenSperrgrund !== null && (
+            // role="status" per aria-describedby (Ruling R40): Der Grund kann im
+            // Ruhezustand stehen, ein alert unterbraeche bei jedem Nachladen.
+            // Am Telefon steht er auf der Leiste, wo sonst die Meldungen der
+            // Seite stehen; beide zugleich gibt es nicht, denn die Marke, an
+            // der er haengt, raeumt Warnung und Bestaetigung ab.
+            <p
+              id={sperrgrundId}
+              role="status"
+              className="col-span-2 -order-1 text-sm text-text-schwach telefon:absolute telefon:inset-x-0 telefon:bottom-full telefon:border-t telefon:border-rand telefon:bg-flaeche-2 telefon:px-4 telefon:py-2"
+            >
+              {kassierenSperrgrund}
+            </p>
+          )}
+
+          <Knopf
+            ref={kassierenRef}
+            betonung="haupt"
+            aria-disabled={kassierenGesperrt || undefined}
+            aria-describedby={kassierenSperrgrund === null ? undefined : sperrgrundId}
+            className="min-h-touch-kasse telefon:basis-44 telefon:bg-kassieren telefon:text-text telefon:focus-visible:outline-primaer-text"
+            onClick={() => {
+              if (kassierenGesperrt) return
+              onKassieren()
+            }}
+          >
+            Kassieren
+          </Knopf>
+        </div>
       </div>
 
       {/* Die gemeinsame Rueckfrage (Spezifikation 3.7): „Abbrechen“ zuerst und

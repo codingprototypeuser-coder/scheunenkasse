@@ -69,15 +69,38 @@ function Bestandsmarke({ artikel }: { artikel: Kassenartikel }) {
   )
 }
 
+/**
+ * Wie oft das Getraenk im offenen Bon ist (Spezifikation 3.94). Im Raster sitzt
+ * die Marke auf der Ecke, in der flachen Trefferzeile steht sie hinter dem
+ * Preis, weil sie ihn dort sonst anschnitte. Sie steht als LETZTES in der
+ * Kachel: Der zugaengliche Name beginnt weiter mit dem Getraenk.
+ */
+function Mengenmarke({ menge, zeile }: { menge: number; zeile: boolean }) {
+  return (
+    <span
+      className={
+        'flex h-7 min-w-7 items-center justify-center rounded-full bg-primaer px-1.5 font-zahl font-bold text-primaer-text ' +
+        (zeile ? 'shrink-0' : 'absolute -top-2 -right-2')
+      }
+    >
+      <span aria-hidden="true">{menge}</span>
+      <span className="sr-only">{menge} im Bon</span>
+    </span>
+  )
+}
+
 function Kachel({
   artikel,
   preisCent,
+  menge,
   gesperrt,
   zeile,
   onAntippen,
 }: {
   artikel: Kassenartikel
   preisCent: number | undefined
+  /** Menge im offenen Bon, 0 heisst: keine Marke. */
+  menge: number
   gesperrt: boolean
   /** true: Zeile der Trefferliste (flach), false: Kachel im Raster. */
   zeile: boolean
@@ -87,7 +110,10 @@ function Kachel({
   const inaktiv = ohnePreis || gesperrt
   const form = zeile
     ? 'flex min-h-touch-kasse w-full items-center justify-between gap-3 px-3'
-    : 'flex min-h-24 flex-col items-start justify-between gap-1 p-3'
+    : 'relative flex min-h-24 flex-col items-start justify-between gap-1 p-3'
+  // Der Ring liegt als Schatten aussen an: Ein breiterer Rand schoebe den
+  // Inhalt beim ersten Antippen um einen Pixel.
+  const rand = menge > 0 ? 'border-primaer ring-1 ring-primaer' : 'border-rand'
   return (
     <button
       type="button"
@@ -99,7 +125,7 @@ function Kachel({
         onAntippen(artikel, preisCent)
       }}
       className={
-        `${form} touch-manipulation rounded-kachel border border-rand bg-flaeche text-left ` +
+        `${form} touch-manipulation rounded-kachel border ${rand} bg-flaeche text-left ` +
         'aria-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaer'
       }
     >
@@ -113,6 +139,7 @@ function Kachel({
         {ohnePreis ? <span className="text-sm">{KEIN_PREIS_SATZ}</span> : <Betrag cent={preisCent} />}
         <Bestandsmarke artikel={artikel} />
       </span>
+      {menge > 0 && <Mengenmarke menge={menge} zeile={zeile} />}
     </button>
   )
 }
@@ -120,6 +147,7 @@ function Kachel({
 export function Kacheln({
   artikel,
   preise,
+  mengen,
   laedtNach,
   gesperrt,
   onAntippen,
@@ -127,6 +155,8 @@ export function Kacheln({
 }: {
   artikel: Kassenartikel[]
   preise: Map<string, number>
+  /** Menge im offenen Bon je Getraenk; was fehlt, ist nicht im Bon. */
+  mengen: ReadonlyMap<string, number>
   laedtNach: boolean
   gesperrt: boolean
   onAntippen: (artikel: Kassenartikel, preisCent: number) => void
@@ -226,6 +256,7 @@ export function Kacheln({
                 <Kachel
                   artikel={a}
                   preisCent={preise.get(a.id)}
+                  menge={mengen.get(a.id) ?? 0}
                   gesperrt={gesperrt}
                   zeile
                   onAntippen={onAntippen}
@@ -264,13 +295,18 @@ export function Kacheln({
             id={`${kennung}-panel`}
             aria-labelledby={aktive === undefined ? undefined : `${kennung}-tab-${aktive.id}`}
             aria-busy={laedtNach || undefined}
-            className="grid min-h-0 grid-cols-2 gap-2 overflow-y-auto md:grid-cols-3 lg:grid-cols-4"
+            // `-m-2 p-2`: Die Mengenmarke steht 8 px ueber die Kachelecke
+            // hinaus, und `overflow-y-auto` schnitte sie am Rasterrand ab.
+            // Der Innenabstand gibt ihr den Platz, der negative Rand nimmt
+            // ihn aussen zurueck; die Kacheln bleiben, wo sie waren.
+            className="-m-2 grid min-h-0 grid-cols-2 gap-2 overflow-y-auto p-2 md:grid-cols-3 lg:grid-cols-4"
           >
             {imRaster.map((a) => (
               <Kachel
                 key={a.id}
                 artikel={a}
                 preisCent={preise.get(a.id)}
+                menge={mengen.get(a.id) ?? 0}
                 gesperrt={gesperrt}
                 zeile={false}
                 onAntippen={onAntippen}

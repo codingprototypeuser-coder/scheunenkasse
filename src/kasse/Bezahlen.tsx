@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { Betrag } from '../components/Betrag'
 import { Dialog } from '../components/Dialog'
+import { DialogKnoepfe } from '../components/DialogKnoepfe'
 import { Geldfeld } from '../components/Geldfeld'
 import { GELD_SATZ, leseGeldfeld } from '../components/geldwert'
 import { Hinweis } from '../components/Hinweis'
@@ -142,19 +143,29 @@ export function Bezahlen({
   }
 
   return (
-    <Dialog offen={offen} titel="Bezahlen" schliessbar={!laeuft} onSchliessen={onZurueck}>
-      <form noValidate onSubmit={absenden} className="flex flex-col gap-4">
-        <p className="text-bon font-semibold">
-          Summe <Betrag cent={summeCent} />
+    <Dialog offen={offen} titel="Bezahlen" schliessbar={!laeuft} tastaturfest onSchliessen={onZurueck}>
+      {/* Feste Wunschbreite: Der Dialog richtet sich nach seinem Inhalt, und
+          das Raster der Vorschlaege hat keine eigene. */}
+      <form noValidate onSubmit={absenden} className="flex w-96 max-w-full flex-col gap-4">
+        <p className="flex flex-col text-text-schwach">
+          Summe{' '}
+          <span className="text-[2.75rem] leading-none font-bold text-text">
+            <Betrag cent={summeCent} />
+          </span>
         </p>
 
-        <div className="flex flex-wrap gap-2">
+        {/* Gleiche Spalten, so viele wie passen: drei am Telefon, zwei bei
+            320 px. „100,00 €“ braucht 5,5rem. */}
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2">
           {gegebenVorschlaege(summeCent).map((vorschlag) => (
             <Knopf
               key={vorschlag}
               type="button"
               aria-disabled={gesperrt || undefined}
-              className="min-h-touch-kasse touch-manipulation"
+              // Folgt dem Feld und nicht dem letzten Tipp: Wer „20“ schreibt,
+              // sieht denselben Vorschlag markiert wie beim Antippen.
+              aria-pressed={gegebenCent === vorschlag}
+              className="min-h-touch-kasse touch-manipulation px-1 font-bold aria-pressed:border-primaer aria-pressed:ring-1 aria-pressed:ring-primaer"
               onClick={() => {
                 if (gesperrt) return
                 // centAlsDezimal, nicht formatCent: das Feld muss parsbar bleiben.
@@ -162,6 +173,9 @@ export function Bezahlen({
                 setGegebenFehler(null)
               }}
             >
+              {vorschlag === summeCent && (
+                <span className="block text-sm font-medium text-text-schwach">Passend </span>
+              )}
               <Betrag cent={vorschlag} />
             </Knopf>
           ))}
@@ -182,18 +196,6 @@ export function Bezahlen({
           disabled={gesperrt}
           className="min-h-touch-kasse"
         />
-
-        {rueckgeld !== null && (
-          <p className="text-bon">
-            Rückgeld <Betrag cent={rueckgeld} />
-          </p>
-        )}
-
-        {fehltCent > 0 && (
-          <p id={sperrgrundId} role="status" className="text-sm text-gefahr">
-            Es fehlen <Betrag cent={fehltCent} />
-          </p>
-        )}
 
         {laeuft && (
           <p role="status" className="text-text-schwach">
@@ -241,27 +243,47 @@ export function Bezahlen({
           </Hinweis>
         )}
 
-        {/* Zwei gleiche Rasterspalten wie an jedem Knopfpaar der Kasse
-            (Begruendung am ersten Paar in Bonbereich.tsx). */}
-        <div className="grid grid-cols-2 gap-2">
-          {/* disabled hier ist die eine Ausnahme unter src/kasse/: „Zurueck“
-              traegt nach seiner Handlung keinen Fokus, der Dialog gibt ihn an
-              „Kassieren“ zurueck (R14) — wie „Abbrechen“ in den Verwaltermasken. */}
-          <Knopf type="button" symbol="zurueck" disabled={laeuft} className="min-h-touch-kasse" onClick={onZurueck}>
-            Zurück
-          </Knopf>
-          <Knopf
-            ref={buchenRef}
-            type="submit"
-            betonung="haupt"
-            aria-busy={laeuft || undefined}
-            aria-disabled={buchenGesperrt || undefined}
-            aria-describedby={fehltCent > 0 ? sperrgrundId : undefined}
-            className="min-h-touch-kasse"
-          >
-            Buchen
-          </Knopf>
-        </div>
+        {/* Rueckgeld und „Es fehlen“ stehen bei den Knoepfen (3.94): Die Reihe
+            klebt am unteren Dialogrand, das Rueckgeld bleibt also auch bei
+            offener Tastatur und quer im Bild. */}
+        <DialogKnoepfe>
+          {rueckgeld !== null && (
+            <p className="mb-3 flex items-baseline justify-between text-bon font-semibold">
+              Rückgeld{' '}
+              <span className="text-[2.5rem] leading-none font-bold">
+                <Betrag cent={rueckgeld} />
+              </span>
+            </p>
+          )}
+
+          {fehltCent > 0 && (
+            <p id={sperrgrundId} role="status" className="mb-3 text-bon text-gefahr">
+              Es fehlen <Betrag cent={fehltCent} />
+            </p>
+          )}
+
+          {/* Zwei gleiche Rasterspalten wie an jedem Knopfpaar der Kasse
+              (Begruendung am ersten Paar in Bonbereich.tsx). */}
+          <div className="grid grid-cols-2 gap-2">
+            {/* disabled hier ist die eine Ausnahme unter src/kasse/: „Zurueck“
+                traegt nach seiner Handlung keinen Fokus, der Dialog gibt ihn an
+                „Kassieren“ zurueck (R14) — wie „Abbrechen“ in den Verwaltermasken. */}
+            <Knopf type="button" symbol="zurueck" disabled={laeuft} className="min-h-touch-kasse" onClick={onZurueck}>
+              Zurück
+            </Knopf>
+            <Knopf
+              ref={buchenRef}
+              type="submit"
+              betonung="haupt"
+              aria-busy={laeuft || undefined}
+              aria-disabled={buchenGesperrt || undefined}
+              aria-describedby={fehltCent > 0 ? sperrgrundId : undefined}
+              className="min-h-touch-kasse"
+            >
+              Buchen
+            </Knopf>
+          </div>
+        </DialogKnoepfe>
       </form>
     </Dialog>
   )

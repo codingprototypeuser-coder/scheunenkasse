@@ -534,7 +534,13 @@ describe('Bonbereich', () => {
     // Rasterspalten teilen die AUSSENBREITE, gemessen 140/140 px. Nur die
     // Klasse ist hier messbar (jsdom rechnet kein Layout).
     baue(bonMit([PILS_POS]))
-    const zeile = paar('Verwerfen', 'Kassieren')
+    // Seit 3.94 steht „Kassieren“ in einer Huelle, die am Telefon die feste
+    // Leiste ist und sonst `contents` traegt: Sie erzeugt dort keinen Kasten,
+    // und beide Knoepfe liegen weiter in denselben zwei Rasterspalten.
+    const huelle = knopf('Kassieren').parentElement
+    expect(huelle?.className).toMatch(/(^|\s)contents(\s|$)/)
+    const zeile = knopf('Verwerfen').parentElement
+    if (zeile === null || zeile !== huelle?.parentElement) throw new Error('kein gemeinsames Raster')
     expect(zeile.className).toMatch(RASTER)
     expect(zeile.className).toMatch(ZWEI_SPALTEN)
     // Kein flex-1 mehr an den Knoepfen: In einem Raster waere es wirkungslos
@@ -545,6 +551,54 @@ describe('Bonbereich', () => {
     const rueckfrage = paar('Abbrechen', 'Ja, verwerfen')
     expect(rueckfrage.className).toMatch(RASTER)
     expect(rueckfrage.className).toMatch(ZWEI_SPALTEN)
+  })
+
+  it('nennt in der Leiste die Zahl der Getraenke und nicht die der Zeilen (3.94)', () => {
+    const { neuRendern } = baue(bonMit([]))
+    expect(knopf('Bon: leer').getAttribute('aria-disabled')).toBe('true')
+
+    neuRendern(bonMit([COLA_POS]))
+    expect(knopf('Bon: 1 Getränk').getAttribute('aria-disabled')).toBeNull()
+
+    // 3 x Pils + 1 x Cola: vier Getraenke in zwei Zeilen.
+    neuRendern(bonMit([PILS_POS, COLA_POS]))
+    expect(knopf('Bon: 4 Getränke')).toBeDefined()
+  })
+
+  it('springt aus der Leiste zum Bon und nimmt den Fokus mit, bei leerem Bon nicht', () => {
+    // jsdom kennt scrollIntoView nicht; geprueft wird das ZIEL des Aufrufs.
+    const ziele: Element[] = []
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: HTMLElement) {
+        ziele.push(this)
+      },
+    })
+    try {
+      const { neuRendern } = baue(bonMit([]))
+      const bereich = screen.getByRole('region', { name: 'Offener Bon' })
+      fireEvent.click(knopf('Bon: leer'))
+      expect(ziele).toEqual([])
+
+      neuRendern(bonMit([PILS_POS]))
+      fireEvent.click(knopf('Bon: 3 Getränke'))
+      expect(ziele).toEqual([bereich])
+      expect(document.activeElement).toBe(bereich)
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    }
+  })
+
+  it('haelt Summe, Sperrgrund und „Kassieren“ zusammen in der Leiste, „Verwerfen“ nicht', () => {
+    // Am Telefon klebt genau diese Huelle am unteren Bildrand. Die Klasse ist
+    // hier messbar, die Lage nicht; die misst die Handprobe im Browser.
+    baue(bonMit([PILS_POS]), { kassierenSperrgrund: SPERRGRUND })
+    const leiste = knopf('Kassieren').parentElement
+    expect(leiste?.className).toMatch(/(^|\s)telefon:fixed(\s|$)/)
+    expect(leiste?.contains(summenzeile())).toBe(true)
+    expect(leiste?.contains(screen.getByText(SPERRGRUND))).toBe(true)
+    expect(leiste?.contains(knopf('Verwerfen'))).toBe(false)
+    expect(screen.getAllByRole('button', { name: 'Kassieren' })).toHaveLength(1)
   })
 
   it('traegt am Mengenfeld dieselben beiden Klassen wie an den Zeilenknoepfen', () => {

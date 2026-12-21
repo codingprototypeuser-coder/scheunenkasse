@@ -93,6 +93,7 @@ function baue(props: Partial<ComponentProps<typeof Kacheln>> = {}) {
       <Kacheln
         artikel={ALLE}
         preise={PREISE}
+        mengen={new Map()}
         laedtNach={false}
         gesperrt={false}
         onAntippen={onAntippen}
@@ -244,6 +245,24 @@ describe('Kacheln', () => {
     expect(onAntippen).toHaveBeenCalledWith(PILS, 250)
   })
 
+  it('zeigt an der Kachel die Menge im Bon, mit Wort fuer Screenreader am Ende des Namens (3.94)', () => {
+    baue({ mengen: new Map([['a-pils', 3]]) })
+    fireEvent.click(reiter('Bier'))
+    const pils = screen.getByRole('button', { name: /^Pils.*3 im Bon$/ })
+    expect(within(pils).getByText('3').getAttribute('aria-hidden')).toBe('true')
+
+    // Ohne Menge keine Marke und kein Wort: „0 im Bon“ waere Laerm.
+    fireEvent.click(reiter('Alkoholfrei'))
+    expect(screen.getByRole('button', { name: /^Cola/ }).textContent).not.toContain('im Bon')
+  })
+
+  it('zeigt die Menge im Bon auch in der Trefferliste', () => {
+    baue({ mengen: new Map([['a-pils', 999]]) })
+    fireEvent.change(screen.getByLabelText('Getränk suchen'), { target: { value: 'pils' } })
+    const liste = screen.getByRole('list')
+    expect(within(liste).getByRole('button', { name: /^Pils.*999 im Bon$/ })).toBeDefined()
+  })
+
   it('sperrt bei gesperrt auch die Zeilen der Trefferliste', () => {
     const { onAntippen } = baue({ gesperrt: true })
     // Gesucht wird PILS, weil PILS einen Preis HAT: An einer preislosen Zeile
@@ -302,6 +321,7 @@ describe('Kacheln', () => {
       <Kacheln
         artikel={ALLE}
         preise={PREISE}
+        mengen={new Map()}
         laedtNach={false}
         gesperrt={false}
         onAntippen={onAntippen}
@@ -329,6 +349,7 @@ describe('Kacheln', () => {
       <Kacheln
         artikel={[PILS]}
         preise={PREISE}
+        mengen={new Map()}
         laedtNach={false}
         gesperrt={false}
         onAntippen={onAntippen}

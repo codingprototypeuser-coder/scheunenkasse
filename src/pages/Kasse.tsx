@@ -1131,6 +1131,7 @@ export function Kasse({ client }: { client: Kassenclient }) {
             }
             artikel={angebotene}
             preise={daten.preise}
+            mengen={new Map(bon?.positionen.map((p) => [p.artikelId, p.menge]))}
             laedtNach={zustand.laedtNach}
             gesperrt={gesperrt}
             onAntippen={beiAntippen}
@@ -1216,18 +1217,40 @@ export function Kasse({ client }: { client: Kassenclient }) {
           Fensterbreite ein- oder zweizeilig aussehen. Die Zahlen stehen im
           Bericht zur Handabnahme-Nacharbeit. */}
       {bon !== null && (
-        <aside className="flex max-h-[55%] flex-col border-t border-rand px-4 pb-4 pt-2 md:max-h-none md:hoch:min-h-0 md:w-2/5 md:border-t-0 md:border-l md:p-4">
+        // Unten bleibt am Telefon so viel frei, wie die feste Leiste und eine
+        // Meldung darauf verdecken (3.94), sonst laege „Verwerfen“ darunter.
+        <aside
+          className={
+            'flex max-h-[55%] flex-col border-t border-rand px-4 pb-4 pt-2 md:max-h-none md:hoch:min-h-0 md:w-2/5 md:border-t-0 md:border-l md:p-4 ' +
+            (statusInhalt === null && alertInhalt === null ? 'telefon:pb-leiste-frei' : 'telefon:pb-leiste-meldung')
+          }
+        >
           {/* RULING R148 (c): dauerhafte, BENANNTE Live-Regionen; die Kaesten darin
               ohne eigene Rolle. Eine Region, die mit ihrem Text entsteht,
               verschluckt ihre Ansage (R37) — deshalb stehen sie dauerhaft. Und
               weil sie dauerhaft und meist leer sind, brauchen sie einen Namen:
               sonst ist jede Abfrage nach der Rolle mehrdeutig, und ein Warten
               auf eine Meldung endet sofort an der leeren Region. */}
-          <div role="status" aria-atomic="true" aria-label="Kassenmeldung" className="mb-3 empty:mb-0">
-            {statusInhalt}
-          </div>
-          <div role="alert" aria-label="Kassenfehler" className="mb-3 empty:mb-0">
-            {alertInhalt}
+          {/* AM TELEFON STEHT DER KASTEN AUF DER FESTEN LEISTE (3.94): Kassiert
+              wird dort von den Kacheln aus, und „Bon gebucht … Rückgeld“ laege
+              im Bon unter dem Bildrand. Hoechstens 40 % der Bildhoehe, darueber
+              scrollt er in sich, damit die Kacheln erreichbar bleiben. Der
+              Sperrhinweis darf hoeher werden: Die Kacheln sind dann gesperrt,
+              und quer laege „Bon verwerfen“ sonst unter der Leiste. `z-10`,
+              weil gesperrte Knoepfe des Bons durch ihre `opacity` eigene
+              Ebenen sind und sonst ueber der Meldung laegen. */}
+          <div
+            className={
+              'telefon:fixed telefon:right-0 telefon:bottom-leiste telefon:z-10 telefon:w-full telefon:overflow-y-auto telefon:px-4 md:telefon:w-2/5 ' +
+              (sperrhinweis ? 'telefon:max-h-[calc(100svh-var(--spacing-leiste))]' : 'telefon:max-h-[40svh]')
+            }
+          >
+            <div role="status" aria-atomic="true" aria-label="Kassenmeldung" className="mb-3 empty:mb-0">
+              {statusInhalt}
+            </div>
+            <div role="alert" aria-label="Kassenfehler" className="mb-3 empty:mb-0">
+              {alertInhalt}
+            </div>
           </div>
           <Bonbereich
             key={bon.id}

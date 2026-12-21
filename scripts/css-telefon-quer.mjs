@@ -41,6 +41,13 @@ const REGELN = [
   '.md\\:hoch\\:h-full{',
   '.md\\:hoch\\:overflow-y-auto{',
 ]
+// Das Gegenstueck: die Variante `telefon` traegt die feste Leiste der Kasse
+// (Spezifikation 3.94) und muss bei zu wenig Breite ODER zu wenig Hoehe
+// greifen. Fehlte sie, stuende „Kassieren“ am Telefon wieder unter dem Bon.
+const REGEL_TELEFON = '.telefon\\:fixed{'
+// Lightning CSS schreibt die Breite als `not all and (width>=48rem)`; beide
+// Formen sagen dasselbe, denn das Komma trennt zwei ganze Abfragen.
+const TELEFON = /^@media (?:\(width\s*<\s*48rem\)|not all and \(width\s*>=\s*48rem\))\s*,\s*\(height\s*<\s*30rem\)$/
 const BREITE = /^@media \(width\s*>=\s*48rem\)$/
 const HOEHE = /^@media \(height\s*>=\s*30rem\)$/
 
@@ -105,6 +112,21 @@ export function pruefe(css) {
   return befunde
 }
 
+/** Dieselbe Pruefung fuer das Gegenstueck: eine Regel, beide Schwellen mit ODER. */
+export function pruefeTelefon(css) {
+  const bei = css.indexOf(REGEL_TELEFON)
+  if (bei === -1) {
+    return [
+      `Die Regel ${REGEL_TELEFON}…} steht nicht im gebauten CSS — die Variante \`telefon\` ist nicht definiert ` +
+        'oder die feste Leiste der Kasse trägt sie nicht mehr. Tailwind lässt eine unbekannte Variante still weg.',
+    ]
+  }
+  const medien = umschliessendeMedien(css, bei)
+  if (medien.length === 1 && TELEFON.test(medien[0])) return []
+  const gefunden = medien.length === 0 ? 'keine Media Query' : medien.join(' in ')
+  return [`telefon:fixed steht nicht unter der Breite unter 48rem oder der Höhe unter 30rem (gefunden: ${gefunden}).`]
+}
+
 // Kommandozeilenteil, Wache wie in css-touchziele.mjs: `import.meta.filename`
 // ist der aufgeloeste Realpfad, `process.argv[1]` nicht zwingend. Ohne die
 // Wache liefe die Pruefung schon beim Import in der Testdatei.
@@ -134,7 +156,7 @@ if (ermittleHauptmodul()) {
     process.exit(2)
   }
 
-  const befunde = pruefe(css)
+  const befunde = [...pruefe(css), ...pruefeTelefon(css)]
   if (befunde.length > 0) {
     console.error(`Variante „hoch“ von Kasse und Shell — ${befunde.length} Befund(e) in ${pfad}:`)
     for (const satz of befunde) console.error(`  • ${satz}`)

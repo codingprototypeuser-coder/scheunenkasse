@@ -318,7 +318,8 @@ describe('Bezahlen', () => {
     // Dasselbe Paar wie „Verwerfen“/„Kassieren“ im Bonbereich, dieselbe
     // Nutzerentscheidung vom 18.09.2026 (Begruendung dort): zwei
     // Rasterspalten statt flex-1. Die Betragsvorschlaege darueber sind kein
-    // Paar und bleiben eine umbrechende Flexzeile, so breit wie ihre Zahl.
+    // Paar, stehen seit 3.94 aber ebenfalls in gleich breiten Spalten, so
+    // vielen, wie in den Dialog passen.
     baue()
     const zeile = knopf('Zurück').parentElement
     expect(zeile).not.toBeNull()
@@ -326,7 +327,7 @@ describe('Bezahlen', () => {
     expect(zeile?.className).toMatch(/(^|\s)grid(\s|$)/)
     expect(zeile?.className).toMatch(/(^|\s)grid-cols-2(\s|$)/)
     expect(knopf('Buchen').className).not.toContain('flex-1')
-    expect(knopf(/10,00\s€/).parentElement?.className).toMatch(/(^|\s)flex-wrap(\s|$)/)
+    expect(knopf(/10,00\s€/).parentElement?.className).toMatch(/(^|\s)grid-cols-\[repeat\(auto-fit,/)
   })
 
   it('traegt am Eingabefeld „Gegeben“ das Kassen-Beruehrungsziel', () => {
@@ -428,5 +429,33 @@ describe('Bezahlen', () => {
     expect(buchen.getAttribute('aria-disabled')).toBeNull()
     fireEvent.click(buchen)
     expect(onBuchen).toHaveBeenCalledWith(850)
+  })
+
+  it('nennt den passenden Betrag „Passend“ und meldet den gewaehlten Vorschlag (3.94)', () => {
+    baue()
+    expect(knopf(/^Passend\s?8,50\s€$/).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getAllByText('Passend')).toHaveLength(1)
+
+    fireEvent.click(knopf(/20,00\s€/))
+    expect(knopf(/20,00\s€/).getAttribute('aria-pressed')).toBe('true')
+    expect(knopf(/^Passend/).getAttribute('aria-pressed')).toBe('false')
+
+    // Auch ein von Hand getippter Betrag zaehlt: Die Marke folgt dem Feld.
+    fireEvent.change(feld(), { target: { value: '10' } })
+    expect(knopf(/10,00\s€/).getAttribute('aria-pressed')).toBe('true')
+    expect(knopf(/20,00\s€/).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('haelt Rueckgeld und „Es fehlen“ bei den Knoepfen, damit sie beim Scrollen stehen bleiben', () => {
+    baue()
+    const leiste = knopf('Buchen').closest('[data-dialog-knoepfe]')
+    expect(leiste).not.toBeNull()
+
+    fireEvent.click(knopf(/10,00\s€/))
+    expect(leiste?.contains(screen.getByText('Rückgeld'))).toBe(true)
+
+    fireEvent.change(feld(), { target: { value: '5' } })
+    expect(leiste?.contains(screen.getByText('Es fehlen'))).toBe(true)
+    expect(screen.queryByText('Rückgeld')).toBeNull()
   })
 })

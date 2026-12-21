@@ -35,7 +35,11 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Am Handy stehen Summe und „Kassieren“ jetzt immer unten im Bild. Ein Tipp auf die Summe führt zum Bon.",
+    "An jedem Getränk steht an der Kasse, wie oft es im Bon ist.",
+    "Beim Bezahlen sind Summe und Rückgeld größer, und der passende Betrag ist beschriftet."
+  ],
   "versionen": [
     {
       "version": "1.12.1",

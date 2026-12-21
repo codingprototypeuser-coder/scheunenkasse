@@ -532,7 +532,10 @@ export const HILFE = {
     wozu: <p>Getränke verkaufen. Jeder Bon zieht den Bestand ab.</p>,
     soGehtEs: (
       <ol>
-        <li>Getränk antippen, Menge mit „−“ und „+“ ändern.</li>
+        <li>
+          Getränk antippen, Menge im Bon mit „−“ und „+“ ändern. Am Handy
+          führt ein Tipp auf die Summe zum Bon.
+        </li>
         <li>„Kassieren“, dann „Buchen“.</li>
       </ol>
     ),

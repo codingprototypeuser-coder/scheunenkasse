@@ -112,6 +112,13 @@
      Aendert sich der Krug, wandert das Licht mit. */
   --color-buehne:  oklch(0.30 0.100 35);
   --color-glut:    oklch(0.50 0.140 45);   /* Verlaufsende des Hauszeichens */
+
+  /* „Kassieren“ in der festen Leiste (Spezifikation 3.94). Die Leiste traegt
+     `buehne`; `primaer` hebt sich darauf nicht ab. Derselbe Ton wie
+     `sonderliste`, aber ein eigenes Token: Knopf und Festpreis-Hinweis
+     sagen Verschiedenes und sollen sich getrennt aendern lassen. Kontrast
+     6.9:1 gegen `buehne`, 7.7:1 mit `text` als Schrift. */
+  --color-kassieren: oklch(0.78 0.120 70);
   --color-schein:  color-mix(in oklch, var(--color-sonderliste) 50%, transparent);
 
   /* 45deg: dunkel unten links, Licht oben rechts. Die Schrift steht am
@@ -148,6 +155,15 @@
      angehoben werden kann. Kacheln nutzen daneben min-h-24 (96 px). */
   --spacing-touch-kasse: 3.25rem;
 
+  /* Die feste Leiste der Kasse am Telefon (Spezifikation 3.94): ein
+     Kassenziel, 8 px darueber und darunter und der Sicherheitsabstand des
+     Geraets. Ein Token, weil drei Stellen dieselbe Hoehe brauchen: die
+     Meldungen stehen auf ihr, und die Seite haelt so viel Platz frei
+     (`frei`), mit einer Meldung darueber entsprechend mehr. */
+  --spacing-leiste: calc(var(--spacing-touch-kasse) + 1rem + env(safe-area-inset-bottom));
+  --spacing-leiste-frei: calc(var(--spacing-leiste) + 1rem);
+  --spacing-leiste-meldung: calc(var(--spacing-leiste) + 1rem + 40svh);
+
   /* Die zwei Schriften der Richtung B. `font-sans` ist die Vorgabe des ganzen
      Hauses, `font-zahl` traegt Ueberschriften und alles, was eine Zahl ist —
      im Entwurf stehen Betraege und Titel durchweg in Bitter. Der Zusatz
@@ -177,6 +193,16 @@
    erzeugt, prueft scripts/css-telefon-quer.mjs am gebauten CSS — Tailwind
    laesst eine unbekannte Variante still weg, und jsdom saehe es nicht. */
 @custom-variant hoch (@media (height >= 30rem));
+
+/* EIGENE VARIANTE `telefon`: das genaue Gegenstueck zu `md:hoch:`, also zu
+   schmal ODER zu flach fuer die feste Tablet-Aufteilung. Sie traegt die feste
+   Leiste der Kasse (Spezifikation 3.94). Wer eine der zwei Schwellen dreht,
+   dreht sie hier, in `hoch` und in scripts/css-telefon-quer.mjs. */
+@custom-variant telefon {
+  @media (width < 48rem), (height < 30rem) {
+    @slot;
+  }
+}
 
 /* Dunkles Thema: Nur die Tokens werden umdefiniert, nie einzelne Komponenten.
    Kommt, sobald die Palette feststeht — der Platz ist hier vorgesehen:

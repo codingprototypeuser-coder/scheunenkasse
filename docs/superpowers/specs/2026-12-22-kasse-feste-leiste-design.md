@@ -84,6 +84,9 @@ und dieselbe Meldung läge unter dem Bildrand.
   dauerhaft im Baum und behalten Namen und Rollen (R37, R148).
 - Höchstens 40 % der Bildhöhe, darüber scrollt die Meldung in sich. Solange
   eine steht, hält die Seite unten entsprechend mehr Platz frei.
+- Ausnahme aus der Handprobe vom 22.12.2026: „Keine Antwort vom Server“ darf
+  höher werden. Quer und bei 320 px lag sonst „Bon verwerfen“ unter der Leiste;
+  die Kacheln sind in diesem Zustand ohnehin gesperrt.
 - „Bon gebucht“ verschwindet wie heute beim nächsten Antippen eines Getränks.
 - Der Grund, warum „Kassieren“ gesperrt ist („Die Preise werden neu geladen
   …“), steht am Telefon an derselben Stelle.

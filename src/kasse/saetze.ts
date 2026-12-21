@@ -10,6 +10,11 @@ export const KEINE_KACHEL_TITEL = 'Keine Getränke im Angebot'
 export const KEINE_KACHEL_SATZ = 'Es gibt keine aktiven Getränke in einer aktiven Gruppe.'
 export const KEIN_PREIS_SATZ = 'Kein Preis hinterlegt'
 export const LEERER_BON_SATZ = 'Noch keine Position. Getränk antippen.'
+/** „Bon: 5 Getränke“ in der festen Leiste; gezaehlt werden Getraenke, nicht Zeilen (3.94). */
+export function bonAnzahlSatz(anzahl: number): string {
+  if (anzahl === 0) return 'Bon: leer'
+  return anzahl === 1 ? 'Bon: 1 Getränk' : `Bon: ${String(anzahl)} Getränke`
+}
 export const BUCHT_SATZ = 'Der Bon wird gebucht …'
 export const NACHTRAEGLICH_SATZ =
   'Der Verkaufszeitpunkt liegt in einem abgeschlossenen Zeitraum; der Bon ist als nachträglich gekennzeichnet.'
