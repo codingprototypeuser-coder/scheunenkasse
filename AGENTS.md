@@ -22,8 +22,10 @@ davon ab, aktualisiere die Spezifikation im selben Zuge.
 - Codekommentare ohne Umlaute. Zitate aus der Oberfläche wortgetreu übernehmen.
   In sichtbaren Texten auch für eingebettete Zitate „…“ verwenden und falsche
   Schlusszeichen korrigieren. In Markdown und Kommentaren sind gerade Zeichen erlaubt.
-- Neue Bezeichner und Dateinamen englisch ohne Umlaute, SQL-Bezeichner deutsch
-  ohne Umlaute. Bestehende Namen beibehalten. Commit-Nachrichten und PR-Titel englisch.
+- Fachliche Bezeichner und Dateinamen deutsch ohne Umlaute wie im Bestand
+  (`heuteBerlin`, `Loeschdialog.tsx`), technische Bestandteile englisch (`use…`,
+  `…Reducer`). SQL-Bezeichner deutsch ohne Umlaute. Bestehende Namen beibehalten.
+  Commit-Nachrichten und PR-Titel englisch.
 
 ## Sicherheit
 
@@ -36,7 +38,10 @@ außerhalb der Datenbank privilegierte Aufgaben übernehmen.
 
 - Prüfe bei jeder neuen Funktion zuerst, wo sie den Zugriff kontrolliert.
   Je Funktion `revoke all ... from public, anon`, dann nur bei Bedarf gezielt
-  `grant execute`. Interne Helfer erhalten keine Freigabe.
+  `grant execute`. Interne Helfer erhalten keine Freigabe. Ausnahme sind Helfer,
+  die mit den Rechten des Aufrufers laufen, etwa in RLS-Policies, Prüfbedingungen
+  oder `security_invoker`-Views (`private.aktuelle_rolle`,
+  `private.wiederholungsregel_gueltig`): Sie brauchen `grant execute` an `authenticated`.
 - `security definer` braucht eine eigene Zugriffsprüfung, `set search_path = ''`
   und vollqualifizierte Objekte wie `pg_catalog.btrim`. SQL-Konstrukte wie
   `coalesce`, `nullif`, `case` und `cast` bleiben unqualifiziert.
@@ -113,8 +118,9 @@ Importe führen nur nach unten. `lib/` importiert keine höheren Schichten.
 
 - Für `kasse/`, `bons/`, `abschluss/`, `einkauf/`, `preisliste/`, `auswertung/`,
   `inventur/`, `nutzer/`, `hilfe/` und `druck/` sind projektintern nur eigene
-  Module, `components/` und `lib/` erlaubt. `data/` darf aus den jeweiligen
-  `typen.ts` ausschließlich per `import type` importieren.
+  Module, `components/` und `lib/` erlaubt, nie `pages/`, `data/` oder `auth/`.
+  Reine Typen dürfen Fachmodule voneinander und `data/` aus den Fachmodulen
+  beziehen, ausschließlich per `import type`.
 - Supabase-Zugriffe nur in `lib/supabase.ts`, `data/` und `auth/`. `App.tsx`
   importiert den Client nur zur Weitergabe als Prop. Komponenten erhalten
   Daten und Rückrufe über Props.
@@ -133,8 +139,8 @@ Importe führen nur nach unten. `lib/` importiert keine höheren Schichten.
 
 Die zulässigen Module je Funktion stehen in [scripts/funktion-importe.mjs](scripts/funktion-importe.mjs).
 Alle relativen Importe der gesamten Kette brauchen die Endung `.ts`, auch Typimporte.
-`mailinhalt.fixtures.ts` ist nur für `pdf_test.ts` erlaubt. `kassenzettel-lesen`
-darf aus der App nur `src/lib/kassenzettelki.ts` importieren. Dieses Modul hat
+`mailinhalt.fixtures.ts` enthält Testdaten und darf nur aus Testdateien importiert
+werden, nie aus dem Code der Funktion oder der App. `kassenzettel-lesen` darf aus der App nur `src/lib/kassenzettelki.ts` importieren. Dieses Modul hat
 keine Importe und keine Bildschirmtexte.
 
 ## Geld und Zeit
@@ -167,7 +173,8 @@ Schwäche keine Tests ab, um Fehler zu verdecken. Führe die passenden Prüfunge
 
 | Bereich | Prüfungen |
 | --- | --- |
-| Anwendung | `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` |
+| Anwendung | `npm run typecheck`, `npm run ts:veraltet`, `npm run lint`, `npm test`, `npm run build`. Bei `money.ts`, `bonReducer.ts` und `csv.ts` `npx vitest run --coverage` |
+| Oberfläche | `npm run links:sichtbar`, `npm run felder:kalender`, nach dem Build `npm run css:telefon-quer` |
 | Texte | `npm run text:umlaute`, `npm run text:woerter` |
 | Datenbank | `npm run test:db` |
 | Werkzeuge und Funktionsimporte | `npm run test:tools` |
@@ -181,7 +188,12 @@ fehlgeschlagen oder ausgeblieben sind.
 ## Git, Release und Deployment
 
 Je Etappe einen Feature-Branch und Conventional Commits verwenden.
-[Runbook](docs/runbook.md) 1.1 und 1.3 sowie Spezifikation 3.62–3.64 beachten.
+[Runbook](docs/runbook.md) 1.1 bis 1.3 sowie Spezifikation 3.62–3.64 beachten.
+
+Jeder Schritt, der in prod wirkt oder Datenbank, Vault oder Einstellungen von prod
+liest, auch der Merge auf `main`, braucht vorher das Wort des Inhabers für genau
+diesen PR. Das Messen der Live-Site braucht keines. Den Ablauf führt der Skill
+`prod-ausrollen`. Weicht er von den Schritten unten ab, gilt der Skill.
 
 1. Vor dem Fast-Forward-Merge `main` mit `git pull --ff-only` aktualisieren
    und den Branch darauf rebasen. Die Release-Action schreibt auf `main` zurück.
@@ -190,15 +202,21 @@ Je Etappe einen Feature-Branch und Conventional Commits verwenden.
    - `mail-versand` bei Änderungen an seinen geteilten Modulen, `private.mail_daten`
      oder der Struktur von `bericht_daten`.
    - `kassenzettel-lesen` bei Änderungen an `src/lib/kassenzettelki.ts`.
+   - `deploy/nginx.conf` (Kopfzeilen, CSP, Cache, SPA-Rückfall) reist nicht mit dem
+     Push. Eine Änderung vor dem Merge gemäß Runbook 1.2 auf dem Server einspielen.
+     Wirksam wird sie mit dem nächsten Deploy.
 3. Per Fast-Forward auf `main` mergen. Der Push löst das App-Deployment aus.
    Keinen separaten App-Deploy starten. Version in `package.json` nie manuell
    ändern. Kein `[skip ci]` oder `[skip cd]` in Release-Nachrichten.
-4. Auth-Hook und `rate_limit_email_sent = 100` sind Projekteinstellungen.
-   Nach betroffenen Prod-Deployments mit `node scripts/auth-konfig.mjs prod` prüfen.
+4. Auth-Hook und `rate_limit_email_sent = 100` sind Projekteinstellungen
+   und reisen nicht mit. Berührt eine Etappe sie, mit eigenem Wort vor dem Merge
+   setzen und mit `node scripts/auth-konfig.mjs prod` gegenlesen.
 5. Live-Site laden. Erst die Version auf der Anmeldeseite bestätigt den Release.
-   Mit `npm run live:messen -- X.Y.Z` prüfen, optional mit `--satz "…"` aus „Was ist neu“.
-   Exit 0 bestätigt die Version. Bei 1 ist die Wartezeit abgelaufen, bei 3 ist
-   die Seite oder die Versionsangabe unlesbar.
+   Mit `npm run live:messen -- X.Y.Z --warten 540` prüfen (Bash-Timeout 600000),
+   optional mit `--satz "…"` aus „Was ist neu“. Exit 0 bestätigt die Version. Bei 1
+   ist die Wartezeit abgelaufen, bei 2 ist der Aufruf falsch, bei 3 ist die Seite
+   oder die Versionsangabe unlesbar. Nach einem Merge nur mit `docs`, `test` oder
+   `ci` entsteht keine Version, dann entfällt die Messung.
 
 [release.yml](.github/workflows/release.yml) bestimmt die Version nach Commit-Typ.
 
@@ -207,4 +225,7 @@ Je Etappe einen Feature-Branch und Conventional Commits verwenden.
 | `!` oder `BREAKING CHANGE:` | MAJOR |
 | `feat` | MINOR |
 | `fix`, `perf`, `refactor`, `build`, `chore`, `style`, jeder Revert | PATCH |
-| `docs`, `test`, `ci` ohne App-Änderung | Keine |
+| `docs`, `test`, `ci` | Keine |
+
+`docs`, `test` und `ci` deshalb nur verwenden, wenn sich die ausgelieferte App nicht
+ändert. Im Zweifel einen zählenden Typ wählen.
