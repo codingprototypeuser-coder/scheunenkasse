@@ -10,7 +10,7 @@ Zwei Projekte in **Frankfurt** (`eu-central-1`, N-08), angelegt am 02.09.2026:
 
 | Projekt | Referenz | Rolle |
 | --- | --- | --- |
-| `scheunenkasse-dev` | `swgzdjwxedstqaednphx` | Lokale Entwicklung, Deploy-Previews, pgTAP. Bekommt **keinen** Ping und darf pausieren. |
+| `scheunenkasse-dev` | `swgzdjwxedstqaednphx` | Lokale Entwicklung, lokaler Build, pgTAP. Bekommt **keinen** Ping und darf pausieren. |
 | `scheunenkasse-prod` | `cvyvclvxoiozyskdlgxg` | Betrieb. Bekommt den taeglichen Ping (N-12). |
 
 Die Referenz steht in der Projekt-URL und ist nicht geheim — sie erscheint in
@@ -167,20 +167,17 @@ npx supabase@latest link --project-ref cvyvclvxoiozyskdlgxg </dev/null
 [ "$(cat supabase/.temp/project-ref)" = "cvyvclvxoiozyskdlgxg" ] || exit 1
 npx supabase@latest db push --remote --dry-run </dev/null
 npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
-node ae_localdocs/pruefe-migrationsliste.cjs ae_localdocs/migrationsliste-prod.txt 20261127120000 20261127120100 20261127120200
+node .claude/skills/prod-ausrollen/migrationsliste.mjs vor ae_localdocs/migrationsliste-prod.txt 20261127120000 20261127120100 20261127120200
 EOF
 ```
 
 Weiter nur, wenn alles davon stimmt: Die Ausgabe des Trockenlaufs nennt
 `"project_ref":"cvyvclvxoiozyskdlgxg"` und unter `migrations` genau die
 drei Versionen. Das Prüfskript nimmt beliebig viele erwartete Versionen und
-meldet `ok {…"offen":["20261127120000","20261127120100","20261127120200"],"fern":0,"ab":0}`
-mit Rückgabewert 0. Jede ferne Version ohne Datei und jedes
-`local != remote` ist ein Abbruch. `migration list` gibt auch mit
-`-o json` eine Tabelle aus; das Skript liest beide Formen (gemessen in dev am
-28.11.2026: 84 Zeilen, dort `abbruch {"zeilen":84,"offen":[],…}` mit
-Rückgabewert 1, weil alle drei schon eingespielt sind). Am Ende muss
-`trap: swgzdjwxedstqaednphx` stehen.
+endet mit `ok vor dem Einspielen: …` und Rückgabewert 0. Jede ferne Version
+ohne Datei und jedes `local != remote` ist ein `ABBRUCH` mit Rückgabewert 1.
+`migration list` gibt je nach Umgebung JSON oder eine Tabelle aus; das Skript
+liest beide Formen. Am Ende muss `trap: swgzdjwxedstqaednphx` stehen.
 
 **Ausflug B, einspielen:**
 
@@ -192,7 +189,7 @@ trap 'npx supabase@latest link --project-ref swgzdjwxedstqaednphx </dev/null >/d
 npx supabase@latest link --project-ref cvyvclvxoiozyskdlgxg </dev/null
 [ "$(cat supabase/.temp/project-ref)" = "cvyvclvxoiozyskdlgxg" ] || exit 1
 npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
-node ae_localdocs/pruefe-migrationsliste.cjs ae_localdocs/migrationsliste-prod.txt 20261127120000 20261127120100 20261127120200
+node .claude/skills/prod-ausrollen/migrationsliste.mjs vor ae_localdocs/migrationsliste-prod.txt 20261127120000 20261127120100 20261127120200
 npx supabase@latest db push --remote --yes </dev/null
 npx supabase@latest db query --remote=cvyvclvxoiozyskdlgxg --read-only -o json "select (select count(*) from supabase_migrations.schema_migrations where version in ('20261127120000','20261127120100','20261127120200')) as neu, (select count(*) from private.mail_ausgang) as postausgang, (select count(*) from cron.job where jobname = 'mail-versand-netz') as zeitplan, (select count(*) from public.nutzer_profil where mails_empfangen) as eingeschaltet, (select count(*) from vault.secrets where name like 'mail_versand_%') as vault" </dev/null
 npm run --silent db:abbild > ae_localdocs/abbild-prod.txt
@@ -387,9 +384,10 @@ bei den Secrets der Edge Functions (dieser Weg ist nicht nachgemessen); der
 Lesemodus zeigt es weiter als „gesetzt“. Ein Wechsel des Postfachs braucht das
 nicht: Die neue `mail-postfach.json` überschreibt alle fünf `SMTP_*`.
 
-**Pauschale für eine Feier (Spez 3.52): Reihenfolge für diesen Merge.** Der
-Merge ändert `bargeldtext.ts`, `mailinhalt.ts` und `monatsbericht.ts`, und die
-Datenbank liefert danach den Typ `pauschale`, das Feld `feier_am` und
+**Pauschale für eine Feier (Spez 3.52): Reihenfolge für diesen Merge.**
+**Erledigt, live seit 01.12.2026.** Der Ablauf bleibt als Muster und wegen des
+Rückfalls bei `55P04` stehen. Der Merge ändert `bargeldtext.ts`,
+`mailinhalt.ts` und `monatsbericht.ts`, und die Datenbank liefert danach den Typ `pauschale`, das Feld `feier_am` und
 Monatsberichte der Fassung 4. Ein alter Stand von `mail-versand` wirft bei
 `typ = 'pauschale'` („Die Daten dieser Mail passen nicht zur
 Versandfunktion.“), und die Mail zählt als Fehlversuch. Leiser ist der zweite Fall: Ein alter Stand liest einen Monatsbericht der Fassung 4 ohne Fehler und lässt Summenzeile und Abschnitt „Pauschalen für Feiern“ einfach weg. Diese Mail zählt nicht als Fehlversuch, und „Erneut versuchen“ holt sie nicht zurück. Deshalb, in prod nur
@@ -417,9 +415,10 @@ auf ausdrückliches Wort des Projektinhabers:
 3. **Erst dann der Merge.** Bis zum Deploy beschriftet ein Gerät mit
    altem Stand eine Pauschale als „Trinkgeld“; das ist kosmetisch.
 
-**Monatsabrechnung mit Pfand (Spez 3.80): Reihenfolge für diesen Merge.** Der
-Merge ändert `monatsbericht.ts` und `mailinhalt.ts`, und die Migration
-`20261208110000_monatsbericht_pfand.sql` lässt `monatsabschluss_buchen`
+**Monatsabrechnung mit Pfand (Spez 3.80): Reihenfolge für diesen Merge.**
+**Erledigt, live seit v1.8.0 (08.12.2026).** Der Ablauf bleibt als Muster
+stehen. Der Merge ändert `monatsbericht.ts` und `mailinhalt.ts`, und die
+Migration `20261208110000_monatsbericht_pfand.sql` lässt `monatsabschluss_buchen`
 Berichte der Fassung 5 schreiben (Pfand, Leergut, „Bezahlt“ und „Bezahlt aus“
 je Einkauf, `einkaeufe_summen`, `entnahmen_einkauf_cent`). Die Liste der
 geteilten Module bleibt bei sieben: `BEZAHLQUELLE_NAME` steht jetzt in
@@ -467,8 +466,10 @@ in prod nur auf ausdrückliches Wort des Projektinhabers:
    Wörtern, die nur der neue Stand kennt, etwa `einkaeufeAbFassung5` oder
    „Summe Warenwert“. `grep -c` gab auf der Binärdatei keine verwertbare
    Ausgabe; eine Bytesuche (in Python `daten.count(wort.encode())`) zählt
-   verlässlich. Den Token liest das Skript aus der Datei, nie im Befehl. In dev ist die Migration schon eingespielt (08.12.2026):
-   **Bis zu diesem Deploy in dev keinen Monat erzeugen.**
+   verlässlich. Den Token liest das Skript aus der Datei, nie im Befehl. In dev war
+   die Migration am 08.12.2026 schon vor der Funktion eingespielt. Bis zum
+   Deploy am selben Tag durfte deshalb in dev kein Monat erzeugt werden;
+   seither gilt das nicht mehr.
 2. **Dasselbe nach prod** (`--remote=cvyvclvxoiozyskdlgxg`), nur mit dem Wort
    des Projektinhabers, aus demselben Stand und mit derselben Prüfung.
 3. **`db push` nach prod** nach „Eine Etappe nach prod bringen“, mit der
@@ -612,7 +613,7 @@ Projektinhabers, Schritte 1 bis 4 vollständig **vor** dem Merge:
    Datenbanktests“; die Prüfdatei ist `supabase/tests/370_kassenzettel_ki.sql`).
    Nach prod in zwei Ausflügen wie unter „Mails aus der App“, Schritt 1,
    mit der einen Version `20261201100000` statt der drei, im Prüfskript also
-   `node ae_localdocs/pruefe-migrationsliste.cjs ae_localdocs/migrationsliste-prod.txt 20261201100000`.
+   `node .claude/skills/prod-ausrollen/migrationsliste.mjs vor ae_localdocs/migrationsliste-prod.txt 20261201100000`.
    Statt der dortigen Zählung nach dem Push:
 
    ```sh
@@ -800,32 +801,26 @@ Jede Zeile zählt gegen die Grenzen, gleich welches Ergebnis: Auch ein
 gescheiterter Aufruf hat Geld gekostet. Zeilen werden nicht gelöscht. Die
 Person steht in `nutzer_id`; die Abfrage oben lässt sie weg.
 
-Verknuepfen und Migrationen anwenden:
-
-```sh
-npx supabase login
-npx supabase link --project-ref <dev-ref>
-npx supabase db push
-```
-
 `supabase db diff` **nicht** verwenden — es braucht eine Shadow-Datenbank und
 damit Docker. Migrationen werden von Hand geschrieben.
 
 #### Migrationen mit `db push` — der Weg seit dem 03.09.2026
 
 **Der Token ist da.** In `ae_localdocs/superbase-token` liegt ein Personal
-Access Token (`sbp_…`), und damit laeuft der bequeme Weg:
+Access Token (`sbp_…`), und damit laeuft der bequeme Weg. So geht es nach dev:
 
 ```sh
 export SUPABASE_ACCESS_TOKEN=$(cat ae_localdocs/superbase-token)
-npx supabase link --project-ref <ref>      # einmalig je Projekt
-npx supabase db push --linked --dry-run    # erst sehen, was liefe
-npx supabase db push --linked
+npx supabase@latest link --project-ref swgzdjwxedstqaednphx </dev/null   # einmalig je Checkout, dev
+npx supabase@latest db push --remote --dry-run </dev/null                # erst sehen, was liefe
+npx supabase@latest db push --remote --yes </dev/null
 ```
 
-**Stand 28.11.2026 (CLI 3.x):** `db push` heißt jetzt `--remote` statt
-`--linked` und braucht für den echten Lauf `--yes`. Die gültigen Befehle, auch
-für prod, stehen unter „Eine Etappe nach prod bringen“.
+`--remote` meint das verknüpfte Projekt; ohne die Angabe zielt `db push` auf
+einen lokalen Stack, den es hier nicht gibt. Ohne `--yes` bricht der echte Lauf
+im Agentenmodus ab. Die Zeile `Target: …` muss dev nennen. `npm run db:push`
+nicht verwenden: Das Skript ruft noch `--linked` ohne `--yes` auf. Nach prod
+geht es nur nach „Eine Etappe nach prod bringen“.
 
 Ein **Datenbankpasswort wird nicht gebraucht**: Die CLI legt sich ueber die
 Management-API eine temporaere Login-Rolle an — man sieht es an der Zeile
@@ -836,18 +831,18 @@ ist: `db push` traegt den Zeitstempel aus dem DATEINAMEN ein. `migration list
 --linked` zeigt lokale und ferne Version nebeneinander und muss deckungsgleich
 sein.
 
-Was **nicht** funktioniert und warum es hier steht, damit es niemand ein
-zweites Mal versucht (nachgemessen am 03.09.2026):
+Für Migrationen und Tests braucht niemand `psql`. Wer es doch braucht
+(Sicherung, Wiederherstellung), nimmt den **Session-Pooler auf Port 5432** mit
+dem Benutzer `postgres.<ref>` (Abschnitte 1.3 und 5); das Passwort für prod
+steht in `ae_localdocs/prod-db-zugang`. Nicht gehen:
 
-- `psql` gegen `db.<ref>.supabase.co` — der Host ist im kostenlosen Tarif
-  IPv6-only.
-- `psql` gegen den Pooler auf Port **5432** — `tenant/user not found`. Session
-  Mode ist fuer dieses Projekt nicht bereitgestellt.
-- `psql` gegen den Pooler auf Port **6543** (Transaction Mode, der laut
-  Management-API einzige) — `password authentication failed`. Das in
-  `ae_localdocs/Zugangsinfos.md` hinterlegte Datenbankpasswort passt nicht
-  mehr. Wer psql braucht, setzt es im Dashboard neu; fuer Migrationen und
-  Tests braucht es niemand.
+- der direkte Host `db.<ref>.supabase.co`: im kostenlosen Tarif nur über IPv6
+  erreichbar;
+- Port **6543** für `pg_dump` und `psql -f`: Das ist der Transaktionsmodus,
+  beide brauchen sitzungsweite Zustände.
+
+Die Fehlschläge vom 03.09.2026 auf Port 5432 sind seit dem 16.09.2026
+überholt.
 
 #### Datenbanktests
 
@@ -883,7 +878,15 @@ Der Ablauf, in dieser Reihenfolge:
 2. Die von ihr angelegten Objekte droppen — Tabellen mit `cascade`, dann Typen,
    dann Funktionen.
 3. `delete from supabase_migrations.schema_migrations where version = '…';`
-4. `npm run db:push`
+4. Neu einspielen, mit dev verknüpft (`cat supabase/.temp/project-ref` zeigt
+   `swgzdjwxedstqaednphx`), erst mit `--dry-run`, dann echt:
+
+   ```sh
+   export SUPABASE_ACCESS_TOKEN=$(cat ae_localdocs/superbase-token)
+   npx supabase@latest db push --remote --dry-run </dev/null
+   npx supabase@latest db push --remote --yes </dev/null
+   ```
+
 5. `npm run test:db`
 
 Schritt 2 und 3 gehoeren in **eine** Transaktion und in eine eigene Datei im
@@ -891,12 +894,13 @@ Notizordner, nicht in `supabase/migrations/`. Nur Schritt 1 wird eingecheckt.
 
 **Schritt 4 braucht `--include-all`, sobald die korrigierte Migration nicht die
 jüngste ist.** Liegen neuere Versionen bereits in dev, weigert sich
-`npm run db:push` mit `LegacyDbPushMissingRemoteError` („Found local migration
+`db push` mit `LegacyDbPushMissingRemoteError` („Found local migration
 files to be inserted before the last migration on remote database") — eine
 ältere Version nachträglich einzuschieben soll niemand versehentlich tun. Dann:
 
 ```sh
-npx supabase db push --linked --include-all
+npx supabase@latest db push --remote --include-all --dry-run </dev/null
+npx supabase@latest db push --remote --include-all --yes </dev/null
 ```
 
 Beide Ausgaben nennen die einzuspielenden Versionen — die abgelehnte in ihrer
@@ -931,10 +935,9 @@ seit 08.12.2026) führt den ganzen Weg von der Vorprüfung über Edge Function,
 beide Ausflüge und den Strukturabgleich bis zu Merge und `live:messen`. Seine
 Helfer prüfen, verknüpfen (mit `trap` zurück nach dev) und messen; Einspielen,
 Deployen und Mergen stehen wörtlich in seinen Blöcken und laufen erst nach dem
-Wort des Projektinhabers. Sein `migrationsliste.mjs` prüft dieselben
-Abbruchkriterien wie `ae_localdocs/pruefe-migrationsliste.cjs`, liegt aber im
-Repository und kennt zusätzlich den Zustand nach dem Push. Weichen die Blöcke
-hier von denen des Skills ab, gelten die des Skills.
+Wort des Projektinhabers. Sein `migrationsliste.mjs` prüft auch die Blöcke
+hier: `vor` vor dem Einspielen, `nach` für den Zustand danach. Weichen die
+Blöcke hier von denen des Skills ab, gelten die des Skills.
 
 **Seit CLI 3.x (Stand 28.11.2026) in zwei Ausflügen, jeder ein Aufruf mit
 `trap`.** `db push` verlangt `--remote` (ohne Wert das verknüpfte Projekt; ohne
@@ -954,7 +957,7 @@ npx supabase@latest link --project-ref cvyvclvxoiozyskdlgxg </dev/null
 [ "$(cat supabase/.temp/project-ref)" = "cvyvclvxoiozyskdlgxg" ] || exit 1
 npx supabase@latest db push --remote --dry-run </dev/null
 npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
-node ae_localdocs/pruefe-migrationsliste.cjs ae_localdocs/migrationsliste-prod.txt <versionen>
+node .claude/skills/prod-ausrollen/migrationsliste.mjs vor ae_localdocs/migrationsliste-prod.txt <versionen>
 EOF
 
 # Ausflug B: einspielen, erst wenn A stimmt
@@ -965,7 +968,7 @@ trap 'npx supabase@latest link --project-ref swgzdjwxedstqaednphx </dev/null >/d
 npx supabase@latest link --project-ref cvyvclvxoiozyskdlgxg </dev/null
 [ "$(cat supabase/.temp/project-ref)" = "cvyvclvxoiozyskdlgxg" ] || exit 1
 npx supabase@latest migration list --linked </dev/null > ae_localdocs/migrationsliste-prod.txt
-node ae_localdocs/pruefe-migrationsliste.cjs ae_localdocs/migrationsliste-prod.txt <versionen>
+node .claude/skills/prod-ausrollen/migrationsliste.mjs vor ae_localdocs/migrationsliste-prod.txt <versionen>
 npx supabase@latest db push --remote --yes </dev/null
 npm run --silent db:abbild > ae_localdocs/abbild-prod.txt
 [ "$(wc -l < ae_localdocs/abbild-prod.txt)" -gt 1000 ] || { echo "Abbild zu kurz, Token fehlt?"; exit 1; }
@@ -973,12 +976,12 @@ EOF
 ```
 
 Abbruch, wenn der Trockenlauf nicht `"project_ref":"cvyvclvxoiozyskdlgxg"` und
-genau die erwarteten Versionen nennt, wenn das Prüfskript nicht mit `ok` endet
-(eine ferne Version ohne Datei oder `local != remote` heißt: nicht pushen) oder
-wenn am Ende nicht `trap: swgzdjwxedstqaednphx` steht. Ein konkretes Beispiel
+genau die erwarteten Versionen nennt, wenn das Prüfskript nicht `ok vor dem
+Einspielen` meldet (eine ferne Version ohne Datei oder `local != remote` heißt:
+nicht pushen) oder wenn am Ende nicht `trap: swgzdjwxedstqaednphx` steht. Ein konkretes Beispiel
 mit Zählung nach dem Push steht unter „Mails aus der App“ (1.1, Schritt 1).
-`migration list` gibt auch mit `-o json` eine Tabelle aus; das Skript liest
-beide Formen.
+`migration list` gibt je nach Umgebung JSON oder eine Tabelle aus; das Skript
+liest beide Formen.
 
 Der letzte Schritt jedes Ausflugs, der `trap`, ist kein Beiwerk: `npm run test:db` legt Daten an und rollt
 sie zurueck — gegen prod waere das ein veraendernder Test gegen Produktion, den
@@ -987,9 +990,9 @@ zurueckgestellt.
 
 `pgtap` wird in prod **nicht** installiert.
 
-**Festpreise je Getränk (Spez 3.54): das Altgeräte-Fenster.** Die
-Migrationen `20261201150000` und `20261201150100` gehen wie immer **vor** dem
-Merge nach prod. Migration A entzieht `authenticated` den direkten Insert auf
+**Festpreise je Getränk (Spez 3.54): das Altgeräte-Fenster.** **Erledigt, live
+seit 01.12.2026.** Die Migrationen `20261201150000` und `20261201150100` gehen
+wie immer **vor** dem Merge nach prod. Migration A entzieht `authenticated` den direkten Insert auf
 `preisliste_position`. Bis zum Merge und zum Neuladen der Seite scheitert
 deshalb „Hinzufügen“ auf der alten Detailseite „Festpreise: …“ mit 42501, und
 die Seite zeigt „Der Vorgang wurde vom Server abgelehnt.“ Das ist laut, nicht
@@ -1001,7 +1004,8 @@ deployen: `alter table … drop not null` nimmt kurz ACCESS EXCLUSIVE auf
 `preisliste_position`, und jedes Kassieren liest dort.
 
 **Pfand am Getränk und „Bezahlt aus“ (Spez 3.79): Reihenfolge für diesen
-Merge.** Die Migrationen `20261208100000`, `20261208100100` und
+Merge.** **Erledigt, live seit v1.7.0 (08.12.2026).** Offen kann nur Punkt 4
+sein. Die Migrationen `20261208100000`, `20261208100100` und
 `20261208100200` ersetzen `artikel_speichern` und `wareneingang_buchen` durch
 Fassungen mit neuen letzten Parametern und verlangen beim Buchen eines neuen
 Einkaufs „Bezahlt aus“. Eine Seite mit altem Stand schickt den Wert nicht und
@@ -1412,40 +1416,19 @@ unverändert in der Cloud (Frankfurt).
   mit, lassen sie sich nachrüsten. Wo dieses Runbook eine Vorschau verlangt,
   gilt der lokale Build gegen dev.
 
-Der Rest dieses Abschnitts beschreibt die Einrichtung bei Netlify, wie sie bis
-16.12.2026 galt.
+**Build-Variablen.** `VITE_SUPABASE_URL` und `VITE_SUPABASE_PUBLISHABLE_KEY`
+stehen in Coolify und zeigen auf das Prod-Projekt; der lokale Build liest
+`.env.local` und zeigt auf dev. Vite backt `VITE_*` zur Bauzeit ein: Eine
+Aenderung wirkt erst nach einem neuen Deploy, nicht nach einem Neustart.
 
-Site aus dem GitHub-Repository anlegen, Zweig `main`. Build-Befehl,
-Publish-Verzeichnis und Node-Version kamen aus `netlify.toml` — die Felder im
-Anlage-Assistenten blieben leer.
-
-**Im Assistenten keine Umgebungsvariablen eintragen.** Er bietet es an und setzt
-sie dann fuer *alle* Kontexte auf einmal — und damit die Produktionswerte auch
-fuer Deploy-Previews. Die Variablen werden erst nach dem Anlegen gesetzt,
-kontextspezifisch:
-
-| Kontext | `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` |
-| --- | --- |
-| `production` | Prod-Projekt |
-| `deploy-preview` | Dev-Projekt |
-| `branch-deploy` | Dev-Projekt |
-
-Global gesetzte Produktionswerte lassen **jede Deploy-Preview eines Pull
-Requests echte Bons in die Produktivdatenbank buchen.** Das ist die
-Standardfalle.
-
-Vite backt `VITE_*` zur Bauzeit ein: Eine Aenderung wirkt erst nach einem neuen
-Deploy, nicht nach einem Neustart.
-
-Die Content-Security-Policy (seit 16.12.2026 in `deploy/nginx.conf`, vorher
-in `netlify.toml`) traegt beide Supabase-Hosts, jeweils mit `https:` **und**
-`wss:`. Wird je ein Projekt neu angelegt, muss sie mit — fehlt `wss:`,
+Die Content-Security-Policy in `deploy/nginx.conf` traegt beide Supabase-Hosts,
+jeweils mit `https:` **und** `wss:`. Wird je ein Projekt neu angelegt, muss sie mit — fehlt `wss:`,
 funktioniert alles ausser den Live-Bestandsaktualisierungen, und zwar ohne
 Meldung am Bildschirm (nur eine Warnung in der Konsole, siehe Abschnitt 4).
 
-Der erste Deploy zeigt die Platzhalterseite aus Etappe 1. Das ist richtig so:
-Der Durchstich beweist die Kette aus Push, Build, Auslieferung und Rauchtest,
-bevor fachlicher Code sie belastet.
+*Bis 16.12.2026* lief die Auslieferung über Netlify, mit Variablen je Kontext
+und Deploy-Vorschauen gegen dev; die alte Einrichtung steht in der
+Git-Historie dieser Datei.
 
 #### Texterkennung: Kopfzeilen, Größe, Upgrade
 
@@ -1541,10 +1524,13 @@ Ordner `tessdata-<hash>`, nicht den Code; nachzuziehen ist allein seine
 Rohgröße in `ROHGROESSE`.
 
 **Handabnahme** nach einem Upgrade und vor dem Merge einer Etappe, die die
-Texterkennung berührt, auf der Deploy-Vorschau. Gebucht wird dabei nur in dev,
-nie in prod:
+Texterkennung berührt, mit dem lokalen Build gegen dev: `npm run build`, dann
+`npm run preview -- --host`, am iPhone über die Adresse des Rechners im WLAN.
+Diese Adresse läuft über `http` und ist kein sicherer Kontext. Die Anwendung
+hat dafür seit `cf479c8` einen Rückfall (`src/lib/kennung.ts`); das Lesen eines
+Kassenzettels ist auf diesem Weg noch nicht gemessen. Gebucht wird dabei nur in
+dev, nie in prod:
 
-- Die Kopfzeilen wie oben.
 - iPhone, Safari, drei echte Kassenzettel: je Zettel die Zeit bis
   „Kassenzettel prüfen“, die Probe und die Zahl der offenen Zeilen notieren.
 - Einen Zettel übernehmen, bei „Bezahlt aus“ wählen (seit Spez 3.79 Pflicht)
@@ -1553,12 +1539,15 @@ nie in prod:
   prüfen.
 - Einen zweiten Zettel desselben Markts lesen: Die Zeilen tragen
   „Gemerkt von …“.
-- Beim zweiten Lesen in der Web-Inspektion nachsehen, ob
-  `deu.traineddata.gz` erneut geholt wird, und es notieren.
 - „Abbrechen“ während des Lesens führt zur Lieferung zurück, und die vorher
   getippte Lieferung steht unverändert.
 - Android prüft der Verein in der Nutzerabnahme (Ergebnis 0b des Entwurfs
   `docs/superpowers/specs/2026-11-25-kassenzettel-fotografieren-design.md`).
+
+**Nach dem Deploy**, nur lesend gegen die Live-Site: die Kopfzeilen wie oben.
+Der lokale Build zeigt sie nicht. Ob `deu.traineddata.gz` beim zweiten Lesen
+erneut geholt wird, hängt an derselben Cache-Regel des Servers; der Beleg ist
+`immutable` an der Sprachdatei.
 
 ### 1.3 GitHub
 
@@ -1687,8 +1676,9 @@ mit Tabulator und `(` beginnt. Wer Anweisungen zaehlt, bekommt 1 je Tabelle.
 Am 17.09.2026 so gezaehlt und gegen `count(*)` in prod gehalten: 17 Tabellen,
 keine Abweichung. Der Schemaabzug trug dabei 15 Unveraenderlichkeits-Trigger
 und 15 Truncate-Sperren — dieselbe Menge, die `npm run vd:abgleich` bewacht.
-Der Trigger auf `auth.users` fehlt weiterhin (Abschnitt 5); ein Suchmuster auf
-`auth.users` allein belegt das **nicht**, es findet die zwei Fremdschluessel.
+Die eigenen Trigger auf `auth.users` fehlen im Abzug immer (Abschnitt 5; seit
+dem 02.12.2026 sind es zwei); ein Suchmuster auf `auth.users` allein belegt das
+**nicht**, es findet die zwei Fremdschluessel.
 
 **Stand 17.09.2026:** Das Passwort ist an diesem Tag getauscht und die Kette einmal ganz durchgespielt worden (Schritte 1 bis 4 oben, Sicherungslauf gruen, Artefakt gegen prod nachgezaehlt). Zuvor: Dieses Secret hat vom 01.09. bis zum 16.09.2026 gefehlt,
 obwohl es hier schon aufgefuehrt war. Der Sicherungsjob ist in dieser Zeit
@@ -2030,8 +2020,11 @@ eine, die unterschreibt.
 Mit dem neuen Konto gemessen: pgTAP bleibt bei **976, alle gruen**. Ein drittes
 aktives Profil kippt keine bestehende Zusicherung.
 
-Das Passwort steht nicht im Repository und auch nicht in `ae_localdocs/`: Bei
-der Handabnahme meldet sich der Nutzer selbst im gesteuerten Tab an.
+Das Passwort **dieses Kontos des Inhabers** steht nicht im Repository und auch
+nicht in `ae_localdocs/`. Es wird nur gebraucht, wenn eine Probe seine Daten,
+sein Postfach oder seine eigene Abnahme verlangt; dann meldet er sich selbst im
+gesteuerten Tab an. Alle anderen Admin-Proben laufen seit dem 20.12.2026 mit
+`adam.admin@example.org` (Tabelle oben, Skill `handprobe-dev`).
 
 ## 2. Zugaenge und Inhaberschaft
 
@@ -2099,9 +2092,10 @@ Reaktivierung nach einer Pause.
 
 **Die Kasse laedt nicht, Fehlermeldung deutet auf keine Verbindung.**
 Wahrscheinlich ist das Supabase-Projekt pausiert (N-12). Im Dashboard
-reaktivieren, dauert etwa eine halbe Minute. Dafuer muss ein Admin **mit seinem
-2FA-Geraet vor Ort** sein — das ist der Grund, warum das in der Checkliste steht
-und nicht erst im Notfall bedacht wird.
+reaktivieren, dauert knapp vier Minuten (am 16.09.2026 an dev gemessen: 209 und
+225 Sekunden); so lange warten, bevor etwas anderes versucht wird. Dafuer muss
+ein Admin **mit seinem 2FA-Geraet vor Ort** sein — das ist der Grund, warum das
+in der Checkliste steht und nicht erst im Notfall bedacht wird.
 
 **Ein Bon steht mit „Keine Antwort vom Server“ da.**
 Einen Puffer gibt es nicht (Spezifikation N-05, Ergänzung 3.13): Der Bon liegt
@@ -2345,24 +2339,41 @@ Das Artefakt `scheunenkasse-dump` enthaelt zwei Dateien:
 | `dump-daten.sql` | Daten aller Schemata, auch `auth.users` |
 
 **Die Falle steht in der ersten Zeile der Tabelle.** `supabase db dump` nimmt
-`auth` vom Schema-Dump aus. Damit fehlt darin der **Trigger
-`nutzer_profil_anlegen` auf `auth.users`** — pg_dump gibt Trigger einer
-Tabelle nicht aus, die es gar nicht mitnimmt. Die Triggerfunktion
-`private.nutzer_profil_aus_auth_user()` ist enthalten, nur ruft sie niemand
-mehr.
+`auth` vom Schema-Dump aus. Damit fehlen darin die **beiden eigenen Trigger auf
+`auth.users`** — pg_dump gibt Trigger einer Tabelle nicht aus, die es gar nicht
+mitnimmt. Ihre Funktionen in `private` sind enthalten, nur ruft sie niemand mehr:
+
+| Trigger | Funktion | Ohne ihn |
+| --- | --- | --- |
+| `nutzer_profil_anlegen` | `private.nutzer_profil_aus_auth_user()` | Ein neues Konto bekommt kein Profil. |
+| `auth_users_passwort_geaendert` (seit 02.12.2026, Spez 3.66) | `private.passwort_geaendert_melden()` | Die Mail „Dein Passwort wurde geändert“ bleibt aus. Sie ist das Warnsignal bei einer Kontoübernahme. |
 
 Das Tueckische daran ist, wie gut es aussieht: Alle wiederhergestellten Nutzer
 haben ihr Profil, jede Anmeldung funktioniert, der Probelauf ist gruen. Erst
 der **naechste** im Dashboard angelegte Nutzer bekommt kein Profil, laeuft in
 `SK001` und findet eine Anwendung vor, die ihn nicht kennt — waehrend im
-Dashboard alles richtig aussieht. Genau dieses Fehlerbild soll der Trigger
-verhindern.
+Dashboard alles richtig aussieht. Genau dieses Fehlerbild soll der erste
+Trigger verhindern. Fehlt der zweite, fällt das nirgends auf.
 
-Ablauf — **am 16.09.2026 einmal ganz gegangen**, und die Reihenfolge unten ist
-seit dem Abend desselben Tages die gemessene. Die Übung hatte die Rechte noch
-hinterher repariert; Schritt 2 stellt sie stattdessen vorher richtig, und
-gemessen ist, dass das trägt (eigener Abschnitt unten). Ein Projekt mit offenen
-Rechten soll keine Minute offen stehen — mit Schritt 2 steht es keine.
+Ablauf — die Schritte 1 bis 5, die Projekteinstellungen aus Schritt 6 und der
+Nachweis sind **am 16.09.2026 einmal gegangen** worden, und ihre Reihenfolge ist
+seit dem Abend desselben Tages die gemessene. Die Übung hatte die Rechte noch hinterher repariert; Schritt 2 stellt
+sie stattdessen vorher richtig, und gemessen ist, dass das trägt (eigener
+Abschnitt unten). Ein Projekt mit offenen Rechten soll keine Minute offen
+stehen — mit Schritt 2 steht es keine.
+
+**Noch nicht durchgespielt** ist, was seither dazugekommen ist: der zweite
+Trigger (Schritt 4), das Eintragen der neuen Referenz (Schritt 6), Coolify und
+GitHub (Schritt 7), die Edge Functions mit Vault und Secrets (Schritt 8) und die
+Migrationshistorie (Schritt 10). Diese Teile sind aus Migrationen, Skripten und
+Workflows abgeleitet, nicht gemessen.
+
+**Bei der jährlichen Übung gegen ein Wegwerfprojekt** nichts am echten prod
+umstellen: Die Referenz in Schritt 6 nicht eintragen und die Einstellungen dort
+per `PATCH` setzen, Schritt 7 ganz auslassen, in Schritt 8 weder `mail-konfig`
+noch `ki-konfig` aufrufen. Die drei Konfig-Skripte träfen mit `prod` das echte
+Projekt, und mit gesetztem Postfach gingen offene Mails aus dem Dump an echte
+Personen.
 
 1. **Neues Supabase-Projekt in Frankfurt anlegen** (Abschnitt 1.1). Auf dem
    Free Tier sind zwei aktive Projekte erlaubt; dev vorher pausieren, pausierte
@@ -2397,15 +2408,35 @@ Rechten soll keine Minute offen stehen — mit Schritt 2 steht es keine.
    setzt die Supabase-CLI selbst, nacktes `pg_dump --data-only` täte es nicht.
    Ohne diese Zeile hielten `verweigere_aenderung` und die Bestandsfortschreibung
    dagegen.
-4. **Den Trigger auf `auth.users` nachziehen.** Nur den Trigger — die Funktion
-   `private.nutzer_profil_aus_auth_user()` und die Policies kommen aus dem
-   Schema-Dump mit.
+
+   Die 0 Fehler stammen vom 16.09.2026, also aus der Zeit vor `pg_net` und
+   `pg_cron`. Nach dem Dump-Skript der CLI (3.7.0, gelesen am 21.12.2026) nimmt
+   der Datendump die Schemata `cron` und `net` nicht aus; ob ihre Zeilen darin
+   stehen und sich einspielen lassen, ist nicht gemessen. Den Datendump deshalb
+   in einer Transaktion laden, dann bleibt bei einem Abbruch nichts halb stehen:
+
+   ```sh
+   psql "$ZIEL" -v ON_ERROR_STOP=1 -f dump-schema.sql
+   psql "$ZIEL" -v ON_ERROR_STOP=1 --single-transaction -f dump-daten.sql
+   ```
+
+   Bricht der zweite Befehl an einer Anweisung zu `"cron"` oder `"net"` ab,
+   diese Anweisungen aus einer Kopie der Datei nehmen und die Kopie laden. Das
+   sind keine Kassendaten: `net` ist nur die Warteschlange des Versands, den
+   Zeitplan stellt Schritt 8 her. Jeder andere Abbruch bleibt ein echter Fund.
+4. **Die beiden Trigger auf `auth.users` nachziehen.** Nur die Trigger; ihre
+   Funktionen in `private` und die Policies kommen aus dem Schema-Dump mit.
 
    ```sql
    create trigger nutzer_profil_anlegen
      after insert on auth.users
      for each row
      execute function private.nutzer_profil_aus_auth_user();
+
+   create trigger auth_users_passwort_geaendert
+     after update of encrypted_password on auth.users
+     for each row
+     execute function private.passwort_geaendert_melden();
    ```
 
    **Die ganze Migration `20260902150200_nutzer_profil_policies.sql` erneut
@@ -2419,10 +2450,30 @@ Rechten soll keine Minute offen stehen — mit Schritt 2 steht es keine.
 5. **Die Rechte gegenlesen.** Nach Schritt 2 ist hier nichts mehr zu tun —
    die Vorgabe steht, und sie gilt auch für alles, was zwischen Schritt 2 und
    hier noch angelegt wird —, sondern nur noch zu prüfen: das Rechteabbild aus
-   dem Abschnitt „Der Rechte-Schritt", gegen prod. Weicht etwas ab — typischerweise, weil
-   Schritt 2 vergessen wurde —, steht dort der Rückfallweg.
-6. **Die vier Projekteinstellungen setzen**, die keine Migration sind und mit
-   `db push` nicht mitreisen. Ein frisches Projekt liegt bei allen falsch:
+   dem Abschnitt „Der Rechte-Schritt", gegen prod. Antwortet prod nicht mehr,
+   hilft der schnelle Blick dort; er braucht keinen Vergleich. Weicht etwas ab —
+   typischerweise, weil Schritt 2 vergessen wurde —, steht dort der
+   Rückfallweg.
+6. **Die neue Referenz eintragen, dann die Projekteinstellungen setzen.** Die
+   Helfer kennen nur `dev` und `prod`, und `prod` steht fest im Repository.
+   Solange dort die alte Referenz steht, schreiben sie in das alte Projekt.
+   Alle Stellen nennt `git grep -n cvyvclvxoiozyskdlgxg`; zu ändern sind
+
+   - `scripts/auth-konfig.mjs` und `scripts/mail-konfig.mjs`, jeweils `prod` in
+     `PROJEKTE` (`scripts/ki-konfig.mjs` übernimmt die Liste von dort),
+   - in `.claude/skills/prod-ausrollen/` die Dateien `ausflug.sh` (`PA_PROD`),
+     `gemeinsam.mjs` (`PROJEKTE`) und `SKILL.md` (Befehle),
+   - `scripts/prod-ausrollen.test.mjs` und `scripts/handprobe-dev.test.mjs`,
+   - `deploy/nginx.conf` (Schritt 7),
+   - die Tabelle und die Befehle in diesem Runbook.
+
+   Treffer unter `docs/superpowers/` sind Geschichte und bleiben. Danach
+   `npm run test:tools`, dann die Änderungen committen. Ab hier in **diesem**
+   Checkout weiterarbeiten, bis sie auf `main` sind (Schritt 7): Ein frischer
+   Checkout von `main` trüge noch die alte Referenz.
+
+   Die Projekteinstellungen sind keine Migration und reisen mit `db push` nicht
+   mit. Ein frisches Projekt liegt bei allen fünf Feldern falsch:
 
    | Feld | Sollwert | Vorgabe eines frischen Projekts |
    | --- | --- | --- |
@@ -2432,26 +2483,134 @@ Rechten soll keine Minute offen stehen — mit Schritt 2 steht es keine.
    | `hook_send_email_uri` | `pg-functions://postgres/private/auth_mail_abfangen` | `null` |
    | `rate_limit_email_sent` | `100` | `2` |
 
-   Zu setzen über `PATCH /v1/projects/{ref}/config/auth`. `scripts/auth-konfig.mjs`
-   kennt nur `dev` und `prod` und hilft hier nicht. Die Rechte, an denen der
-   Hook hängt (`usage` auf `private` für `supabase_auth_admin`, `execute` auf
-   `private.auth_mail_abfangen`), kommen dagegen mit dem Schema-Dump.
-7. **CSP nachziehen und neu bauen**, seit 16.12.2026 allein in
-   `deploy/nginx.conf`, danach auf dem Server einspielen (mit
-   `scripts/set-nginx-config.sh` im Server-Repo, danach in Coolify neu
-   deployen; Abschnitt 1.2). Die CSP nennt in `connect-src`
-   **zwei feste Projektkennungen**. Ein wiederhergestelltes Projekt hat eine
-   neue; ohne die Änderung lädt die Kasse, meldet nichts und zeigt leere Listen
-   mit stehenden Ladeanzeigen. Die Datei sagt das in ihrem eigenen Kommentar
-   voraus.
-8. **Nachweis, und zwar nicht durch Hinsehen:** einen Testnutzer anlegen und
-   prüfen, dass ein Profil entsteht.
+   Die letzten drei setzt `node scripts/auth-konfig.mjs prod --setzen`; ohne
+   `--setzen` muss es danach mit 0 enden. Die Ausgabe nennt in der Kopfzeile die
+   Referenz: Es muss die neue sein. Die ersten beiden kennt das Skript nicht:
+   im Dashboard setzen (Abschnitt 1.1) oder über
+   `PATCH /v1/projects/{ref}/config/auth`, und dort gegenlesen. Die Rechte, an
+   denen der Hook hängt (`usage` auf `private` für `supabase_auth_admin`,
+   `execute` auf `private.auth_mail_abfangen`), kommen dagegen mit dem
+   Schema-Dump.
+7. **Adresse, Schlüssel und CSP umstellen, dann neu bauen.** **Vorher
+   Schritt 10 erledigen, wenn seit der Sicherung Migrationen nach prod gegangen
+   sind:** `main` und die Funktionen erwarten sie, der Dump bringt sie nicht mit.
+   Dann in dieser Reihenfolge:
 
-```sql
--- Muss eine Zeile liefern. Liefert sie keine, fehlt der Trigger.
-select tgname from pg_trigger
- where tgrelid = 'auth.users'::regclass and not tgisinternal;
-```
+   - **CSP:** in `deploy/nginx.conf` in **jedem** `location`-Block die alte
+     Kennung durch die neue ersetzen, mit `https:` und `wss:`, dazu im
+     Kopfkommentar. Danach auf dem Server einspielen (mit
+     `scripts/set-nginx-config.sh` im Server-Repo, Abschnitt 1.2). Die CSP nennt
+     in `connect-src` **zwei feste Projektkennungen**. Ohne die Änderung lädt
+     die Kasse, meldet nichts und zeigt leere Listen mit stehenden
+     Ladeanzeigen. Die Datei sagt das in ihrem eigenen Kommentar voraus.
+   - **Coolify:** `VITE_SUPABASE_URL` und `VITE_SUPABASE_PUBLISHABLE_KEY` auf das
+     neue Projekt setzen. Die CSP erlaubt nur, welches Projekt die App anspricht,
+     entscheiden allein diese beiden. Vite backt sie zur Bauzeit ein, erst ein
+     neuer Deploy wirkt. Was in Coolify eingetragen ist, steht nicht im
+     Repository.
+   - **GitHub:** die Variable `SUPABASE_URL` und die Secrets
+     `SUPABASE_PUBLISHABLE_KEY` und `SUPABASE_DB_URL` nachziehen
+     (Abschnitt 1.3, Werte nur über die Standardeingabe), ebenso
+     `ae_localdocs/prod-db-zugang`. Sonst laufen Ping und Sicherung weiter gegen
+     das alte Projekt; das neue bleibt ohne Sicherung und kann pausieren.
+     `SUPABASE_ACCESS_TOKEN` und `SUPABASE_DEV_PROJECT_REF` bleiben, solange
+     Konto und dev dieselben sind.
+   - **Neu bauen:** die Änderungen aus Schritt 6 und die CSP auf `main` bringen;
+     der Push baut neu. Danach
+     *Supabase wach halten* und *Datenbanksicherung* in GitHub Actions einmal
+     von Hand auslösen und das Artefakt öffnen.
+8. **Edge Functions, Vault und Secrets einrichten.** Funktionen und Secrets
+   stehen in keinem Dump. Auch die Vault-Einträge fehlen: Die CLI nimmt `vault`
+   aus beiden Dumps aus (Dump-Skript 3.7.0). Ohne diesen Schritt fehlen
+   Mailversand, Rücksetzung per Mail und Lesen per KI; für vergessene Passwörter
+   bleibt dann nur der Admin-Weg. Voraussetzung ist die neue Referenz aus
+   Schritt 6.
+
+   1. Beide Funktionen aus einem sauberen Checkout von `main` deployen; die
+      Einstellung `verify_jwt` kommt aus `supabase/config.toml`:
+
+      ```sh
+      export SUPABASE_ACCESS_TOKEN=$(cat ae_localdocs/superbase-token)
+      npx supabase@latest functions deploy mail-versand --use-api --remote=<neue-ref> --yes
+      npx supabase@latest functions deploy kassenzettel-lesen --use-api --remote=<neue-ref> --yes
+      ```
+
+      Gegenprobe ohne Schlüssel wie in Abschnitt 1.1: `POST` auf `mail-versand`
+      ergibt `401 0`, `POST` auf `kassenzettel-lesen` ergibt `401`.
+   2. Lesend prüfen, dass `pg_net` und `pg_cron` installiert sind und der
+      Zeitplan `mail-versand-netz` in `cron.job` steht (Abfrage mit
+      `erweiterungen` und `zeitplan` unter „Mails aus der App“, mit
+      `--remote=<neue-ref>`). Fehlt nur der Zeitplan, im SQL-Editor des neuen
+      Projekts die eine Anweisung aus `20261127120000_mails_aus_der_app.sql`
+      ausführen:
+
+      ```sql
+      select cron.schedule('mail-versand-netz', '*/10 * * * *', $$select private.mail_versand_anstossen()$$);
+      ```
+
+      Fehlt eine Erweiterung, zuerst sie anlegen (`create extension` in
+      derselben Datei). Die ganze Migration nicht erneut anwenden, aus demselben
+      Grund wie in Schritt 4.
+   3. Vault und Secrets setzen. Zuerst beide Skripte ohne `--setzen` aufrufen:
+      Die Kopfzeile `=== prod (<ref>) ===` muss die neue Referenz nennen. Steht
+      dort die alte, nichts setzen, sondern Schritt 6 nachholen. Dann setzen und
+      gegenlesen:
+
+      ```sh
+      node scripts/mail-konfig.mjs prod --setzen
+      node scripts/mail-konfig.mjs prod            # muss mit 0 enden
+      node scripts/ki-konfig.mjs prod --setzen
+      node scripts/ki-konfig.mjs prod              # muss mit 0 enden
+      ```
+
+      Gebraucht werden dafür `ae_localdocs/mail-postfach.json` und
+      `ae_localdocs/anthropic-key`. Beide stehen nicht im Repository; ob sie noch
+      vorhanden sind, vorher klären. Aus dem alten Projekt lassen sich die Werte
+      nicht holen, die API gibt nur Prüfsummen heraus. **Die 0 von `mail-konfig` sagt nichts über das
+      Postfach:** Alle fünf `SMTP_*` müssen als „gesetzt“ dastehen. Offene Mails
+      aus dem Dump, die beim ersten Lauf höchstens sieben Tage alt sind, gehen
+      danach hinaus, auch wenn das alte Projekt sie nach der Sicherung schon
+      verschickt hat. Ältere schließt die Datenbank als „Veraltet, nicht mehr
+      verschickt“.
+
+   Der Schalter und die Grenzen für das Lesen per KI
+   (`kassenzettel_ki_einstellung`) sind Daten und kommen mit dem Datendump.
+9. **Nachweis, und zwar nicht durch Hinsehen:** einen Testnutzer anlegen und
+   prüfen, dass ein Profil entsteht. Dann beide Trigger zählen:
+
+   ```sql
+   -- Muss zwei Zeilen liefern: auth_users_passwort_geaendert und
+   -- nutzer_profil_anlegen. Fehlt eine, fehlt der Trigger (Schritt 4).
+   select tgname from pg_trigger
+    where tgrelid = 'auth.users'::regclass and not tgisinternal
+    order by tgname;
+   ```
+
+   Den Mailversand belegt eine Testmail (Abschnitt 1.1, „Mails aus der App“,
+   Schritt 5), das Lesen per KI die Zeile mit `ergebnis ok` beim nächsten echten
+   Kassenzettel.
+10. **Die Migrationshistorie nachtragen und fehlende Migrationen einspielen,**
+    spätestens vor dem nächsten `db push`, bei Migrationen nach der Sicherung
+    schon vor Schritt 7. Die CLI
+    nimmt `supabase_migrations` aus beiden Dumps aus (Dump-Skript 3.7.0). Das
+    neue Projekt führt deshalb keine Version, und `db push` hielte jede
+    Migration für offen. Nachzutragen sind genau die Versionen, die beim Ziehen
+    der Sicherung in prod waren, keine spätere:
+
+    ```sh
+    export SUPABASE_ACCESS_TOKEN=$(cat ae_localdocs/superbase-token)
+    npx supabase@latest migration repair --status applied <versionen> --remote=<neue-ref> --yes
+    npx supabase@latest db push --remote=<neue-ref> --dry-run </dev/null
+    ```
+
+    Die Zeile `Target: …` muss das neue Projekt nennen; ein blankes `--remote`
+    läse das verknüpfte Projekt, also dev. Der Trockenlauf darf nur noch
+    Migrationen nennen, die jünger sind als die Sicherung. Nennt er welche, sie
+    jetzt mit `npx supabase@latest db push --remote=<neue-ref> --yes` einspielen
+    und danach die Rechte wie in Schritt 5 gegenlesen. Welche Versionen das sind, steht nicht im
+    Dump: im alten Projekt mit `migration list` lesen, solange es antwortet,
+    sonst aus dem Datum des Sicherungslaufs und den Releases in `CHANGELOG.md`
+    ableiten.
 
 **Das jüngste Artefakt liegt nicht immer auf `main`.** Jeder Lauf sichert
 dieselbe Produktionsdatenbank, gleich von welchem Zweig er ausgelöst wurde —
@@ -2630,7 +2789,8 @@ dort kann eine blosse Reihenfolgeänderung im Array als Abweichung erscheinen.
 In beiden Messungen des 16.09.2026 tat sie es nicht.
 
 **Einmal jährlich tatsächlich durchspielen**, gegen ein Wegwerfprojekt. Ein
-Rückweg, den niemand gegangen ist, ist keiner. Zuletzt: **16.09.2026**,
+Rückweg, den niemand gegangen ist, ist keiner. Was dabei entfällt, steht vor
+Schritt 1 des Ablaufs. Zuletzt: **16.09.2026**,
 nächste Fälligkeit **September 2027**.
 
 ### Stand 16.09.2026 — durchgespielt

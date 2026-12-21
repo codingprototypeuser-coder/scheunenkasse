@@ -6,8 +6,8 @@ name: Supabase wach halten
 # Betriebsvoraussetzung.
 #
 # Nur das PRODUKTIVprojekt wird wachgehalten. Das Entwicklungsprojekt darf
-# pausieren und wird bei Bedarf im Dashboard in etwa einer halben Minute
-# reaktiviert.
+# pausieren und wird bei Bedarf im Dashboard reaktiviert (knapp vier Minuten,
+# gemessen am 16.09.2026).
 #
 # WICHTIG, warum das Repository privat sein muss: In oeffentlichen Repositories
 # deaktiviert GitHub geplante Workflows nach 60 Tagen ohne Repository-
