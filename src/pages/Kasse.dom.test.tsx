@@ -592,6 +592,19 @@ describe('Kasse', () => {
     expect(kacheln().getByRole('button', { name: /^Pils/ }).textContent).not.toContain('im Bon')
   })
 
+  it('raeumt die Menge an der Kachel beim Entfernen und beim Verwerfen ab', async () => {
+    baue()
+    await fuelleBon()
+    fireEvent.click(bonbereich().getByRole('button', { name: 'Cola 0,33 l, entfernen' }))
+    expect(kacheln().getByRole('button', { name: /^Cola/ }).textContent).not.toContain('im Bon')
+
+    fireEvent.click(kacheln().getByRole('tab', { name: 'Bier' }))
+    expect(kacheln().getByRole('button', { name: /^Pils.*3 im Bon$/ })).toBeTruthy()
+    fireEvent.click(bonbereich().getByRole('button', { name: 'Verwerfen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ja, verwerfen' }))
+    expect(kacheln().getByRole('button', { name: /^Pils/ }).textContent).not.toContain('im Bon')
+  })
+
   it('stellt beide Meldungsregionen am Telefon ueber die Leiste und haelt nur dann mehr Platz frei', async () => {
     // Ohne das laege „Bon gebucht … Rückgeld“ am Telefon unter dem Bildrand:
     // Kassiert wird jetzt von den Kacheln aus. jsdom rechnet kein Layout,

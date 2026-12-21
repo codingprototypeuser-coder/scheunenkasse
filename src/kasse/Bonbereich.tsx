@@ -381,8 +381,9 @@ export function Bonbereich({
             // role="status" per aria-describedby (Ruling R40): Der Grund kann im
             // Ruhezustand stehen, ein alert unterbraeche bei jedem Nachladen.
             // Am Telefon steht er auf der Leiste, wo sonst die Meldungen der
-            // Seite stehen; beide zugleich gibt es nicht, denn die Marke, an
-            // der er haengt, raeumt Warnung und Bestaetigung ab.
+            // Seite stehen; beide zugleich gibt es nicht: Wer die Marke
+            // setzt, an der er haengt, raeumt Warnung und Versuch ab, und die
+            // Bestaetigung ging schon beim ersten Antippen.
             <p
               id={sperrgrundId}
               role="status"

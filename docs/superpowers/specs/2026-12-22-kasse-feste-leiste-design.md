@@ -101,12 +101,15 @@ und dieselbe Meldung läge unter dem Bildrand.
 ### 4. Bezahlen (alle Breiten)
 
 - Es bleibt der Dialog mit denselben Schritten und Sperren.
-- Summe groß in Bitter, etwa 44 px. Vorschläge in drei gleichen Spalten; der
+- Summe groß in Bitter, etwa 44 px. Vorschläge in gleich breiten Spalten
+  (drei am Telefon, zwei bei 320 px, vier am Tablet); der
   passende Betrag trägt das Wort „Passend“, der gewählte ist hervorgehoben und
   meldet das auch Screenreadern.
 - Rückgeld, etwa 40 px, steht zusammen mit „Zurück“ und „Buchen“ in der
   Knopfreihe, die am unteren Rand des Dialogs bleibt (`DialogKnoepfe`, wie in
   Spez 3.53). „Es fehlen …“ erscheint an derselben Stelle.
+- Fehler und „Der Bon wird gebucht …“ scrollt der Dialog selbst ins Bild, sonst
+  lägen sie auf niedrigen Bildschirmen hinter der Knopfreihe.
 
 ### Am Tablet und Rechner
 

@@ -458,4 +458,26 @@ describe('Bezahlen', () => {
     expect(leiste?.contains(screen.getByText('Es fehlen'))).toBe(true)
     expect(screen.queryByText('Rückgeld')).toBeNull()
   })
+
+  it.each([
+    ['laeuft', LAEUFT, 'Der Bon wird gebucht …'],
+    ['ohneAntwort', OHNE_ANTWORT, 'Keine Antwort vom Server'],
+    ['abgelehnt', { status: 'abgelehnt', fehler: LEERER_BON } as const, 'Buchung abgelehnt'],
+  ])('scrollt bei %s zur Meldung, sonst laege sie hinter der Knopfreihe', (_name, versuch, satz) => {
+    // Review vom 22.12.2026: Bei 852x393 und 320x568 entstand die Meldung
+    // unter der klebenden Reihe, und nach „Buchen“ stand kein Grund im Bild.
+    // jsdom rechnet kein Layout, deshalb ein gesetztes offsetTop.
+    const vorher = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop')
+    Object.defineProperty(HTMLElement.prototype, 'offsetTop', { configurable: true, get: () => 300 })
+    try {
+      const { markup, rerender } = baue()
+      const dialog = screen.getByRole('dialog')
+      expect(dialog.scrollTop).toBe(0)
+      rerender(markup({ versuch }))
+      expect(screen.getByText(satz)).toBeDefined()
+      expect(dialog.scrollTop).toBe(284)
+    } finally {
+      if (vorher !== undefined) Object.defineProperty(HTMLElement.prototype, 'offsetTop', vorher)
+    }
+  })
 })

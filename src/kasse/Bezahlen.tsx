@@ -122,6 +122,21 @@ export function Bezahlen({
     if (totesZiel) buchenRef.current?.focus()
   }, [laeuft])
 
+  /*
+   * DIE MELDUNG INS BILD HOLEN (Review vom 22.12.2026). Die Knopfreihe klebt am
+   * unteren Dialogrand, und quer oder bei 320 px entstuende „Keine Antwort vom
+   * Server“ ungesehen dahinter. Die Reihe ist das letzte Element im Dialog:
+   * Der Browser begrenzt den Weg am Ende, und dort steht die Meldung genau
+   * ueber ihr. Ist sie hoeher als der Platz, steht ihr Titel oben im Bild.
+   */
+  const meldungRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const meldung = meldungRef.current
+    const dialog = meldung?.closest('dialog')
+    if (!meldung || !dialog) return
+    dialog.scrollTop = meldung.offsetTop - 16
+  }, [versuch.status])
+
   const gelesen = leseGeldfeld(gegebenText)
   const gegebenCent = gelesen.ok ? gelesen.cent : null
   const fehltCent =
@@ -154,9 +169,9 @@ export function Bezahlen({
           </span>
         </p>
 
-        {/* Gleiche Spalten, so viele wie passen: drei am Telefon, zwei bei
-            320 px. „100,00 €“ braucht 5,5rem. */}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2">
+        {/* Gleiche Spalten, so viele wie passen: drei ab 360 px, zwei bei
+            320 px, am Tablet vier. */}
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(5.25rem,1fr))] gap-2">
           {gegebenVorschlaege(summeCent).map((vorschlag) => (
             <Knopf
               key={vorschlag}
@@ -197,50 +212,56 @@ export function Bezahlen({
           className="min-h-touch-kasse"
         />
 
-        {laeuft && (
-          <p role="status" className="text-text-schwach">
-            {BUCHT_SATZ}
-          </p>
-        )}
+        {/* Eine Huelle fuer alle Meldungen des Versuchs: das Ziel des
+            Scrollens oben. */}
+        {versuch.status !== 'ruhe' && (
+          <div ref={meldungRef} className="flex flex-col gap-4">
+            {laeuft && (
+              <p role="status" className="text-text-schwach">
+                {BUCHT_SATZ}
+              </p>
+            )}
 
-        {/* RULING R154: auch waehrend `laeuft`, wenn die Wiederholung von HIER
-            kam — sonst verschwindet der eben gedrueckte Knopf aus dem modalen
-            Dialog und der Fokus faellt auf body. */}
-        {(ohneAntwort || (laeuft && wiederholtImDialog)) && (
-          <Hinweis
-            art="fehler"
-            titel={OHNE_ANTWORT_TITEL}
-            aktionen={
-              <Knopf
-                type="button"
-                symbol="erneut"
-                aria-busy={laeuft || undefined}
-                className="min-h-touch-kasse"
-                onClick={() => {
-                  if (laeuft) return
-                  onErneutSenden()
-                }}
+            {/* RULING R154: auch waehrend `laeuft`, wenn die Wiederholung von HIER
+                kam — sonst verschwindet der eben gedrueckte Knopf aus dem modalen
+                Dialog und der Fokus faellt auf body. */}
+            {(ohneAntwort || (laeuft && wiederholtImDialog)) && (
+              <Hinweis
+                art="fehler"
+                titel={OHNE_ANTWORT_TITEL}
+                aktionen={
+                  <Knopf
+                    type="button"
+                    symbol="erneut"
+                    aria-busy={laeuft || undefined}
+                    className="min-h-touch-kasse"
+                    onClick={() => {
+                      if (laeuft) return
+                      onErneutSenden()
+                    }}
+                  >
+                    Bon erneut senden
+                  </Knopf>
+                }
               >
-                Bon erneut senden
-              </Knopf>
-            }
-          >
-            {/* Bei fremder Bonkennung der eigene Satz: „es kam keine Antwort“
-                waere hier sachlich falsch, denn eine kam ja — nur zu einem
-                anderen Bon. Waehrend einer Wiederholung (R154) gibt es keinen
-                Fehler mehr; dann ist wieder offen, was kommt. */}
-            <p>
-              {versuch.status === 'ohneAntwort' && versuch.fehler.code === 'FREMDE_KENNUNG'
-                ? FREMDE_KENNUNG_SATZ
-                : OHNE_ANTWORT_SATZ}
-            </p>
-          </Hinweis>
-        )}
+                {/* Bei fremder Bonkennung der eigene Satz: „es kam keine Antwort“
+                    waere hier sachlich falsch, denn eine kam ja — nur zu einem
+                    anderen Bon. Waehrend einer Wiederholung (R154) gibt es keinen
+                    Fehler mehr; dann ist wieder offen, was kommt. */}
+                <p>
+                  {versuch.status === 'ohneAntwort' && versuch.fehler.code === 'FREMDE_KENNUNG'
+                    ? FREMDE_KENNUNG_SATZ
+                    : OHNE_ANTWORT_SATZ}
+                </p>
+              </Hinweis>
+            )}
 
-        {versuch.status === 'abgelehnt' && (
-          <Hinweis art="fehler" titel={ABGELEHNT_TITEL}>
-            <p>{versuch.fehler.message}</p>
-          </Hinweis>
+            {versuch.status === 'abgelehnt' && (
+              <Hinweis art="fehler" titel={ABGELEHNT_TITEL}>
+                <p>{versuch.fehler.message}</p>
+              </Hinweis>
+            )}
+          </div>
         )}
 
         {/* Rueckgeld und „Es fehlen“ stehen bei den Knoepfen (3.94): Die Reihe

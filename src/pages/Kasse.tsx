@@ -878,7 +878,13 @@ export function Kasse({ client }: { client: Kassenclient }) {
       </Hinweis>
     )
   } else if (versuch.status === 'laeuft' && !bezahlenOffen) {
-    statusInhalt = <p className="text-text-schwach">{BUCHT_SATZ}</p>
+    // Am Telefon mit eigener Flaeche: Der Satz steht dort ueber den Kacheln
+    // und nicht in einem Hinweis-Kasten.
+    statusInhalt = (
+      <p className="text-text-schwach telefon:rounded-kachel telefon:border telefon:border-rand telefon:bg-flaeche-2 telefon:px-4 telefon:py-2">
+        {BUCHT_SATZ}
+      </p>
+    )
   } else if (warnung !== null) {
     // VOR der Bestaetigung: Beides zugleich gibt es nicht — der Erfolg raeumt
     // die Warnung ueber den Kennungswechsel ab. Nicht dringend, also
@@ -1014,8 +1020,9 @@ export function Kasse({ client }: { client: Kassenclient }) {
     // main scrollte, blieb sie stehen und dem Layout blieben quer rund 338
     // statt 393 px (so am 09.09.2026 an demselben Geraet gemessen). Der
     // Preis, gemessen und in Kauf genommen: Wer zur dritten Kachelreihe
-    // wischt, schiebt Kopfzeile, Navigation und „Kassieren“ mit aus dem
-    // Bild — alles kommt mit dem Zurueckwischen wieder. Ob die Variante
+    // wischt, schiebt Kopfzeile und Navigation mit aus dem Bild — beides
+    // kommt mit dem Zurueckwischen wieder. „Kassieren“ bleibt seit 3.94 in
+    // der festen Leiste stehen. Ob die Variante
     // wirklich Regeln erzeugt, prueft scripts/css-telefon-quer.mjs am
     // gebauten CSS.
     <div className="flex flex-1 flex-col md:hoch:min-h-0 md:flex-row">
@@ -1218,11 +1225,11 @@ export function Kasse({ client }: { client: Kassenclient }) {
           Bericht zur Handabnahme-Nacharbeit. */}
       {bon !== null && (
         // Unten bleibt am Telefon so viel frei, wie die feste Leiste und eine
-        // Meldung darauf verdecken (3.94), sonst laege „Verwerfen“ darunter.
+        // Meldung oder der Sperrgrund (`marke`) darauf verdecken (3.94), sonst laege „Verwerfen“ darunter.
         <aside
           className={
             'flex max-h-[55%] flex-col border-t border-rand px-4 pb-4 pt-2 md:max-h-none md:hoch:min-h-0 md:w-2/5 md:border-t-0 md:border-l md:p-4 ' +
-            (statusInhalt === null && alertInhalt === null ? 'telefon:pb-leiste-frei' : 'telefon:pb-leiste-meldung')
+            (statusInhalt === null && alertInhalt === null && marke === null ? 'telefon:pb-leiste-frei' : 'telefon:pb-leiste-meldung')
           }
         >
           {/* RULING R148 (c): dauerhafte, BENANNTE Live-Regionen; die Kaesten darin
