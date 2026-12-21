@@ -2,6 +2,16 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.13.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.12.1...v1.13.0) (2026-12-21)
+
+### Neu
+
+* **kasse:** keep total and Kassieren in a fixed bar on phones ([940de17](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/940de174439e0d480177a25ffaead3fc56ebc929))
+
+### Behoben
+
+* **kasse:** scroll payment errors into view above the sticky buttons ([a82e029](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/a82e029281f6441ecad036ea5a85b6a3cb7e5960))
+
 ## [1.12.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.12.0...v1.12.1) (2026-12-20)
 
 ### Behoben

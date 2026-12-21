@@ -35,12 +35,17 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Am Handy stehen Summe und „Kassieren“ jetzt immer unten im Bild. Ein Tipp auf die Summe führt zum Bon.",
-    "An jedem Getränk steht an der Kasse, wie oft es im Bon ist.",
-    "Beim Bezahlen sind Summe und Rückgeld größer, und der passende Betrag ist beschriftet."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.13.0",
+      "datum": "2026-12-22",
+      "punkte": [
+        "Am Handy stehen Summe und „Kassieren“ jetzt immer unten im Bild. Ein Tipp auf die Summe führt zum Bon.",
+        "An jedem Getränk steht an der Kasse, wie oft es im Bon ist.",
+        "Beim Bezahlen sind Summe und Rückgeld größer, und der passende Betrag ist beschriftet."
+      ]
+    },
     {
       "version": "1.12.1",
       "datum": "2026-12-20",
