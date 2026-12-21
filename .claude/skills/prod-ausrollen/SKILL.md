@@ -7,25 +7,32 @@ description: Use when preparing or carrying out a Scheunenkasse rollout to produ
 
 ## Überblick
 
-Der Merge auf `main` deployt nur die Oberfläche. Migrationen, Edge Functions, Secrets und Projekteinstellungen reisen nicht mit und gehen **vor** dem Merge nach prod. Begründungen: Runbook, „Eine Etappe nach prod bringen“ und der Abschnitt der Etappe; weichen dortige Blöcke ab, gelten diese.
+Der Merge auf `main` deployt nur die Oberfläche. Migrationen, Edge Functions, Secrets, Projekteinstellungen und die Server-Konfiguration (`deploy/nginx.conf`) reisen nicht mit und gehen **vor** dem Merge nach prod. Begründungen: Runbook, „Eine Etappe nach prod bringen“ und der Abschnitt der Etappe; weichen dortige Blöcke ab, gelten diese.
 
 Die Helfer prüfen, verknüpfen und messen (siehe Dateiköpfe). Eingespielt, deployt und gemergt wird **nur** mit den wörtlichen Befehlen der Blöcke (Test: `scripts/prod-ausrollen.test.mjs`). `ausflug.sh` setzt beim Laden einen `trap`, der am Ende dev herstellt und als **letzte** Zeile `trap: <ref>` schreibt; steht dann nicht dev, endet der Aufruf ungleich 0. Die Node-Helfer enden mit `ok …` (0) oder `ABBRUCH …` (1 Befund, 2 Aufruf, 3 Netz). Entschieden wird am Rückgabewert.
 
 ## Die Schranke: das Wort des Inhabers
 
-**[Wort]** steht an allem, was in prod wirkt oder es liest: Schritte 5, 6, 7, 9 und die Leseblöcke am Ende.
+**[Wort]** steht an allem, was in prod wirkt oder es liest: Schritte 5, 6, 7, 9, das Einspielen von `deploy/nginx.conf` und die Leseblöcke am Ende.
 
-- **Erst fragen.** Eine Nachricht nennt PR, Schritte in Reihenfolge (Edge Function, Migrationsversionen, Merge) und ein Altgeräte-Fenster und fragt, ob eine Veranstaltung läuft. Dann **im Chat warten**. Vorbild: „Ja, mail-versand nach prod, dann Migration und mergen“. Schritte 1 bis 4 und 8 brauchen kein Wort.
-- **Das Wort gilt nur für diesen PR und die genannten Schritte.** Secrets, Projekteinstellungen und KI-Schalter brauchen ein eigenes.
+- **Erst fragen.** Eine Nachricht nennt PR, Schritte in Reihenfolge (Edge Function, Migrationsversionen, Merge) und ein Altgeräte-Fenster und fragt, ob eine Veranstaltung läuft. Dann **im Chat warten**. Vorbild: „Ja, mail-versand nach prod, dann Migration und mergen“. Schritte 1 bis 4, 8, 10 und 11 brauchen kein Wort.
+- **Das Wort gilt nur für diesen PR und die genannten Schritte.** Secrets, Projekteinstellungen, KI-Schalter und die Server-Konfiguration brauchen ein eigenes.
 - **Ändert sich der Stand** (Rebase, Review), neu fragen; `pa_stand_pruefen` und `pa_merge_pruefen` brechen dann ab.
 - **Ein Abbruch ist kein Anlass für einen anderen Weg.** Stehen bleiben, die `ABBRUCH`-Zeile im Wortlaut berichten, fragen.
+- **Ausnahme: rein lokale Ursachen.** Das sind nur diese: `ae_localdocs` oder `project-ref` fehlt, falscher Aufruf, andere Wörter für `rumpf.mjs neu`. Sie behebst du ohne Rückfrage nach der Zeile oder der Tabelle unter „Abbruch“, wiederholst denselben Block und nennst es im Bericht, aber **nur, solange der Block noch nichts deployt, eingespielt oder gemergt hat**. Im Zweifel hat er: dann fragen. Ausflug B (Schritt 7) wird nie wiederholt, wenn das Einspielen lief. Eine Reparatur ersetzt kein Wort: Ein Schritt mit **[Wort]** läuft danach nur, wenn das Wort für ihn schon erteilt ist und der Stand derselbe geblieben ist; sonst fragen.
+
+## Feste Regeln
+
+- **Nie `test:db` oder verändernde Tests gegen prod.** Blöcke mit `test:db` oder `db:abbild` auf dev prüfen vorher `pa_ref_pruefen dev`.
+- **Nie ein Geheimnis ausgeben.** Den Token lädt nur `pa_token_laden` oder ein Helfer. In `ae_localdocs` nie `grep`, `cat` oder `ls` auf fremde Dateien.
+- **Nie** `npm run db:push`, `apply_migration`, `supabase functions download`, `netlify deploy`, eine Version von Hand, `[skip ci]` oder Force-Push auf `main`. Gemergt wird per Fast-Forward und nur auf Wort.
 
 ## Ablauf
 
 - `<checkout>`: Wurzel des Checkouts mit dem Etappenbranch, **nie** auf `main`; der Deploy bündelt den Arbeitsbaum. Ist es der Hauptordner, dort vor Schritt 9 `git switch main`. Ein frischer Worktree braucht vor Schritt 1 die Verknüpfung und die Links (sonst bricht `ausflug.sh` ab); der Block lässt Vorhandenes stehen:
 
   ```sh
-  cd <checkout> && for d in ae_localdocs node_modules; do [ -e "$d" ] || ln -s "../Scheunenkasse/$d" "$d"; done && mkdir -p supabase/.temp && { [ -s supabase/.temp/project-ref ] || cp ../Scheunenkasse/supabase/.temp/project-ref supabase/.temp/; } && x="$(git rev-parse --git-path info/exclude)" && for e in /ae_localdocs /node_modules; do grep -qx "$e" "$x" || echo "$e" >> "$x"; done
+  cd <checkout> && haupt="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" && for d in ae_localdocs node_modules; do [ -e "$d" ] || ln -sfn "$haupt/$d" "$d"; done && mkdir -p supabase/.temp && { [ -s supabase/.temp/project-ref ] || cp "$haupt/supabase/.temp/project-ref" supabase/.temp/; } && x="$(git rev-parse --git-path info/exclude)" && for e in /ae_localdocs /node_modules; do grep -qx "$e" "$x" || echo "$e" >> "$x"; done
   ```
 
 - `<hauptordner>`: erste Zeile von `git -C <checkout> worktree list --porcelain` hinter `worktree `.
@@ -75,10 +82,11 @@ cd <checkout> && echo "Projekteinstellungen, Vault, Secrets:" && git diff origin
 | neue Migrationen (`<versionen>`) | Schritte 3, 6, 7, 8 |
 | SQL ohne neue Migration | Schritt 3 |
 | Migration geändert oder gelöscht | **Abbruch** |
-| `mail-versand:` nennt Dateien (außer `*_test.ts`; bei `config.toml` nur `[functions.mail-versand]`), oder die Zahl ist ab 1 | `mail-versand` nach dev und prod (4, 5) |
+| `mail-versand:` nennt Dateien (außer `*_test.ts`; bei `config.toml` nur `[functions.mail-versand]`), oder eine Migration ändert `private.mail_daten` oder die Struktur von `bericht_daten` (Zahl ab 1: die Treffer in den Migrationen lesen; ein Kommentar oder ein bloßer Aufruf von `mail_daten` zählt nicht) | `mail-versand` nach dev und prod (4, 5) |
 | `kassenzettel-lesen:` nennt Dateien (außer Tests; `[functions.kassenzettel-lesen]`) | ebenso `kassenzettel-lesen` |
 | Signatur geändert, Recht entzogen | Altgeräte-Fenster: Einspielen und Merge direkt hintereinander; REST-Probe (Grenzen) |
 | Projekteinstellungen: Zahl ab 1, ein Konfig-Skript, oder das Runbook der Etappe nennt Hook, `rate_limit_email_sent`, Secrets, KI-Schalter | **vor Schritt 9** nach Runbook 1.1 mit eigenem Wort; danach endet `node scripts/<x>-konfig.mjs prod` mit 0 |
+| `git diff --name-only` nennt `deploy/nginx.conf` | **vor Schritt 9** mit eigenem Wort nach Runbook 1.2 einspielen: `set-nginx-config.sh` im Repo `hostinger-vps`, als Datei aber `<checkout>/deploy/nginx.conf` (im Hauptordner liegt vor dem Merge noch die alte). Wirksam wird sie mit dem Deploy nach Schritt 9. „Smoke nach Deploy“ vergleicht danach nur die CSP von `/` und `/manifest.webmanifest`; andere Kopfzeilen mit `curl -sI` an einer Adresse aus **jedem geänderten** `location`-Block prüfen (`https://kasse.opulo.de/`, `…/manifest.webmanifest`, eine Datei unter `…/assets/`) |
 | Migration löscht oder ändert Zeilen in Buchungstabellen (Datenmigration) | zusätzlich Runbook „Buchungen in prod bereinigen“: Anker auf prod-Kennungen, Probe in dev, geprüfte Sicherung vor Schritt 7, lesende Nachmessung nach Schritt 7 |
 | nichts davon | Schritte 1, 9 bis 11; das Wort gilt dem Merge |
 
@@ -157,7 +165,7 @@ curl -sS -o /dev/null -w '%{http_code} %{size_download}\n' -X POST https://swgzd
 
 `mail-versand`: `401 0` und `405 0`, sonst Abbruch (JWT-Prüfung an, `pg_net` käme nicht durch; `verify_jwt = false` in `config.toml`). `kassenzettel-lesen`: `POST` gibt `401`; `400`, `403`, `502` oder `503` heißt JWT-Prüfung aus, Abbruch.
 
-**Stand über den Rumpf:** zwei Wörter, die der PR in den gebündelten Modulen hinzufügt (Bezeichner, Bildschirmsatz; keine Kommentare), möglichst eins, das er entfernt, hinter `--ohne`. `rumpf.mjs neu` prüft am Quelltext, dass sie den Stand unterscheiden.
+**Stand über den Rumpf:** zwei Wörter, die der PR in den gebündelten Modulen hinzufügt (Bezeichner, Bildschirmsatz; keine Kommentare), möglichst eins, das er entfernt, hinter `--ohne`. `rumpf.mjs neu` prüft am Quelltext, dass sie den Stand unterscheiden. Ändert der PR an den gebündelten Modulen nichts, was im Rumpf steht (nur SQL oder `config.toml`), gibt es keine unterscheidenden Wörter. Dann `neu` und `suchen` aus den Blöcken in Schritt 4 und 5 streichen (die einzige erlaubte Kürzung); `holen`, `vergleichen` und die Gegenprobe der JWT-Prüfung bleiben, und der Bericht nennt das. Nach einem `request timed out` ist der Stand dann nicht belegbar: in dev denselben Block einmal noch, in prod stehen bleiben und fragen.
 
 ```sh
 cd <checkout> && node .claude/skills/prod-ausrollen/rumpf.mjs neu mail-versand <wort> <wort> --ohne <altes-wort> && node .claude/skills/prod-ausrollen/rumpf.mjs holen dev mail-versand <scratchpad>/mail-versand-dev.eszip && node .claude/skills/prod-ausrollen/rumpf.mjs suchen <scratchpad>/mail-versand-dev.eszip <wort> <wort> --ohne <altes-wort>
@@ -262,7 +270,7 @@ EOF
 
 ### 9. [Wort] Merge
 
-Mit Altgeräte-Fenster direkt nach Schritt 8 (bei „Migration zuerst“ samt 4 und 5). Vorbedingung: die Projekteinstellungen aus Schritt 2 sind gesetzt und gegengelesen.
+Mit Altgeräte-Fenster direkt nach Schritt 8 (bei „Migration zuerst“ samt 4 und 5). Vorbedingung: die Projekteinstellungen aus Schritt 2 sind gesetzt und gegengelesen, eine geänderte `deploy/nginx.conf` ist eingespielt.
 
 ```sh
 cd <hauptordner> && bash -euo pipefail <<'EOF'
@@ -316,17 +324,19 @@ Für „CI“ und „Smoke nach Deploy“ je `cd <hauptordner> && gh run watch <
 ### 11. Aufräumen und berichten
 
 - `project-ref` zeigt `swgzdjwxedstqaednphx`. Rumpfdateien löschen; `ae_localdocs` nie ins Repository.
-- Worktree entfernen, wenn `<checkout>` nicht der Hauptordner ist. Ohne `--force` lehnt Git ab („enthält geänderte oder nicht versionierte Dateien“): Dort liegen die Links `ae_localdocs` und `node_modules` sowie die Kopien unter `supabase/.temp/` (`project-ref`, `pooler-url`). Vorher lesen:
+- Worktree entfernen, wenn `<checkout>` nicht der Hauptordner ist. Vorher lesen:
 
   ```sh
   git -C <checkout> status --porcelain
   ```
 
-  Weiter nur, wenn jede Zeile mit `??` beginnt und `ae_localdocs`, `node_modules` oder `supabase/` nennt. Steht dort etwas anderes (` M`, eine eigene neue Datei), ist Arbeit nicht eingecheckt: stehen bleiben und fragen. `--force` löscht von einem Link nur den Link, nicht sein Ziel (gemessen 10.12.2026).
+  Leer ist der Normalfall, weil der Block vor Schritt 1 die Links in `info/exclude` einträgt und `supabase/.temp/` ignoriert ist:
 
   ```sh
-  git -C <hauptordner> worktree remove --force <checkout> && git -C <hauptordner> branch -d <branch>
+  git -C <hauptordner> worktree remove <checkout> && git -C <hauptordner> branch -d <branch>
   ```
+
+  Stehen dort nur `??`-Zeilen zu `ae_localdocs`, `node_modules` oder `supabase/.temp/`, fehlen die Einträge, und Git lehnt ab („enthält geänderte oder nicht versionierte Dateien“): dann derselbe Befehl mit `worktree remove --force`. `--force` löscht von einem Link nur den Link, nicht sein Ziel (gemessen 10.12.2026). Steht dort etwas anderes (` M`, eine eigene neue Datei), ist Arbeit nicht eingecheckt: stehen bleiben und fragen.
 
   `branch -d` (nicht `-D`) schlägt fehl, wenn der Branch nicht in `main` steckt; dann ebenfalls fragen.
 - Berichten: Schritte mit Uhrzeit, Versionen, Wortzählungen, Abbild-Vergleich, App-Version, `live:messen`, Nacharbeit; Geräte vor der nächsten Veranstaltung neu laden.
@@ -334,7 +344,7 @@ Für „CI“ und „Smoke nach Deploy“ je `cd <hauptordner> && gh run watch <
 
 ## Abbruch: stehen bleiben, berichten, fragen
 
-Jede `ABBRUCH`-Zeile nennt Ursache und Abhilfe selbst. Hier steht nur, was darüber hinausgeht.
+Jede `ABBRUCH`-Zeile nennt Ursache und Abhilfe selbst. Hier steht nur, was darüber hinausgeht. Ohne Rückfrage machst du nur dreierlei: „Zurückstellen“ auf dev (sofort, vor allem anderen), die eine Wiederholung des Deploys nach dev aus Schritt 4 und die rein lokalen Ursachen nach der Ausnahme unter „Die Schranke“. Alles andere erst berichten und fragen.
 
 | Zeichen | Abhilfe |
 |---|---|
@@ -387,12 +397,6 @@ npm run --silent db:abbild </dev/null > ae_localdocs/abbild-prod.txt
 EOF
 ```
 
-## Feste Regeln
-
-- **Nie `test:db` oder verändernde Tests gegen prod.** Blöcke mit `test:db` oder `db:abbild` auf dev prüfen vorher `pa_ref_pruefen dev`.
-- **Nie ein Geheimnis ausgeben.** Den Token lädt nur `pa_token_laden` oder ein Helfer. In `ae_localdocs` nie `grep`, `cat` oder `ls` auf fremde Dateien.
-- **Nie** `npm run db:push`, `apply_migration`, `supabase functions download`, `netlify deploy`, eine Version von Hand, `[skip ci]` oder Force-Push auf `main`. Gemergt wird per Fast-Forward und nur auf Wort.
-
 ## Grenzen
 
 - **Projekteinstellungen und Secrets** (`scripts/auth-konfig.mjs`, `mail-konfig.mjs`, `ki-konfig.mjs`, KI-Schalter) stehen im Runbook 1.1. **Jeder Aufruf mit `prod`, auch der lesende, braucht das Wort** (`mail-konfig` liest Vault, `auth-konfig` die Auth-Konfiguration). `db push` bringt keine Vault-Secrets mit: `[db.vault]` ist in `config.toml` auskommentiert.
@@ -400,4 +404,4 @@ EOF
 - **Gemessen am 08.12.2026:** `db push --remote --dry-run` und `db push --remote --yes` (PR 1; PR 3 mit `--linked … --yes`, laut Hilfe der CLI 3.5.0 dasselbe). Der Trockenlauf nennt `Target: project scheunenkasse-prod (cvyvclvxoiozyskdlgxg)` und die Referenz im JSON, nie die von dev. `migration list --linked` schreibt im Agentenmodus eine JSON-Zeile mit `target.project_ref` nach stdout, `Target: …` nach stderr; `--projekt prod` prüft die Herkunft.
 - **Gemessen am 09.12.2026** (PR #176, erster echter Einsatz für Funktion und Merge, ohne Migration): Schritte 1, 2, 4, 5 und 9 bis 11 gegen dev und prod wie beschrieben. `functions deploy` nach dev endete nach über 5 Minuten mit `request timed out` (Exit 1, `trap` stellte dev her), der Rumpf trug trotzdem den neuen Stand; der Deploy nach prod ging in einem Zug durch, der Rumpf war bytegleich.
 - **Gemessen am 17.12.2026** (PR #186, Datenmigration `20261217190000`, Spez 3.85): Schritte 1 bis 3 und 6 bis 11 gegen das echte prod wie beschrieben, ohne Edge Function. Trockenlauf und Einspielen nannten genau die eine Version, das Abbild war gleich bis auf `pgtap`, Release 1.9.1 live. Die Wirkung der Migration zeigte erst die lesende Nachmessung.
-- **Nicht gemessen:** `db:abbild --read-only` im Workflow (lokal gegen dev bytegleich mit `--yes`, 1234 Zeilen).
+- **Gemessen am 08.12.2026:** `db:abbild --read-only` lokal gegen dev (bytegleich mit `--yes`) und im Workflow „Datenbanktests“ (Lauf 48134225926 grün, 1234 Zeilen, keine Drift).

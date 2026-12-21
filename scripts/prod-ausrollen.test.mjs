@@ -620,7 +620,7 @@ test('Bloecke: jede Wache steht vor dem, was sie schuetzt', () => {
 test('Schritt 2 nennt jedes Modul, das die Funktionen buendeln', () => {
   // Gekoppelt an scripts/funktion-importe.mjs: Nimmt dort ein PR ein Modul
   // auf, muss es auch hier stehen, sonst meldete Schritt 2 "kein Redeploy".
-  // Ausgenommen sind die Testdaten (*.fixtures.ts): Nur pdf_test.ts zieht sie,
+  // Ausgenommen sind die Testdaten (*.fixtures.ts): Nur Testdateien ziehen sie,
   // ins Buendel kommen sie nicht.
   const befehl = codebloecke().find((b) => b.includes('echo "mail-versand:"'))
   assert.ok(befehl, 'der Block von Schritt 2')

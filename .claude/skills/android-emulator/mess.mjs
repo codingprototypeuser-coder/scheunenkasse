@@ -13,8 +13,9 @@
 //   node .claude/skills/android-emulator/mess.mjs anmelden <adresse> [/pfad]   meldet ein dev-Testkonto an
 //   node .claude/skills/android-emulator/mess.mjs probe <datei.html>    zeigt eine Testseite mit dem App-CSS
 //
-// Ziele fuer tippe/klick: exakter Knopftext, Anfang einer Feldbeschriftung
-// (<label>) oder "css:<selektor>". Gesucht wird zuerst im offenen <dialog>.
+// Ziele fuer tippe: exakter Knopftext, Anfang einer Feldbeschriftung (<label>)
+// oder "css:<selektor>". klick kennt nur den exakten Text eines Knopfs oder
+// Links. Gesucht wird im offenen <dialog>, sonst auf der Seite.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
@@ -26,9 +27,9 @@ const adb = (...args) => execFileSync(ADB, args, { encoding: 'utf8' })
 const [befehl, arg, arg2] = process.argv.slice(2)
 const APP = 'http://localhost:5173'
 
-// ANMELDEN OHNE PASSWORT IM BEFEHL (CLAUDE.md: nie Secrets in Shell-Kommandos
-// oder Werkzeugausgaben). Das Passwort liest dieses Skript selbst aus der
-// Tabelle in ae_localdocs/testnutzer-dev.md (Zeilen der Form: | `adresse` | `passwort` | rolle |),
+// ANMELDEN OHNE PASSWORT IM BEFEHL (AGENTS.md, "Geheimhaltung": keine Secrets
+// in Shell-Befehlen, Argumenten oder Werkzeugausgaben). Das Passwort liest
+// dieses Skript selbst aus der Tabelle in ae_localdocs/testnutzer-dev.md (Zeilen der Form: | `adresse` | `passwort` | rolle |),
 // holt die Sitzung bei GoTrue und legt sie dort ab, wo supabase-js sie sucht:
 // localStorage `sb-<projekt-ref>-auth-token` (src/lib/supabase.ts, ohne
 // eigenen storageKey). Ausgegeben werden nur Status, Adresse und Rolle,

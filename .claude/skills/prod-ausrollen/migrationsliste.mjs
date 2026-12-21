@@ -12,10 +12,10 @@
  * nach  (nach dem Einspielen): nichts offen, keine ferne Version ohne Datei,
  *       kein local != remote, und jede erwartete Version steht lokal und fern.
  *
- * Dieselben Abbruchkriterien wie ae_localdocs/pruefe-migrationsliste.cjs
- * (Runbook, Eine Etappe nach prod bringen), aber im Repository und getestet,
- * und mit dem Modus "nach": Das alte Skript meldet nach einem gelungenen
- * Einspielen immer abbruch, weil dann nichts mehr offen ist.
+ * Loest ae_localdocs/pruefe-migrationsliste.cjs ab: dieselben
+ * Abbruchkriterien, aber im Repository und getestet, und mit dem Modus "nach".
+ * Das alte Skript meldete nach einem gelungenen Einspielen immer abbruch, weil
+ * dann nichts mehr offen ist.
  *
  * Eine ferne Version ohne Datei heisst: Jemand hat an der Datei vorbei
  * eingespielt (apply_migration vergibt einen eigenen Zeitstempel). Dann nicht

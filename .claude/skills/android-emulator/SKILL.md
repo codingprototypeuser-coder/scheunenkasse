@@ -13,11 +13,11 @@ Zwei Skripte nehmen die ganze Handarbeit ab. `start.sh` fährt das Gerät hoch u
 
 ## Ablauf
 
-1. **Vite muss laufen** (`npm run dev` im Repository, Port 5173, gegen dev). Läuft er nicht, meldet `start.sh` das.
+1. **Vite muss laufen**, und zwar aus diesem Checkout: `npm run dev -- --port 5173 --strictPort` (gegen dev; `start.sh` und `mess.mjs` kennen nur 5173). Antwortet dort schon ein Server, zeigt `lsof -a -p "$(lsof -tnP -iTCP:5173 -sTCP:LISTEN | head -1)" -d cwd` seinen Ordner. Ist es ein fremder Checkout, den Server nicht beenden, sondern warten oder den Inhaber fragen. `start.sh` meldet nur, wenn gar keiner antwortet.
 2. **Starten:** `bash .claude/skills/android-emulator/start.sh /abschluss`
    Die letzte Zeile sagt, wie es weitergeht:
    - `BEREIT <url>`: messen.
-   - `ANMELDUNG NOETIG <url>`: selbst anmelden mit `node .claude/skills/android-emulator/mess.mjs anmelden <adresse> <pfad>`. Das Skript liest das Passwort aus der Tabelle in `ae_localdocs/testnutzer-dev.md`, holt die Sitzung bei GoTrue und legt sie in den localStorage der App; ausgegeben werden nur Adresse und Rolle. `anna.tresen@example.org` ist `benutzer`, `vera.verwalter@example.org` ist `verwalter` (Runbook 1.5). Für Admin-Seiten gibt es kein Testkonto; dort den Inhaber fragen. **Ein Passwort tippst du nie per `adb`** (es stünde im Befehl, CLAUDE.md „Niemals Secrets in Shell-Kommandos“), und du gibst es nie aus.
+   - `ANMELDUNG NOETIG <url>`: selbst anmelden mit `node .claude/skills/android-emulator/mess.mjs anmelden <adresse> <pfad>`. Das Skript liest das Passwort aus der Tabelle in `ae_localdocs/testnutzer-dev.md`, holt die Sitzung bei GoTrue und legt sie in den localStorage der App; ausgegeben werden nur Adresse und Rolle. `anna.tresen@example.org` ist `benutzer`, `vera.verwalter@example.org` ist `verwalter`, `adam.admin@example.org` ist `admin` (Runbook 1.5); damit gehen auch Admin-Seiten ohne den Inhaber. **Ein Passwort tippst du nie per `adb`** (es stünde im Befehl; AGENTS.md, „Geheimhaltung“: keine Secrets in Shell-Befehlen, Argumenten oder Werkzeugausgaben), und du gibst es nie aus.
    - **Nur eine Layoutfrage** (Breite, Umbruch, Symbol)? Dann braucht es keine Anmeldung: `mess.mjs probe <datei.html>` zeigt eine Testseite mit dem echten App-CSS (siehe Tabelle).
    - `FEHLER <grund>`: Grund lesen; fehlt das SDK, siehe „Erst-Einrichtung“.
 3. **Messen und bedienen** mit `node .claude/skills/android-emulator/mess.mjs <befehl>`:
@@ -35,7 +35,7 @@ Zwei Skripte nehmen die ganze Handarbeit ab. `start.sh` fährt das Gerät hoch u
 | `anmelden <adresse> [/pfad]` | meldet ein dev-Testkonto aus `ae_localdocs/testnutzer-dev.md` an und öffnet den Pfad |
 | `probe <datei.html>` | zeigt eine Testseite; ohne `<html>` wird der Inhalt in eine Hülle mit Viewport und `http://localhost:5173/src/index.css?direct` gelegt. Danach mit `js` messen, mit `goto` zurück in die App |
 
-Ziele für `tippe` und `klick`: exakter Knopftext, Anfang einer Feldbeschriftung (`Betrag`, `Kommentar`) oder `css:<selektor>`. Gesucht wird im offenen Dialog, sonst auf der Seite, und nur unter sichtbaren Elementen (dieselbe Beschriftung steckt oft noch im zugeklappten Menü „Schnell“).
+Ziele für `tippe`: exakter Knopftext, Anfang einer Feldbeschriftung (`Betrag`, `Kommentar`) oder `css:<selektor>`. `klick` kennt nur den exakten Text eines Knopfs oder Links; für andere Elemente `js 'document.querySelector("…").click()'`. Beide suchen im offenen Dialog, sonst auf der Seite, und nur sichtbare Elemente (dieselbe Beschriftung steckt oft noch im zugeklappten Menü „Schnell“).
 
 Ein Dialog mit Autofokus (der Tresor-Dialog fokussiert „Betrag“) öffnet die Tastatur schon beim Öffnen, auch per `klick`. Wer den Zustand ohne Tastatur messen will, schließt sie danach mit `taste zurueck`.
 
@@ -46,7 +46,7 @@ Ein Dialog mit Autofokus (der Tresor-Dialog fokussiert „Betrag“) öffnet die
 
 - **Erst eine Testseite, dann die App:** Hängt die Frage nur am Markup und am CSS, zeigt `probe` vorher und nachher nebeneinander, ohne Konto und ohne Testdaten. Präzedenz: Spez 3.69, Chrome auf Android gab `type="month"` und `type="time"` ohne `w-full` feste 160 px.
 
-- **Nur gegen dev**, also gegen den lokalen Vite-Server. Nie die Live-Site, keine verändernden Tests gegen prod (CLAUDE.md).
+- **Nur gegen dev**, also gegen den lokalen Vite-Server. Nie die Live-Site, keine verändernden Tests gegen prod (AGENTS.md).
 - **Nichts buchen**, außer der Auftrag verlangt es ausdrücklich. Achtung: `taste weiter` im **letzten** Feld eines Formulars schickt es ab.
 - Bei einem Befund **Zahlen vorher und nachher** berichten (oben/unten in CSS-px), dazu den Screenshot.
 

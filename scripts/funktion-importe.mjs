@@ -49,7 +49,7 @@ export const GETEILT = Object.freeze([
   'src/lib/bargeldtext.ts',
   'src/lib/monatsbericht.ts',
   'src/lib/mailinhalt.ts',
-  // Nur pdf_test.ts importiert es (Ruling F9); als geteilt gefuehrt, damit es
+  // Nur Testdateien importieren es (Ruling F9); als geteilt gefuehrt, damit es
   // unter denselben Regeln bleibt.
   'src/lib/mailinhalt.fixtures.ts',
 ])
