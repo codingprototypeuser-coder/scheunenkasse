@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.16.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.0...v1.16.1) (2026-12-22)
+
+### Behoben
+
+* **zaehlen:** keep the running count visible above the phone keyboard ([ef9039e](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/ef9039e14428ad242ab29db498e7f008b9e41d2a))
+
 ## [1.16.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.15.0...v1.16.0) (2026-12-22)
 
 ### Neu
