@@ -284,7 +284,7 @@ describe('EinkaufDetail', () => {
     await oeffneUndLoesche()
     const hinweis = await screen.findByText(satz)
     // Die Liste steht da, der Dialog und die veraltete Detailseite sind weg.
-    expect(ladeLieferungen).toHaveBeenCalled()
+    await waitFor(() => expect(ladeLieferungen).toHaveBeenCalled())
     expect(screen.queryByRole('heading', { name: 'Einkauf vom 28.11.2026 löschen?' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Endgültig löschen' })).toBeNull()
     expect(hinweis.closest('[role="status"]')?.textContent).toContain('Gelöscht')
