@@ -103,59 +103,65 @@ export function Zaehlvorlage({
             .join(' ')
           return (
             <li key={z.artikelId} aria-label={name} className="flex flex-col gap-1 border-b border-rand py-2">
-              {/* FESTE SPALTEN (Spez 3.98): Name, Feld, Haken. Vorher stand
+              {/* FELD UND HAKEN IMMER RECHTS (Spez 3.98): Vorher stand
                   „Erwartet“ in derselben umbrechenden Reihe, und bei 390 px
                   rutschte der Haken in 11 von 13 Zeilen allein nach links in
-                  eine zweite. Jetzt trifft der Daumen immer dieselbe Stelle. */}
-              <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
-                {/* Umbruch auch im Wort: Bei 200 % Schrift lief der Name
-                    sonst unter das Feld. */}
-                <div className="flex min-w-0 flex-col hyphens-auto wrap-anywhere">
+                  eine zweite. Jetzt trifft der Daumen immer dieselbe Stelle.
+
+                  BEI GROSSER SCHRIFT RUTSCHEN BEIDE ZUSAMMEN DARUNTER (Spez
+                  3.103): Neben ihnen blieben dem Namen bei 200 % und 360 px
+                  noch 48 px, er zerfiel in Silben. `basis-24` ist die Breite,
+                  unter der die Reihe umbricht. */}
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Umbruch auch im Wort, fuer ein sehr langes neben dem Feld. */}
+                <div className="flex min-w-0 flex-1 basis-24 flex-col hyphens-auto wrap-anywhere">
                   <Getraenkename bezeichnung={z.bezeichnung} groesse={z.groesse} />
                   <span className="flex flex-wrap gap-x-3 text-sm text-text-schwach">
                     <span>Erwartet: {z.sollMenge} Stück</span>
                     <span>{z.kategorieName}</span>
                   </span>
                 </div>
-                <label className="flex items-center gap-2">
-                  <span className="sr-only">Gezählt (Stück) {name}</span>
-                  {/* w-16 statt w-24 (Nutzerentscheidung vom 19.09.2026):
-                      Ein Soll ist eine Stueckzahl (Einzeleinheiten), nie ein Geldbetrag —
-                      drei bis vier Ziffern reichen, und die Zeile brach bei
-                      einem langen Artikelnamen ("Becks Alkoholfrei") in
-                      zwei Zeilen um, weil "Stimmt" als Wortknopf keinen
-                      Platz mehr fand. */}
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    enterKeyHint={platz === zeilen.length - 1 ? 'done' : 'next'}
-                    value={text}
-                    disabled={gesperrt}
-                    aria-invalid={unlesbar}
-                    aria-describedby={beschreibung}
-                    onChange={(e) => onEingabe(z.artikelId, e.target.value)}
-                    className={`min-h-touch w-16 rounded-kachel border bg-flaeche px-3 text-right font-zahl tabular-nums ${
-                      unlesbar ? 'border-gefahr' : 'border-rand'
-                    }`}
-                  />
-                </label>
-                {/* Bei negativem Soll (ein korrigierter Bestand kann das) schriebe
-                    String(z.sollMenge) einen unlesbaren Wert ins Feld — der Knopf
-                    bleibt deshalb gesperrt, kein Klick-Handler-Trick (M6).
+                <div className="ml-auto flex shrink-0 items-center gap-2">
+                  <label className="flex items-center gap-2">
+                    <span className="sr-only">Gezählt (Stück) {name}</span>
+                    {/* w-16 statt w-24 (Nutzerentscheidung vom 19.09.2026):
+                        Ein Soll ist eine Stueckzahl (Einzeleinheiten), nie ein Geldbetrag —
+                        drei bis vier Ziffern reichen, und die Zeile brach bei
+                        einem langen Artikelnamen ("Becks Alkoholfrei") in
+                        zwei Zeilen um, weil "Stimmt" als Wortknopf keinen
+                        Platz mehr fand. */}
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      enterKeyHint={platz === zeilen.length - 1 ? 'done' : 'next'}
+                      value={text}
+                      disabled={gesperrt}
+                      aria-invalid={unlesbar}
+                      aria-describedby={beschreibung}
+                      onChange={(e) => onEingabe(z.artikelId, e.target.value)}
+                      className={`min-h-touch w-16 rounded-kachel border bg-flaeche px-3 text-right font-zahl tabular-nums ${
+                        unlesbar ? 'border-gefahr' : 'border-rand'
+                      }`}
+                    />
+                  </label>
+                  {/* Bei negativem Soll (ein korrigierter Bestand kann das) schriebe
+                      String(z.sollMenge) einen unlesbaren Wert ins Feld — der Knopf
+                      bleibt deshalb gesperrt, kein Klick-Handler-Trick (M6).
 
-                    ICON STATT WORT (Nutzerentscheidung vom 19.09.2026, aus
-                    demselben Anlass wie das schmalere Feld oben): "Stimmt"
-                    traegt seinen Namen jetzt nur noch im aria-label. */}
-                <Knopf
-                  type="button"
-                  aria-label="Stimmt"
-                  disabled={gesperrt || z.sollMenge < 0}
-                  onClick={() => onStimmt(z.artikelId)}
-                  className="min-w-touch shrink-0"
-                >
-                  <Hakensymbol />
-                </Knopf>
+                      ICON STATT WORT (Nutzerentscheidung vom 19.09.2026, aus
+                      demselben Anlass wie das schmalere Feld oben): "Stimmt"
+                      traegt seinen Namen jetzt nur noch im aria-label. */}
+                  <Knopf
+                    type="button"
+                    aria-label="Stimmt"
+                    disabled={gesperrt || z.sollMenge < 0}
+                    onClick={() => onStimmt(z.artikelId)}
+                    className="min-w-touch shrink-0"
+                  >
+                    <Hakensymbol />
+                  </Knopf>
+                </div>
               </div>
               {/* Ausserhalb der <label>: darin gehoerte der Satz zum Namen
                   des Feldes. */}

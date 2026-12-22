@@ -71,14 +71,21 @@ describe('Zaehlvorlage', () => {
     expect(stand.compareDocumentPosition(liste) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
   })
 
-  it('haelt je Zeile drei feste Spalten: Name mit Erwartet und Gruppe, Feld, Haken (3.98)', () => {
+  // jsdom rechnet kein Layout; gemessen ist in Chromium bei 320 bis 390 px und
+  // 100 bis 200 % Schrift.
+  it('haelt Feld und Haken zusammen und laesst sie bei grosser Schrift unter den Namen rutschen (3.103)', () => {
     render(<Harness />)
     const zeile = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
-    const raster = within(zeile).getByRole('button', { name: 'Stimmt' }).parentElement!
-    expect(raster.classList.contains('grid')).toBe(true)
-    expect(raster.className).toContain('grid-cols-[minmax(0,1fr)_auto_auto]')
-    expect(raster.children).toHaveLength(3)
-    const [name, feld, haken] = [...raster.children] as HTMLElement[]
+    const eingabe = within(zeile).getByRole('button', { name: 'Stimmt' }).parentElement!
+    const reihe = eingabe.parentElement!
+    expect(reihe.classList.contains('flex-wrap')).toBe(true)
+    expect(reihe.children).toHaveLength(2)
+    // Rechts, auch in der eigenen Zeile: Der Daumen trifft immer dieselbe Stelle.
+    expect([...eingabe.classList]).toEqual(expect.arrayContaining(['ml-auto', 'shrink-0']))
+    const name = reihe.firstElementChild as HTMLElement
+    // Unter 6rem wird der Name nicht gequetscht, dann bricht die Reihe um.
+    expect([...name.classList]).toEqual(expect.arrayContaining(['flex-1', 'basis-24', 'min-w-0']))
+    const [feld, haken] = [...eingabe.children] as HTMLElement[]
     expect(within(name!).getByText('Erwartet: 48 Stück')).toBeDefined()
     expect(within(name!).getByText('Bier')).toBeDefined()
     expect(within(feld!).getByRole('textbox')).toBeDefined()
