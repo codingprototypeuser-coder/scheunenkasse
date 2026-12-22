@@ -27,7 +27,7 @@ export function Versionsnummer({
       {zu === undefined ? (
         text
       ) : (
-        <a href={zu} onClick={onClick} className="underline underline-offset-2">
+        <a href={zu} onClick={onClick} className="-my-3.5 inline-block py-3.5 underline underline-offset-2">
           {text}
         </a>
       )}

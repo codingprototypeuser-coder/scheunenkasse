@@ -42,7 +42,10 @@ export function Druckseite({
         </Link>
         <span className="text-sm text-text-schwach">Für eine PDF-Datei im Druckdialog „Als PDF speichern“ wählen.</span>
       </div>
-      {children}
+      {/* Am Telefon ist das Blatt breiter als der Bildschirm. Es rollt fuer
+          sich, statt die ganze Seite mitzuziehen (Spez 3.101); auf Papier
+          darf nichts abgeschnitten werden. */}
+      <div className="flex flex-col gap-6 overflow-x-auto print:overflow-visible">{children}</div>
     </div>
   )
 }

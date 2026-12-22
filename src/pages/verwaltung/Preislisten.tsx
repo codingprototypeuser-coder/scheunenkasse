@@ -9,6 +9,7 @@ import { Datumsfeld } from '../../components/Datumsfeld'
 import { Knopf } from '../../components/Knopf'
 import { Rueckfrage } from '../../components/Rueckfrage'
 import { useOffeneZeilen } from '../../components/useOffeneZeilen'
+import { WAHLFLAECHE } from '../../components/wahlflaeche'
 import { Zeilenaktionen } from '../../components/Zeilenaktionen'
 import { Zeilenschalter } from '../../components/Zeilenschalter'
 import { Warten } from '../../components/Warten'
@@ -918,18 +919,18 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                 onChange={(e) => setEntwurf({ ...entwurf, bezeichnung: e.target.value })}
               />
             </label>
-            <div role="radiogroup" aria-label="Art der Gültigkeit" className="flex flex-wrap gap-4">
-              <label className="flex items-center gap-1">
+            <div role="radiogroup" aria-label="Art der Gültigkeit" className="flex flex-wrap gap-4 max-md:gap-2">
+              <label className={`${WAHLFLAECHE} max-md:border-rand`}>
                 <input type="radio" name="art" className="accent-primaer" checked={entwurf.art === 'fenster'}
                   onChange={() => setEntwurf({ ...entwurf, art: 'fenster' })} />
                 <span>Zeitfenster</span>
               </label>
-              <label className="flex items-center gap-1">
+              <label className={`${WAHLFLAECHE} max-md:border-rand`}>
                 <input type="radio" name="art" className="accent-primaer" checked={entwurf.art === 'regel'}
                   onChange={() => setEntwurf({ ...entwurf, art: 'regel' })} />
                 <span>Wiederholt sich</span>
               </label>
-              <label className="flex items-center gap-1">
+              <label className={`${WAHLFLAECHE} max-md:border-rand`}>
                 <input type="radio" name="art" className="accent-primaer" checked={entwurf.art === 'manuell'}
                   onChange={() => setEntwurf({ ...entwurf, art: 'manuell' })} />
                 <span>Nur beim Einschalten</span>

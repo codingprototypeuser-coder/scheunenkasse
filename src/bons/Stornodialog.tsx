@@ -146,7 +146,7 @@ export function Stornodialog({
             {ERNEUT_SENDEN}
           </Knopf>
         ) : (
-          <div className="flex flex-wrap gap-3">
+          <div className="grid gap-3">
             <Knopf
               betonung="haupt"
               aria-busy={laeuft || undefined}

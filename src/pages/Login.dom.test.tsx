@@ -475,9 +475,18 @@ describe('Was ist neu (3.64)', () => {
 
     fireEvent.click(knopf)
 
-    // Unter dem Kasten steht der Weg zur Ruecksetzung; der Installationsknopf
-    // davor erscheint in jsdom nicht (kein Installationsangebot).
+    // Hinter dem Kasten kommt nichts Bedienbares mehr; davor steht der Weg
+    // zur Ruecksetzung (Spez 3.101). Der Installationsknopf dazwischen
+    // erscheint in jsdom nicht (kein Installationsangebot).
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Neues Passwort per Mail' })))
+  })
+})
+
+describe('Passwort vergessen (Spez 3.101)', () => {
+  it('steht direkt unter der Maske, vor den Hinweisen', () => {
+    baue()
+    const weg = screen.getByRole('link', { name: 'Neues Passwort per Mail' })
+    expect(document.querySelector('form')?.nextElementSibling?.contains(weg)).toBe(true)
   })
 })
 

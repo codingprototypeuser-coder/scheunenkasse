@@ -28,15 +28,17 @@ const BEDIENBAR = [
 /**
  * Das erste bedienbare Element nach `nach` in Dokumentreihenfolge, das keine
  * Tastatur braucht (kein Textfeld, siehe BEDIENBAR), ausserhalb von `nach` selbst und nicht in einem verborgenen Teil (`hidden`, `inert`;
- * die Hilfe verbirgt Karten waehrend einer Suche mit `hidden`). Null, wenn
- * dahinter nichts mehr kommt.
+ * die Hilfe verbirgt Karten waehrend einer Suche mit `hidden`). Kommt dahinter
+ * nichts mehr, das letzte davor: Auf der Anmeldeseite steht der Kasten seit
+ * Spez 3.101 als Letztes. Null, wenn es beides nicht gibt.
  */
 export function naechstesBedienbares(nach: Element): HTMLElement | null {
+  let davor: HTMLElement | null = null
   for (const kandidat of nach.ownerDocument.querySelectorAll<HTMLElement>(BEDIENBAR)) {
-    if (nach.contains(kandidat)) continue
-    if (!(nach.compareDocumentPosition(kandidat) & Node.DOCUMENT_POSITION_FOLLOWING)) continue
+    if (nach.contains(kandidat) || kandidat.contains(nach)) continue
     if (kandidat.closest('[hidden], [inert]') !== null) continue
-    return kandidat
+    if (nach.compareDocumentPosition(kandidat) & Node.DOCUMENT_POSITION_FOLLOWING) return kandidat
+    davor = kandidat
   }
-  return null
+  return davor
 }

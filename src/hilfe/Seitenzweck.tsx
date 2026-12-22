@@ -28,7 +28,7 @@ export function Seitenzweck({ kennung }: { kennung: Hilfekennung }) {
     <div className="flex flex-col gap-1 text-text-schwach">
       {HILFE[kennung].wozu}
       <p>
-        <Link to={`/hilfe?von=${kennung}#${kennung}`} className="underline">
+        <Link to={`/hilfe?von=${kennung}#${kennung}`} className="-my-2.5 inline-block py-2.5 underline">
           Mehr dazu in der Hilfe
         </Link>
       </p>

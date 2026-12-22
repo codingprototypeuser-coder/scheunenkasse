@@ -234,6 +234,12 @@ body,
   height: 100dvh;
 }
 
+/* Haken und Auswahlpunkte in der Hausfarbe. Vererbt sich; ohne die Regel
+   zeichnet iOS sie blau, wo die Klasse `accent-primaer` fehlt (Spez 3.101). */
+html {
+  accent-color: var(--color-primaer);
+}
+
 /* Tabellenzellen brauchen Abstand ZWISCHEN den Spalten, nicht nur ueber und
    unter dem Text. Alle vier Tabellen des Hauses (Bestand, Artikel, Kategorien,
    Lieferanten) tragen an ihren Zellen nur `py-2`; solange der Bildschirm breit

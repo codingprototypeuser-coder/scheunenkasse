@@ -135,7 +135,9 @@ function Kachel({
           <span className="whitespace-nowrap text-sm text-text-schwach">{artikel.groesse}</span>
         )}
       </span>
-      <span className="flex flex-col items-end gap-1">
+      {/* In der Kachel links buendig: Rechtsbuendig rueckte der Preis zur
+          Seite, sobald eine Bestandsmarke darunter stand (Spez 3.101). */}
+      <span className={`flex flex-col gap-1 ${zeile ? 'items-end' : 'items-start'}`}>
         {ohnePreis ? <span className="text-sm">{KEIN_PREIS_SATZ}</span> : <Betrag cent={preisCent} />}
         <Bestandsmarke artikel={artikel} />
       </span>

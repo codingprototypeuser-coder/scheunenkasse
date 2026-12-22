@@ -247,6 +247,20 @@ export function Login() {
         </Knopf>
       </form>
 
+      {/* Direkt UNTER der Maske und unaufdringlich: Der Regelfall ist die
+          Anmeldung, aber wer hier scheitert, sucht genau das. Vorher standen
+          zwei Hinweise dazwischen (Spez 3.101). Seit 3.66 holt sich der Nutzer den Code selbst per Mail;
+          woher er kommt, sagt die Ruecksetzseite. Der schon getippte Name
+          reist im Verlaufszustand mit, damit niemand ihn zweimal tippt. Im
+          Zustand und nicht in der Adresse: Ein Name in der URL laege in
+          Verlauf und Protokollen. */}
+      <p className="text-sm text-text-schwach">
+        Passwort vergessen?{' '}
+        <Link to="/passwort-neu" state={{ anmeldename }} className="-my-3 inline-block py-3 underline underline-offset-2">
+          Neues Passwort per Mail
+        </Link>
+      </p>
+
       {/* Spezifikation 3.61: Wer die Kasse zum ersten Mal im Browser oeffnet,
           landet hier, noch ohne Anmeldung. Deshalb steht das Angebot zum
           Installieren hier und nicht in der Kasse. Leer, wenn nichts passt. */}
@@ -256,19 +270,6 @@ export function Login() {
           selbst, denn die Hilfe ist hier noch nicht erreichbar. Leer, wenn
           dieses Geraet die neueste Version schon gesehen hat. */}
       <Neuigkeitenhinweis />
-
-      {/* Bewusst UNTER der Maske und unaufdringlich: Der Regelfall ist die
-          Anmeldung. Seit 3.66 holt sich der Nutzer den Code selbst per Mail;
-          woher er kommt, sagt die Ruecksetzseite. Der schon getippte Name
-          reist im Verlaufszustand mit, damit niemand ihn zweimal tippt. Im
-          Zustand und nicht in der Adresse: Ein Name in der URL laege in
-          Verlauf und Protokollen. */}
-      <p className="text-sm text-text-schwach">
-        Passwort vergessen?{' '}
-        <Link to="/passwort-neu" state={{ anmeldename }} className="underline underline-offset-2">
-          Neues Passwort per Mail
-        </Link>
-      </p>
 
       <p className="text-sm text-text-schwach">
         Neue Zugänge legt ein Admin an. Wer sich nicht anmelden kann, wendet sich an ihn.

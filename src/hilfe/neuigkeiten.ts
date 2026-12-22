@@ -47,7 +47,8 @@ export const NEUIGKEITEN: Neuigkeiten = {
     "Der Filter unter „Einkauf“ ist am Handy eingeklappt.",
     "Monatsabrechnung, Wochenübersicht, Einkauf und Inventur sind am Handy halb so lang.",
     "Im Bericht einer Inventur stehen Abweichungen jetzt zuerst.",
-    "„Löschen“ steht bei Einkauf und Inventur jetzt am Ende der Seite, und „Korrektur eintragen“ öffnet das Formular erst nach einem Tipp."
+    "„Löschen“ steht bei Einkauf und Inventur jetzt am Ende der Seite, und „Korrektur eintragen“ öffnet das Formular erst nach einem Tipp.",
+    "„Neues Passwort per Mail“ steht jetzt direkt unter „Anmelden“."
   ],
   "versionen": [
     {

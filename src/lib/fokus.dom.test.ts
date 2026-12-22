@@ -51,8 +51,15 @@ describe('naechstesBedienbares', () => {
     expect(naechstesBedienbares(kasten)?.id).toBe('ziel')
   })
 
-  it('gibt null, wenn dahinter nichts mehr kommt', () => {
-    const kasten = baue(`<a href="/v">Vorher</a><section id="kasten"><button>Gelesen</button></section>`)
+  it('nimmt das letzte davor, wenn dahinter nichts mehr kommt (Spez 3.101)', () => {
+    const kasten = baue(`
+      <a href="/v">Vorher</a><a id="ziel" href="/w">Direkt davor</a><input type="text" />
+      <section id="kasten"><button>Gelesen</button></section><p>Version</p>`)
+    expect(naechstesBedienbares(kasten)?.id).toBe('ziel')
+  })
+
+  it('gibt null, wenn es sonst nichts Bedienbares gibt', () => {
+    const kasten = baue(`<div tabindex="0"><section id="kasten"><button>Gelesen</button></section></div>`)
     expect(naechstesBedienbares(kasten)).toBeNull()
   })
 })
