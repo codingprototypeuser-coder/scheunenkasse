@@ -579,6 +579,7 @@ describe('EinkaufNeu: Pfand am Getränk und „Bezahlt aus“ (Spez 3.79)', () =
         naechsteZeile: 3,
         zusammenfassungen: [],
         sperren: [],
+        zeilenVomZettel: 1,
         uebernommenCent: 4797,
         uebernommenPfandCent: pfandCent,
       },
@@ -1784,7 +1785,10 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
     naechsteZeile: number,
     uebernommenCent: number,
   ): Uebernahme {
-    return { positionen, texte, naechsteZeile, zusammenfassungen: [], sperren: [], uebernommenCent, uebernommenPfandCent: 0 }
+    return {
+      positionen, texte, naechsteZeile, zusammenfassungen: [], sperren: [], zeilenVomZettel: positionen.length, uebernommenCent,
+      uebernommenPfandCent: 0,
+    }
   }
 
   const ERGEBNIS_PILS: ZettelErgebnis = {
@@ -2176,6 +2180,20 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
     await screen.findByRole('heading', { name: 'Der Einkauf wurde nicht gespeichert' })
     waehleFoto()
     expect(screen.queryByRole('heading', { name: 'Der Einkauf wurde nicht gespeichert' })).toBeNull()
+  })
+
+  it('markiert nach Speichern, Foto und Verwerfen beim nächsten Speichern wieder, was fehlt', async () => {
+    await baue()
+    fuelleEineZeile()
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
+    await screen.findByText(/Einkauf gespeichert:/)
+    waehleFoto()
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
+    expect(bucheWareneingang).toHaveBeenCalledTimes(1)
+    expect(document.querySelectorAll('[aria-invalid="true"], [data-offen]').length).toBeGreaterThan(0)
+    expect(document.activeElement).not.toBe(document.body)
   })
 
   it('F7b: nach dem Speichern steht „Gemerkt wurde nichts“ nicht mehr da', async () => {
@@ -2717,11 +2735,19 @@ describe('EinkaufNeu: Positionen am Telefon einklappen (Spez 3.97)', () => {
   const text = (teil: Partial<Zeilentext> = {}): Zeilentext => ({
     ...zeilentextFuer({ art: 'kasten' }, 24, 3, 1400), pfand: '0,00', pfandHerkunft: 'kassenzettel', ...teil,
   })
-  function uebernimmZettel(positionen: ErfassungsPosition[], texte: Record<string, Zeilentext>, leergutCent = 0) {
+  function uebernimmZettel(
+    positionen: ErfassungsPosition[],
+    texte: Record<string, Zeilentext>,
+    leergutCent = 0,
+    zeilenVomZettel = positionen.length,
+  ) {
     vi.mocked(merkeZuordnungen).mockResolvedValue({ gemerkt: 0, vergessen: 0 })
     fireEvent.change(screen.getByLabelText('Scannen'), { target: { files: [FOTO] } })
     attrappe.ergebnis = {
-      uebernahme: { positionen, texte, naechsteZeile: 9, zusammenfassungen: [], sperren: [], uebernommenCent: 0, uebernommenPfandCent: 0 },
+      uebernahme: {
+        positionen, texte, naechsteZeile: 9, zusammenfassungen: [], sperren: [], zeilenVomZettel, uebernommenCent: 0,
+        uebernommenPfandCent: 0,
+      },
       lieferantId: 'l1', lieferdatum: '2026-12-01', merken: null, leergutCent,
     }
     fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
@@ -2827,6 +2853,12 @@ describe('EinkaufNeu: Positionen am Telefon einklappen (Spez 3.97)', () => {
     expect(document.activeElement?.textContent).toBe('Vom Kassenzettel wurde keine Position übernommen.')
   })
 
+  it('sagt es auch, wenn schon eine Position von Hand dasteht', async () => {
+    await baue()
+    uebernimmZettel([position('z1')], { z1: text() }, 0, 0)
+    expect(document.activeElement?.textContent).toBe('Vom Kassenzettel wurde keine Position übernommen.')
+  })
+
   it('nennt kein Leergut, wenn auf dem Kassenzettel keins steht', async () => {
     await baue()
     fireEvent.change(screen.getByLabelText('Leergut zurück (freiwillig)'), { target: { value: 'abc' } })
@@ -2877,6 +2909,36 @@ describe('EinkaufNeu: Positionen am Telefon einklappen (Spez 3.97)', () => {
     // Eingetragen, und der Satz behauptet nicht weiter das Gegenteil.
     fireEvent.change(leergut, { target: { value: '6,00' } })
     expect(screen.queryByText(/ist nicht eingetragen/)).toBeNull()
+  })
+
+  it('zählt das Leergut zweier Kassenzettel zusammen, solange im Feld etwas Unlesbares steht', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText('Leergut zurück (freiwillig)'), { target: { value: 'abc' } })
+    uebernimmZettel([position('z1')], { z1: text() }, 600)
+    uebernimmZettel([position('z1')], { z1: text() }, 200)
+    expect(document.activeElement?.textContent).toContain(
+      `Das Leergut vom Kassenzettel, ${formatCent(800)}, ist nicht eingetragen.`,
+    )
+  })
+
+  it('trägt das fehlende Leergut mit ein, wenn das Feld vor dem zweiten Kassenzettel geleert wurde', async () => {
+    await baue()
+    const leergut = () => screen.getByLabelText('Leergut zurück (freiwillig)') as HTMLInputElement
+    fireEvent.change(leergut(), { target: { value: 'abc' } })
+    uebernimmZettel([position('z1')], { z1: text() }, 600)
+    fireEvent.change(leergut(), { target: { value: '' } })
+    uebernimmZettel([position('z1')], { z1: text() }, 200)
+    expect(leergut().value).toBe('8,00')
+    expect(screen.queryByText(/ist nicht eingetragen/)).toBeNull()
+  })
+
+  it('nennt das fehlende Leergut auch nach einem verworfenen Foto noch', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText('Leergut zurück (freiwillig)'), { target: { value: 'abc' } })
+    uebernimmZettel([position('z1')], { z1: text() }, 600)
+    fireEvent.change(screen.getByLabelText('Scannen'), { target: { files: [FOTO] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe verwerfen' }))
+    expect(screen.getByText(/ist nicht eingetragen/).textContent).toContain(formatCent(600))
   })
 
   it.each([

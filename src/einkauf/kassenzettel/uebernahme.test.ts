@@ -223,9 +223,19 @@ describe('uebernimm', () => {
   it('U13: leeres Formular und leerer Zettel ergeben eine leere Liste', () => {
     const e = uebernimm(LEER, [], KG)
     expect(e).toEqual({
-      positionen: [], texte: {}, naechsteZeile: 2, zusammenfassungen: [], sperren: [], uebernommenCent: 0,
-      uebernommenPfandCent: 0,
+      positionen: [], texte: {}, naechsteZeile: 2, zusammenfassungen: [], sperren: [], zeilenVomZettel: 0,
+      uebernommenCent: 0, uebernommenPfandCent: 0,
     })
+  })
+
+  it('U13a: zaehlt nur die Zeilen vom Zettel, nicht die im Formular, auch kostenlose', () => {
+    const formular = {
+      positionen: [position('z1', 'B', FLASCHE, 2, 50)],
+      texte: { z1: zeilentextFuer(FLASCHE, 1, 2, 50) },
+      naechsteZeile: 2,
+    }
+    expect(uebernimm(formular, [], KG).zeilenVomZettel).toBe(0)
+    expect(uebernimm(formular, [zeile('B', FLASCHE, 1, 0)], KG).zeilenVomZettel).toBe(1)
   })
 
   it('U14: fehlt die Kastengroesse eines Getraenks vom Zettel, wirft sie', () => {

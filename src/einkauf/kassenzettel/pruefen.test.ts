@@ -89,6 +89,7 @@ const mitSperren = (sperren: UebernahmeSperre[]): Uebernahme => ({
   naechsteZeile: 1,
   zusammenfassungen: [],
   sperren,
+  zeilenVomZettel: 0,
   uebernommenCent: 0,
   uebernommenPfandCent: 0,
 })

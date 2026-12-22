@@ -114,6 +114,8 @@ export interface Uebernahme {
   naechsteZeile: number
   zusammenfassungen: Zusammenfassung[]
   sperren: UebernahmeSperre[]
+  /** Wie viele Zettelzeilen uebernommen wurden; Formularzeilen zaehlen nicht mit. */
+  zeilenVomZettel: number
   /** Summe der Zettelzeilen nach Rabatt; Formularzeilen zaehlen nicht mit. */
   uebernommenCent: number
   /** Summe des Pfands der Zettelzeilen (Spez 3.31); Formularzeilen zaehlen nicht mit. */
@@ -360,6 +362,7 @@ export function uebernimm(
     naechsteZeile,
     zusammenfassungen,
     sperren: SPERR_REIHENFOLGE.filter((sperre) => sperren.has(sperre)),
+    zeilenVomZettel: zeilen.length,
     uebernommenCent,
     uebernommenPfandCent,
   }

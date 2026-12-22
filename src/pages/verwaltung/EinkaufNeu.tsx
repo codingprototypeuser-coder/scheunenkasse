@@ -731,7 +731,12 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
     // Kassenzettel gleich fuellt und das noch niemand gespeichert hat.
     setMeldung(null)
     setFehler(null)
-    setUebernommen(null)
+    // Ohne die Bestaetigung gibt es nichts, wohin ein zweiter Tipp fuehren
+    // koennte: Nach dem Verwerfen zeigt „Einkauf speichern“ wieder, was fehlt.
+    unberuehrt.current = false
+    // Der Satz nach „Übernehmen“ bleibt stehen: Waehrend der Pruefung ist er
+    // nicht zu sehen, nach dem Verwerfen stimmt er weiter, und ein zweiter
+    // Kassenzettel zaehlt sein Leergut zum noch fehlenden dazu.
   }
 
   /**
@@ -753,15 +758,17 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
     // stehenden Betrag dazu, centgenau wie die Positionen. Ein unlesbares
     // Feld bleibt, wie es ist; der Satz nach dem Uebernehmen nennt den Betrag.
     const leergutUnlesbar = unlesbar(leergutText)
+    // Was ein frueherer Zettel nicht eintragen konnte, zaehlt mit: in ein
+    // inzwischen geleertes Feld ebenso wie in den Satz, der es nennt.
+    const bisherFehltCent = uebernommen?.leergutFehltCent ?? 0
     setLeergutText((bisher) => {
-      if (bisher.trim() === '') return centAlsDezimal(ergebnis.leergutCent)
+      if (bisher.trim() === '') return centAlsDezimal(bisherFehltCent + ergebnis.leergutCent)
       const stehend = lesePreis(bisher)
       return stehend === null || ergebnis.leergutCent === 0 ? bisher : centAlsDezimal(stehend + ergebnis.leergutCent)
     })
-    // Ein zweiter Zettel zum weiter unlesbaren Feld: beide Betraege fehlen.
-    const fehltCent = leergutUnlesbar ? (uebernommen?.leergutFehltCent ?? 0) + ergebnis.leergutCent : 0
+    const fehltCent = leergutUnlesbar ? bisherFehltCent + ergebnis.leergutCent : 0
     setUebernommen({
-      etwas: uebernahme.positionen.length > 0,
+      etwas: uebernahme.zeilenVomZettel > 0,
       leergutFehltCent: fehltCent === 0 ? null : fehltCent,
     })
     /*
