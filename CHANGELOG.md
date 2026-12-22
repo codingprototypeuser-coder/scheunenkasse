@@ -2,6 +2,25 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.16.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.15.0...v1.16.0) (2026-12-22)
+
+### Neu
+
+* **abrechnung:** keep the running count in view and line up the stocktake rows on phones ([3a4a708](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/3a4a708d8e2d3120a981ae309f9e091e96c6c552))
+* **berichte:** fit reports and detail pages to phones ([b463db2](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/b463db25351f2bbc892772999bd60696cc77636c))
+* **einkauf:** show errors only when something is wrong and collapse finished positions on phones ([de745a9](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/de745a9560fb8a9131cb1a3402a0f3672be477c7))
+* **listen:** show compact rows with details on tap on phones ([6fe9258](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/6fe9258382f26b0f84d6f65bd59049624f371270))
+* **oberflaeche:** enlarge small links and tidy up remaining phone details ([d4b2ac1](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/d4b2ac1783a9835dd26acb5a8a6fd296ebea9b57))
+
+### Behoben
+
+* **berichte:** keep the main value beside the name and close review findings ([98315e4](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/98315e40250c0825840cdcfe49d10978bef8fcec))
+* **einkauf:** bring messages and open fields into view in Safari and close review findings ([cc7051d](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/cc7051dbe901e424bc7e1888b3941215f50c1391))
+* **inventur:** keep focused fields clear of the sticky count and close review findings ([04982b0](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/04982b0303fb1bf996b3293b0cd2adf463aa7a4d))
+* **listen:** keep names readable at large font sizes and close review findings ([d861f92](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/d861f92f0f86e46caed9e289ee403bd95d495871))
+* **oberflaeche:** keep header, purchases and recount inside the screen at large font sizes ([8913917](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/891391768b0146192e7b485ff26109b346777a24))
+* **oberflaeche:** limit the phone changes to phones and close review findings ([3e12cfe](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/3e12cfe2a02224d0d979a8f98fbaac7914d08fbb))
+
 ## [1.15.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.14.0...v1.15.0) (2026-12-22)
 
 ### Neu

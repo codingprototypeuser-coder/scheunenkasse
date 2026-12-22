@@ -35,22 +35,27 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Beim Einkauf wird ein Feld erst rot, wenn beim Speichern etwas fehlt oder eine Zahl nicht stimmt.",
-    "Am Handy ist „Scannen“ beim Einkauf jetzt der auffälligste Knopf.",
-    "Fertige Positionen im Einkauf sind am Handy eingeklappt. Ein Tipp öffnet sie.",
-    "Beim Geldzählen bleibt die Summe oben im Bild, und „Kasse abrechnen“ steht weiter oben.",
-    "In der Inventur steht der Haken jetzt in jeder Zeile an derselben Stelle.",
-    "Beim Nachzählen steht „Erwartet“ jetzt unter der Zeile, und „Wofür?“ hat am Handy größere Flächen zum Antippen.",
-    "Bons, Getränke, Nutzer und die übrigen Listen sind am Handy viel kürzer. Ein Tipp auf die Zeile zeigt den Rest und die Knöpfe.",
-    "„Eingeschaltet“ bei den Festpreisen zeigt zuerst die neuesten fünf Einträge.",
-    "Der Filter unter „Einkauf“ ist am Handy eingeklappt.",
-    "Monatsabrechnung, Wochenübersicht, Einkauf und Inventur sind am Handy halb so lang.",
-    "Im Bericht einer Inventur stehen Abweichungen jetzt zuerst.",
-    "„Löschen“ steht bei Einkauf und Inventur jetzt am Ende der Seite, und „Korrektur eintragen“ öffnet das Formular erst nach einem Tipp.",
-    "„Neues Passwort per Mail“ steht jetzt direkt unter „Anmelden“."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.16.0",
+      "datum": "2026-12-22",
+      "punkte": [
+        "Beim Einkauf wird ein Feld erst rot, wenn beim Speichern etwas fehlt oder eine Zahl nicht stimmt.",
+        "Am Handy ist „Scannen“ beim Einkauf jetzt der auffälligste Knopf.",
+        "Fertige Positionen im Einkauf sind am Handy eingeklappt. Ein Tipp öffnet sie.",
+        "Beim Geldzählen bleibt die Summe oben im Bild, und „Kasse abrechnen“ steht weiter oben.",
+        "In der Inventur steht der Haken jetzt in jeder Zeile an derselben Stelle.",
+        "Beim Nachzählen steht „Erwartet“ jetzt unter der Zeile, und „Wofür?“ hat am Handy größere Flächen zum Antippen.",
+        "Bons, Getränke, Nutzer und die übrigen Listen sind am Handy viel kürzer. Ein Tipp auf die Zeile zeigt den Rest und die Knöpfe.",
+        "„Eingeschaltet“ bei den Festpreisen zeigt zuerst die neuesten fünf Einträge.",
+        "Der Filter unter „Einkauf“ ist am Handy eingeklappt.",
+        "Monatsabrechnung, Wochenübersicht, Einkauf und Inventur sind am Handy halb so lang.",
+        "Im Bericht einer Inventur stehen Abweichungen jetzt zuerst.",
+        "„Löschen“ steht bei Einkauf und Inventur jetzt am Ende der Seite, und „Korrektur eintragen“ öffnet das Formular erst nach einem Tipp.",
+        "„Neues Passwort per Mail“ steht jetzt direkt unter „Anmelden“."
+      ]
+    },
     {
       "version": "1.15.0",
       "datum": "2026-12-22",
