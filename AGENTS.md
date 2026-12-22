@@ -166,6 +166,18 @@ keine Importe und keine Bildschirmtexte.
   Ab `export const NEUIGKEITEN` bleibt der Datenblock striktes JSON.
   Für rein interne Änderungen entfällt der Eintrag (Spezifikation 3.64).
 
+## UI-Profil
+
+Für den Skill `flagship-ui-design`. Spezifikation und diese Datei gehen vor.
+
+- Profil: sachlich. Ausnahme ist die Außenseite (Anmeldung und Rücksetzung).
+- Design-Tokens: `src/index.css`. In Komponenten nur semantische Tokens, nie konkrete Farben.
+- Schriften: Bitter und Public Sans, selbst ausgeliefert. Keine externen Schriftdienste.
+- Zielgrößen: `min-h-touch` (44 px), an der Kasse `min-h-touch-kasse` (52 px).
+- Geräte: Telefon ab 320 px Breite (Android-Testgerät 360 px), hochkant und quer,
+  sowie Tablet und Desktop (N-01).
+- Nur helles Thema. Ein dunkles nicht ungefragt ergänzen.
+
 ## Qualitätssicherung
 
 Behebe die Ursache und ergänze bei Fehlern möglichst einen Regressionstest.
