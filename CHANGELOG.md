@@ -2,6 +2,14 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.16.4](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.3...v1.16.4) (2026-12-22)
+
+### Behoben
+
+* **ui:** align numbers, explain disabled save buttons and unify list pages ([9cb52ec](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/9cb52ec9888442692a167321fe4b83ca4fcef305))
+* **ui:** keep checkout, dialogs and button pairs on screen at large text sizes ([4d2c8d0](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/4d2c8d0de09cd892e12a86307848dbfc1907ca2b))
+* **ui:** keep fields visible above sticky dialog buttons ([4ae74ee](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/4ae74eef242fde08a64ed0c75cf2574937a949ae))
+
 ## [1.16.3](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.2...v1.16.3) (2026-12-22)
 
 ### Behoben

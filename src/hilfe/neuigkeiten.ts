@@ -35,17 +35,22 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Bei sehr großer Schrift bleiben Kasse, Listen und Dialoge jetzt ganz im Bild.",
-    "Quer am Telefon sind beim Bezahlen Summe, „Gegeben“ und „Buchen“ gleichzeitig zu sehen.",
-    "Bei einem Getränk ohne Preis ist „Kein Preis hinterlegt“ besser zu lesen.",
-    "Beim Anlegen und Bearbeiten eines Getränks bleiben „Abbrechen“ und „Speichern“ immer sichtbar.",
-    "Bleibt „Speichern“ grau, weil der Name fehlt, steht das jetzt dabei.",
-    "In Tabellen und auf Ausdrucken stehen Beträge und Mengen sauber untereinander.",
-    "Die Rangliste der Monatsabrechnung sagt jetzt, dass sie nach Menge sortiert ist.",
-    "Bei den Festpreisen steht „Speichern“ am Rechner jetzt rechts unter den Preisen."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.16.4",
+      "datum": "2026-12-22",
+      "punkte": [
+        "Bei sehr großer Schrift bleiben Kasse, Listen und Dialoge jetzt ganz im Bild.",
+        "Quer am Telefon sind beim Bezahlen Summe, „Gegeben“ und „Buchen“ gleichzeitig zu sehen.",
+        "Bei einem Getränk ohne Preis ist „Kein Preis hinterlegt“ besser zu lesen.",
+        "Beim Anlegen und Bearbeiten eines Getränks bleiben „Abbrechen“ und „Speichern“ immer sichtbar.",
+        "Bleibt „Speichern“ grau, weil der Name fehlt, steht das jetzt dabei.",
+        "In Tabellen und auf Ausdrucken stehen Beträge und Mengen sauber untereinander.",
+        "Die Rangliste der Monatsabrechnung sagt jetzt, dass sie nach Menge sortiert ist.",
+        "Bei den Festpreisen steht „Speichern“ am Rechner jetzt rechts unter den Preisen."
+      ]
+    },
     {
       "version": "1.16.3",
       "datum": "2026-12-22",
