@@ -390,8 +390,8 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                             braucht die Tabelle mit „Getränkemarkt Hoffmann“
                             710 px, mit „Getränkegroßhandel Müller“ aber 752 px
                             und lief 16 px ueber. Mit Trennung im Namen sind es
-                            668 px. Unter 48rem steht der Name in der Karte
-                            neben seiner Beschriftung und braucht keine. */}
+                            668 px. Unter 48rem steht der Name als kleine
+                            Zeile unter dem Tag und braucht keine. */}
                         <td role="cell" data-label="Geschäft" className="unter py-2 md:hyphens-auto">
                           {einkauf.lieferant}
                         </td>

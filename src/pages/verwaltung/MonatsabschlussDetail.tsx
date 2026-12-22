@@ -114,8 +114,8 @@ function EinkaeufeAbFassung5({
                   Chromium, WebKit und Firefox: mit Trennung mindestens
                   669,5 px, mit „Getränkefachgroßhandel Hoffmann“ und einem
                   fuenfstelligen Warenwert 678,4 px; ohne Trennung 753,5 px,
-                  17 px zu breit. Unter 48rem steht der Name in der Karte
-                  neben seiner Beschriftung. */}
+                  17 px zu breit. Unter 48rem steht der Name als kleine
+                  Zeile unter dem Tag. */}
               <td role="cell" data-label="Geschäft" className="unter py-2 md:hyphens-auto">
                 {w.lieferantBezeichnung}
               </td>
@@ -284,7 +284,7 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
       {/* Die grosse Zahl wie unter „Umsätze“ (Spez 3.96, 3.100). */}
       <section>
         <h3 className="text-text-schwach">Umsatz gesamt</h3>
-        <p className="text-[2.5rem] leading-tight font-bold">
+        <p className="text-[min(2.5rem,11vw)] leading-tight font-bold">
           <Betrag cent={bericht.umsatzGesamtCent} />
         </p>
         <p>

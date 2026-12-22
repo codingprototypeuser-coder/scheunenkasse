@@ -5,6 +5,7 @@ import type { EinkaufBeleg } from '../../einkauf/typen'
 import type { Sitzung } from '../../auth/sitzungKontext'
 import { SitzungKontext } from '../../auth/sitzungKontext'
 import { AppError } from '../../lib/errors'
+import { telefonrollen } from '../../test/zeilenschalter'
 import type { LoeschUebersicht } from '../../lib/loeschen'
 import type { Kassenclient } from '../../lib/supabase'
 import { Einkauf } from './Einkauf'
@@ -118,6 +119,23 @@ describe('EinkaufDetail', () => {
     expect(schorle[7]).toBe('keine')
   })
 
+  it('zeigt am Telefon je Position Name und Summe, alles Übrige darunter und kein „keine“ (Spez 3.100)', async () => {
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue(BELEG)
+    baue()
+
+    const zeilen = [/Radler/, /Apfelschorle/].map((name) => screen.findByRole('row', { name }))
+    const [radler, schorle] = await Promise.all(zeilen)
+    expect(radler!.closest('table')!.classList.contains('berichtsliste')).toBe(true)
+    const rollen = [
+      'Getränk', 'Anzahl unter benannt', 'Flaschen je Einheit unter benannt', 'Preis je Einheit unter benannt',
+      'Preis je Flasche unter benannt', 'Summe wert', 'Pfand unter benannt',
+    ]
+    expect(telefonrollen(radler)).toEqual([...rollen, 'Nummer vom Kassenzettel unter benannt'])
+    expect(telefonrollen(schorle)).toEqual([...rollen, 'Nummer vom Kassenzettel'])
+    const nummer = (zeile: HTMLElement) => zeile.lastElementChild!.classList.contains('max-md:hidden!')
+    expect([radler!, schorle!].map(nummer)).toEqual([false, true])
+  })
+
   // Spez 3.78: Bei einem eingeschenkten Getraenk ist der Einkaufspreis am
   // Getraenk der Preis je Glas. Die Spalten bleiben (eine Flasche je Einheit,
   // Preis je Flasche); eine zweite Zeile unter dem Namen nennt Glaeser und
@@ -222,6 +240,14 @@ describe('EinkaufDetail', () => {
     baue('w1', 'verwalter')
     await screen.findByRole('heading', { name: 'Einkauf vom 28.11.2026' })
     expect(screen.queryByRole('button', { name: 'Löschen' })).toBeNull()
+  })
+
+  it('stellt „Löschen“ ans Ende der Seite, unter die Positionen (Spez 3.100)', async () => {
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue(BELEG)
+    baue('w1', 'admin')
+    const loeschen = await screen.findByRole('button', { name: 'Löschen' })
+    const folgt = screen.getByRole('table').compareDocumentPosition(loeschen) & Node.DOCUMENT_POSITION_FOLLOWING
+    expect(folgt).toBeTruthy()
   })
 
   it('lädt beim Öffnen die Vorschau', async () => {

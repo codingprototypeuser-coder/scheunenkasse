@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Berichtstabelle } from './Berichtstabelle'
 import { Differenzanzeige } from './Differenzanzeige'
 import type { InventurBericht } from './typen'
+import { telefonrollen } from '../test/zeilenschalter'
 
 const BERICHT: InventurBericht = {
   id: 'i1', gezaehltAm: '2026-09-15T16:00:00+00:00', person: 'anna.tresen', bemerkung: null,
@@ -42,6 +43,18 @@ describe('Berichtstabelle', () => {
     unmount()
     render(<Berichtstabelle positionen={positionen} druck />)
     expect(namen()).toEqual(['Wasser', 'Pils 0,5 l', 'Radler 0,5 l'])
+  })
+
+  it('zeigt am Telefon je Getränk den Unterschied oben und alles Übrige darunter (Spez 3.100)', () => {
+    render(<Berichtstabelle positionen={BERICHT.positionen} />)
+    expect(screen.getByRole('table').classList.contains('berichtsliste')).toBe(true)
+    const radler = screen.getByRole('row', { name: /Radler/ })
+    expect(telefonrollen(radler)).toEqual([
+      'Getränk', 'Gruppe unter', 'Erwartet unter benannt', 'Gezählt unter benannt', 'Unterschied wert',
+      'Einkaufspreis je Flasche unter benannt', 'Unterschied in Euro unter benannt',
+    ])
+    expect(radler.querySelector<HTMLElement>('.wert')?.dataset.kurz).toBe('Unterschied')
+    expect(telefonrollen(screen.getByRole('row', { name: /Wasser/ }))).toEqual(['Getränk', 'Gruppe unter', 'Zählung wert'])
   })
 
   it('nennt die Spalten in einfachen Woertern', () => {

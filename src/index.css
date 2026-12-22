@@ -894,12 +894,15 @@ input[type="month"]::-webkit-calendar-picker-indicator {
     flex: 0 1 auto;
   }
 
+  /* 5rem wie in `kompaktliste`: Mit 50 % rutschte „Unterschied: -12 Stück“
+     bei 360 px unter den Namen, obwohl daneben Platz war. */
   .kartenliste.kompaktliste.berichtsliste td:first-child {
-    flex: 1 1 50%;
+    flex: 1 1 5rem;
   }
 
   .kartenliste.kompaktliste.berichtsliste td.wert {
     max-width: 60%;
+    margin-left: auto;
     font-size: 1rem;
   }
 

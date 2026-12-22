@@ -75,7 +75,7 @@ export function Berichtstabelle({ positionen, druck = false }: { positionen: Inv
                   </td>
                 </>
               ) : (
-                <td role="cell" data-label="Zählung" colSpan={5} className="wert py-2 font-normal text-text-schwach">
+                <td role="cell" data-label="Zählung" colSpan={5} className="wert py-2 font-normal! text-text-schwach">
                   nicht gezählt
                 </td>
               )}

@@ -147,6 +147,14 @@ describe('InventurDetail', () => {
     expect(screen.queryByRole('button', { name: 'Löschen' })).toBeNull()
   })
 
+  it('stellt „Löschen“ ans Ende der Seite, unter den Bericht (Spez 3.100)', async () => {
+    vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT)
+    baue('i1', 'admin')
+    const loeschen = await screen.findByRole('button', { name: 'Löschen' })
+    const folgt = screen.getByRole('table').compareDocumentPosition(loeschen) & Node.DOCUMENT_POSITION_FOLLOWING
+    expect(folgt).toBeTruthy()
+  })
+
   it('zeigt „Löschen“ einem Admin und lädt beim Öffnen die Vorschau', async () => {
     vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT)
     vi.mocked(ladeLoeschVorschau).mockResolvedValue(UEBERSICHT)

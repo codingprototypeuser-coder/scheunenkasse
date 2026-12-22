@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../lib/errors'
 import { formatCent } from '../../lib/money'
 import type { Kassenclient } from '../../lib/supabase'
+import { telefonrollen } from '../../test/zeilenschalter'
 import { MonatsabschlussDetail } from './MonatsabschlussDetail'
 import type { Monatsabschluss, MonatsberichtDaten } from '../../auswertung/typen'
 import {
@@ -237,6 +238,63 @@ describe('MonatsabschlussDetail', () => {
     const tabelle = await screen.findByRole('table')
     expect(tabelle.textContent).not.toContain('null')
     expect(screen.queryByRole('heading', { name: 'Hinweise' })).toBeNull()
+  })
+
+  it('zeigt am Telefon in jeder Tabelle Name und Hauptwert oben, alles Übrige darunter (Spez 3.100)', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(
+      abschluss({
+        berichtDaten: berichtDaten({
+          schemaVersion: 4,
+          ranglisteArtikel: [{
+            artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l',
+            menge: 3, umsatzCent: 750, rohertragCent: 300, rohertragUnvollstaendig: false,
+          }],
+          wareneingaenge: [{
+            wareneingangId: 'w1', lieferantBezeichnung: 'Getränke Meier', lieferdatum: '2026-08-15', summeCent: 2000, betraege: null,
+          }],
+          kassenabschluesse: [{
+            kassenabschlussId: 'k1', zeitraumVon: '2026-08-15T18:00:00+02:00', zeitraumBis: '2026-08-15T23:00:00+02:00',
+            sollCent: 5750, istCent: 5700, differenzCent: -50, uebergabeCent: 700,
+            korrigiert: true, gegengezeichnet: false, anlassArt: null, anlassNotiz: null,
+          }],
+          zwischenuebergaben: [{
+            bargeldBewegungId: 'g1', uebergebenAm: '2026-08-15T21:00:00+02:00', gebuchtAm: '2026-08-15T21:05:00+02:00',
+            betragCent: 30000, person: 'Anna', kommentar: 'Kassette war voll', nachtraeglich: false,
+          }],
+          pauschaleSummeCent: 7000,
+          pauschalen: [{
+            bargeldBewegungId: 'p1', gebuchtAm: '2026-08-20T19:00:00+02:00', feierAm: '2026-09-05T18:00:00+02:00',
+            betragCent: 7000, person: 'Anna', kommentar: 'Geburtstag',
+          }],
+          bestandsveraenderung: [{ artikelId: 'a1', artikelBezeichnung: 'Pils', mengeVeraendert: -3 }],
+        }),
+      }),
+    )
+    baue('m1')
+
+    const tabellen = await screen.findAllByRole('table')
+    expect(tabellen.every((t) => t.classList.contains('berichtsliste'))).toBe(true)
+    expect(tabellen.map((t) => telefonrollen(t.querySelector('tbody tr')))).toEqual([
+      ['Getränk', 'Menge unter benannt', 'Umsatz wert', 'Verdienst unter benannt'],
+      ['Geschäft', 'Einkaufsdatum unter benannt', 'Summe wert'],
+      [
+        'Zeitraum', 'Erwartet unter benannt', 'Gezählt wert', 'Unterschied unter benannt', 'In den Tresor unter benannt',
+        'Merkmale unter',
+      ],
+      ['Übergeben am', 'Betrag wert', 'Person unter', 'Bemerkung unter'],
+      ['Gebucht am', 'Feier am unter benannt', 'Betrag wert', 'Person unter', 'Kommentar unter'],
+      ['Getränk', 'Veränderung wert'],
+    ])
+    const kurz = tabellen.map((t) => t.querySelector<HTMLElement>('tbody .wert')?.dataset.kurz)
+    expect(kurz.slice(0, 3)).toEqual(['Umsatz', undefined, 'Gezählt'])
+  })
+
+  it('stellt „Umsatz gesamt“ groß heraus (Spez 3.100)', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(abschluss())
+    baue('m1')
+    const zahl = (await screen.findByRole('heading', { name: 'Umsatz gesamt' })).nextElementSibling!
+    expect(zahl.textContent).toBe(formatCent(700))
+    expect(zahl.classList.contains('text-[min(2.5rem,11vw)]')).toBe(true)
   })
 
   it('nennt den Verdienst im Spaltenkopf voll, in der Kartenbeschriftung kurz', async () => {
@@ -650,6 +708,14 @@ describe('MonatsabschlussDetail: Einkäufe ab Fassung 5 (Spez 3.80)', () => {
       for (const td of zellen(tr)) expect(td.childNodes).toHaveLength(1)
       expect(zellen(tr)[1]?.classList.contains('md:hyphens-auto')).toBe(true)
     }
+    // Am Telefon „Bezahlt“ oben, alles Uebrige darunter (Spez 3.100).
+    expect(tabelle.classList.contains('berichtsliste')).toBe(true)
+    const geld = ['Warenwert unter benannt', 'Pfand unter benannt', 'Leergut unter benannt', 'Bezahlt wert']
+    for (const tr of tabelle.querySelectorAll('tbody tr')) {
+      expect(telefonrollen(tr)).toEqual(['Einkaufstag', 'Geschäft unter', ...geld, 'Bezahlt aus unter benannt'])
+    }
+    expect(telefonrollen(tabelle.querySelector('tfoot tr'))).toEqual(['', ...geld, ''])
+    expect([...tabelle.querySelectorAll<HTMLElement>('.wert')].every((z) => z.dataset.kurz === 'Bezahlt')).toBe(true)
   })
 
   it('zeigt je Einkauf und in der Summe dieselben Wörter wie das PDF: nicht eingetragen, unvollständig, unbekannt', async () => {

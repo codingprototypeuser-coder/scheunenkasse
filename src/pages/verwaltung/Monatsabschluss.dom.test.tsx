@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
+import { telefonrollen } from '../../test/zeilenschalter'
 import { monatBerlin, monatName, vormonat } from '../../lib/datetime'
 import { Monatsabschluss } from './Monatsabschluss'
 import type { Monatsabschluss as MonatsabschlussEintrag, MonatsberichtDaten } from '../../auswertung/typen'
@@ -117,6 +118,11 @@ describe('Monatsabschluss', () => {
     expect(zelle.getAttribute('title')).toBe(ANDERER_MONAT)
     expect(screen.getByRole('link', { name: 'Stand vom 01.09.2026, 08:00' })).toBeDefined()
     expect(screen.queryByText(/Fassung/)).toBeNull()
+    // Am Telefon Monat und Umsatz oben, der Stand darunter (Spez 3.100).
+    const zeile = zelle.closest('tr')!
+    expect(zeile.closest('table')!.classList.contains('berichtsliste')).toBe(true)
+    expect(telefonrollen(zeile)).toEqual(['Monat', 'Stand unter', 'Umsatz gesamt wert'])
+    expect(zeile.querySelector<HTMLElement>('.wert')?.dataset.kurz).toBe('Umsatz')
   })
 
   it('nennt unter der Ueberschrift ihren Zweck aus der Hilfe und den Weg dorthin (Spezifikation 3.28)', async () => {

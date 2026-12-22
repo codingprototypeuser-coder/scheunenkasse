@@ -46,7 +46,8 @@ const zeile = (kennung, offen) => `
 const { window } = new JSDOM(`<style>${telefonregeln(QUELLE)}</style>
   <table class="kartenliste kompaktliste"><tbody>
     ${zeile('zu', false)}${zeile('offen', true)}${zeile('ohne', null)}
-  </tbody></table>`)
+  </tbody></table>
+  <table class="kartenliste kompaktliste berichtsliste"><tbody>${zeile('bericht', null)}</tbody></table>`)
 
 const stil = (auswahl) => {
   const element = window.document.querySelector(auswahl)
@@ -115,4 +116,27 @@ test('„Aktiv: Nein“ und „Kaufen: 4“ tragen ihr Wort', () => {
   assert.equal(inhalt('.kartenliste.kompaktliste td:is(.wert, .unter, .mehr)::before'), "attr(data-label) ': '")
   assert.equal(inhalt('.kartenliste.kompaktliste td.wert[data-einheit]::after'), 'attr(data-einheit)')
   assert.equal(inhalt('.kartenliste.kompaktliste td.wert[data-kurz]::before'), "attr(data-kurz) ': '")
+})
+
+test('Berichte: Name und Hauptwert in der ersten Zeile, alles Übrige läuft darunter weiter (Spez 3.100)', () => {
+  assert.equal(stil('#bericht').display, 'flex')
+  assert.equal(stil('#bericht').flexWrap, 'wrap')
+  // Der Name fuellt die erste Zeile auf, der Wert laesst ihm bei grosser
+  // Schrift Platz und steht nicht in der kleinen Schrift der uebrigen Zahlen.
+  assert.equal(stil('#bericht .name').flexGrow, '1')
+  // Mit 50 % rutschte „-12 Stück“ bei 360 px unter den Namen.
+  assert.equal(stil('#bericht .name').flexBasis, '5rem')
+  assert.equal(stil('#bericht .wert').marginLeft, 'auto')
+  assert.equal(stil('#bericht .wert').maxWidth, '60%')
+  assert.equal(stil('#bericht .wert.kurz').fontSize, '1rem')
+  // Das ::after ist der Umbruch hinter Name und Wert, vor den Zahlen: Ohne
+  // ihn rueckt bei einem kurzen Wert die erste Zahl mit nach oben.
+  // jsdom rechnet keine Pseudoelemente, deshalb steht es aus der Quelle da.
+  const umbruch = /\.berichtsliste tr::after \{([^}]*)\}/.exec(telefonregeln(QUELLE))?.[1] ?? ''
+  assert.match(umbruch, /content: '';/)
+  assert.match(umbruch, /flex-basis: 100%;/)
+  const ordnung = Number(/order: (\d+);/.exec(umbruch)?.[1] ?? 0)
+  assert.ok(Number(stil('#bericht .unter').order) > ordnung, 'die übrigen Zahlen stehen vor dem Umbruch')
+  // Einen Bericht liest man: Nichts ist eingeklappt.
+  for (const teil of ['.name', '.wert', '.unter', '.unter.benannt']) assert.equal(steht(`#bericht ${teil}`), true)
 })

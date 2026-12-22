@@ -5,6 +5,7 @@ import { Link, MemoryRouter, useLocation, useNavigationType } from 'react-router
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
+import { telefonrollen } from '../../test/zeilenschalter'
 import type { WochenAbend, WochenEinkauf, WochenEinkaufSummen, Wochenuebersicht } from '../../auswertung/typen'
 import { formatCent } from '../../lib/money'
 import { Wochenuebersicht as WochenuebersichtSeite } from './Wochenuebersicht'
@@ -283,6 +284,19 @@ describe('Wochenuebersicht: Abrechnungen', () => {
     expect(screen.getByRole('heading', { name: 'Abrechnungen (1)' })).toBeTruthy()
   })
 
+  it('zeigt am Telefon Tag und „Gezählt“ oben und alles Übrige darunter, auch in der Summe (Spez 3.100)', async () => {
+    geladen().mockResolvedValue(mitAbend())
+
+    await bereit()
+
+    const tabelle = screen.getAllByRole('table')[0]!
+    expect(tabelle.classList.contains('berichtsliste')).toBe(true)
+    const geld = ['Erwartet unter benannt', 'Gezählt wert', 'Unterschied unter benannt', 'In den Tresor unter benannt']
+    expect(telefonrollen(tabelle.querySelector('tbody tr'))).toEqual(['Tag', 'Wofür? unter', 'Gezählt von unter benannt', ...geld])
+    expect(telefonrollen(tabelle.querySelector('tfoot tr'))).toEqual(['', ...geld])
+    expect([...tabelle.querySelectorAll<HTMLElement>('.wert')].map((z) => z.dataset.kurz)).toEqual(['Gezählt', 'Gezählt'])
+  })
+
   it('traegt "korrigiert" in der Zeile einer korrigierten Abrechnung', async () => {
     geladen().mockResolvedValue(mitAbend({ korrigiert: true }))
 
@@ -492,6 +506,14 @@ describe('Wochenuebersicht: Einkaeufe', () => {
       // mit „Getränkegroßhandel Müller“ bei 768 px sonst um 16 px ueber.
       expect(zelle(tr as HTMLElement, 'Geschäft').classList.contains('md:hyphens-auto')).toBe(true)
     }
+    // Am Telefon „Bezahlt“ oben, alles Uebrige darunter (Spez 3.100).
+    expect(tabelle().classList.contains('berichtsliste')).toBe(true)
+    const geld = ['Warenwert unter benannt', 'Pfand unter benannt', 'Leergut unter benannt', 'Bezahlt wert']
+    for (const tr of tabelle().querySelectorAll('tbody tr')) {
+      expect(telefonrollen(tr)).toEqual(['Einkaufstag', 'Geschäft unter', ...geld, 'Bezahlt aus unter benannt'])
+    }
+    expect(telefonrollen(tabelle().querySelector('tfoot tr'))).toEqual(['', ...geld, ''])
+    expect([...tabelle().querySelectorAll<HTMLElement>('.wert')].every((z) => z.dataset.kurz === 'Bezahlt')).toBe(true)
   })
 
   it('zeigt einen Einkauf von vor 3.79 mit „nicht eingetragen“ und „unbekannt“, die Summen mit „unvollständig“', async () => {
