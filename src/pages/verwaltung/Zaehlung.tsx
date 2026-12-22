@@ -758,14 +758,15 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                       Veto steht hier stattdessen die Marke; die Farbe traegt
                       sie nicht allein, der Satz nennt sie. Unter der Zeile und
                       nicht rechts daneben (Spez 3.98): Dort blieben am Telefon
-                      124 px fuer eine meist leere Spalte frei. */}
+                      124 px fuer eine meist leere Spalte frei. <div>, weil ein <p>
+                      am Rechner nach 75 Zeichen endet, weit links vom Feld. */}
                   {neuZuZaehlen.has(z.zeile.artikelId) ? (
-                    <p className="text-right text-sm font-medium text-gefahr">{SATZ_NEU_ZAEHLEN}</p>
+                    <div className="text-right text-sm font-medium text-gefahr">{SATZ_NEU_ZAEHLEN}</div>
                   ) : (
                     abweicht && (
-                      <p className="text-right text-sm text-text-schwach">
+                      <div className="text-right text-sm text-text-schwach">
                         {`Erwartet: ${z.zeile.menge} Stück`}
-                      </p>
+                      </div>
                     )
                   )}
                   {/* Ausserhalb der <label>: darin gehoerte der Satz zum

@@ -456,6 +456,9 @@ describe('Zaehlung — wie viele Zeilen abweichen', () => {
 
     expect(screen.getByText('Erwartet: 2 Stück')).toBeDefined()
     expect(screen.queryByText('Erwartet: 10 Stück')).toBeNull()
+    // Spez 3.98: unter der Zeile, nicht als Spalte neben dem Feld.
+    const zeile = feld('Pils 0,5 l').closest('li')!
+    expect(screen.getByText('Erwartet: 2 Stück').parentElement).toBe(zeile)
   })
 })
 

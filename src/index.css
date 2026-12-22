@@ -800,6 +800,21 @@ input[type="month"]::-webkit-calendar-picker-indicator {
   margin-top: 0.25rem;
 }
 
+/* DER STAND BEIM ZAEHLEN KLEBT OBEN (Spezifikation 3.98): „Gezaehlt“ in der
+   Abrechnung und das Zaehlwerk der Inventur. Unter den Menues der Navigation
+   (z-10). Der Rand am Dokument haelt frei, wohin der Browser beim
+   Fokussieren rollt; scroll-margin am Feld beachtet WebKit dabei nicht
+   (gemessen am 22.12.2026, Feld bei -16 bis 36 px hinter der Zeile). */
+.klebestand {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-grund);
+}
+html:has(.klebestand) {
+  scroll-padding-top: 5rem;
+}
+
 /* LESEBREITE IM SEITENINHALT (Spezifikation 3.9, N-01). Der Inhaltsbereich der
    Verwaltung waechst mit dem Fenster (Shell.tsx, Klasse an <main>); Tabellen
    gewinnen dadurch Platz. Ein Absatz oder eine Bezeichnung-Wert-Liste
@@ -810,8 +825,9 @@ input[type="month"]::-webkit-calendar-picker-indicator {
    Text in .fliesstext und bekommen dieselbe Grenze, an den Kindern und
    nicht am Behaelter, dessen Trennlinie sonst mitten in der Karte endete
    (auch ihre Listen, die keine Absaetze sind). :where haelt die
-   Spezifitaet bei null: Ein max-w-* am Element geht vor. Die Kasse traegt
-   die Klasse nicht (Shell breit). */
+   Spezifitaet bei null, trotzdem schlaegt die Regel ausserhalb jeder Ebene
+   auch max-w-*: Was breiter sein soll, ist ein <div>. Die Kasse traegt die
+   Klasse nicht (Shell breit). */
 .seiteninhalt :where(p, dl),
 .fliesstext > * {
   max-inline-size: 75ch;

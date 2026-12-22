@@ -40,7 +40,8 @@ export const NEUIGKEITEN: Neuigkeiten = {
     "Am Handy ist „Scannen“ beim Einkauf jetzt der auffälligste Knopf.",
     "Fertige Positionen im Einkauf sind am Handy eingeklappt. Ein Tipp öffnet sie.",
     "Beim Geldzählen bleibt die Summe oben im Bild, und „Kasse abrechnen“ steht weiter oben.",
-    "In der Inventur steht der Haken jetzt in jeder Zeile an derselben Stelle."
+    "In der Inventur steht der Haken jetzt in jeder Zeile an derselben Stelle.",
+    "Beim Nachzählen steht „Erwartet“ jetzt unter der Zeile, und „Wofür?“ hat am Handy größere Flächen zum Antippen."
   ],
   "versionen": [
     {

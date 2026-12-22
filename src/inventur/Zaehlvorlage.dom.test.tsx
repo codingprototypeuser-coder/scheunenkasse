@@ -63,6 +63,28 @@ describe('Zaehlvorlage', () => {
     expect(screen.getByRole('status').textContent).toBe('1 von 2 gezählt · keine Abweichung')
   })
 
+  it('klebt den Stand deckend ueber die Liste und haelt die Felder davon frei (3.98)', () => {
+    render(<Harness />)
+    const stand = screen.getByRole('status')
+    const liste = screen.getByRole('list', { name: 'Zählung' })
+    expect(stand.classList.contains('klebestand')).toBe(true)
+    expect(stand.compareDocumentPosition(liste) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+  })
+
+  it('haelt je Zeile drei feste Spalten: Name mit Erwartet und Gruppe, Feld, Haken (3.98)', () => {
+    render(<Harness />)
+    const zeile = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
+    const raster = within(zeile).getByRole('button', { name: 'Stimmt' }).parentElement!
+    expect(raster.classList.contains('grid')).toBe(true)
+    expect(raster.className).toContain('grid-cols-[minmax(0,1fr)_auto_auto]')
+    expect(raster.children).toHaveLength(3)
+    const [name, feld, haken] = [...raster.children] as HTMLElement[]
+    expect(within(name!).getByText('Erwartet: 48 Stück')).toBeDefined()
+    expect(within(name!).getByText('Bier')).toBeDefined()
+    expect(within(feld!).getByRole('textbox')).toBeDefined()
+    expect(haken!.getAttribute('aria-label')).toBe('Stimmt')
+  })
+
   it('zaehlt eine getippte Abweichung und markiert eine unlesbare Eingabe', () => {
     render(<Harness />)
     const [pils, radler] = screen.getAllByRole('textbox')

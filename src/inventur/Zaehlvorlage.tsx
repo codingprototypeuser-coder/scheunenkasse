@@ -77,14 +77,15 @@ export function Zaehlvorlage({
       {/* Klebt oben (Spez 3.98) wie „Gezählt“ in der Abrechnung: Der Stand
           bleibt beim Tippen zu sehen, auch mit offener Tastatur.
           role="status", nicht "alert": Das Zaehlwerk aendert sich bei jedem
-          Tastendruck; laut angesagt waere es Laerm (Rulings R37/R40). */}
-      <p role="status" className="sticky top-0 z-10 max-w-none border-b border-rand bg-grund py-2 font-medium">
+          Tastendruck; laut angesagt waere es Laerm (Rulings R37/R40).
+          <div>, weil ein <p> bei 75 Zeichen endete (index.css). */}
+      <div role="status" className="klebestand border-b border-rand py-2 font-medium">
         {zaehlwerkSatz(werk)}
-      </p>
+      </div>
 
       {/* Enter springt von Zeile zu Zeile und schliesst am Ende nur die
           Tastatur; gebucht wird allein ueber den Knopf der Seite (Spez 3.50). */}
-      <ul aria-label="Zählung" className="flex flex-col [&_input]:scroll-mt-20" onKeyDown={weiterMitEingabetaste}>
+      <ul aria-label="Zählung" className="flex flex-col" onKeyDown={weiterMitEingabetaste}>
         {zeilen.map((z, platz) => {
           const name = artikelName(z.bezeichnung, z.groesse)
           const text = eingaben[z.artikelId] ?? ''
@@ -106,7 +107,9 @@ export function Zaehlvorlage({
                   rutschte der Haken in 11 von 13 Zeilen allein nach links in
                   eine zweite. Jetzt trifft der Daumen immer dieselbe Stelle. */}
               <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
-                <div className="flex min-w-0 flex-col">
+                {/* Umbruch auch im Wort: Bei 200 % Schrift lief der Name
+                    sonst unter das Feld. */}
+                <div className="flex min-w-0 flex-col hyphens-auto wrap-anywhere">
                   <Getraenkename bezeichnung={z.bezeichnung} groesse={z.groesse} />
                   <span className="flex flex-wrap gap-x-3 text-sm text-text-schwach">
                     <span>Erwartet: {z.sollMenge} Stück</span>

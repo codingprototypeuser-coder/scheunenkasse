@@ -1514,9 +1514,9 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         // (Spez 3.50).
         <section
           ref={zaehlbereichRef}
-          // scroll-mt: Ein Feld, zu dem der Browser zurueckrollt, verschwindet
-          // sonst hinter der klebenden Zeile.
-          className="flex flex-col gap-3 [&_input]:scroll-mt-20"
+          // Hebt den Rand von .klebestand (index.css) fuer den Sprung hierher
+          // auf: Die Ueberschrift gehoert an die Oberkante.
+          className="-scroll-mt-20 flex flex-col gap-3"
           onKeyDown={weiterMitEingabetaste}
         >
           <h2 ref={zaehltitelRef} tabIndex={-1} className="text-lg font-semibold outline-none">
@@ -1534,7 +1534,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             role="group"
             aria-labelledby={`${gezaehltHilfeId}-name`}
             aria-describedby={gezaehltHilfeId}
-            className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-rand bg-grund py-2 text-lg font-semibold"
+            className="klebestand flex items-center justify-between gap-3 border-b border-rand py-2 text-lg font-semibold"
           >
             <span id={`${gezaehltHilfeId}-name`}>Gezählt</span>
             <Betrag cent={istCent} />
@@ -1662,7 +1662,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             <p id={anlassHilfeId} className="text-sm text-text-schwach">
               Nur bei Tests umstellen. Auch Tests zählen in der Monatsabrechnung mit.
             </p>
-            <div className={WAHLREIHE}>
+            <div className={`${WAHLREIHE} md:gap-2`}>
               {(['betrieb', 'probelauf', 'schulung'] as const).map((art) => (
                 <label key={art} className={`${WAHLFLAECHE} max-md:border-rand`}>
                   <input

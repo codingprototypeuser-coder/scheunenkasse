@@ -1379,8 +1379,94 @@ describe('Zählformular', () => {
 
     fireEvent.click(knopf)
     const summe = screen.getByRole('group', { name: 'Gezählt' })
-    expect(summe.classList.contains('sticky')).toBe(true)
+    expect(summe.classList.contains('klebestand')).toBe(true)
     expect(danach(summe, screen.getByLabelText('500,00 €'))).toBe(true)
+  })
+
+  // Spez 3.98: Der Anfang des Zaehlbereichs gehoert an die Oberkante; mit
+  // 'nearest' stuende nur die Ueberschrift am unteren Bildrand.
+  describe('Rollen beim Zaehlen (3.98)', () => {
+    let gerollt: { ziel: Element; block: unknown }[] = []
+    beforeEach(() => {
+      gerollt = []
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+        configurable: true,
+        value(this: HTMLElement, optionen?: ScrollIntoViewOptions) {
+          gerollt.push({ ziel: this, block: optionen?.block })
+        },
+      })
+    })
+    afterEach(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    })
+
+    it('rollt den Anfang des Zaehlbereichs an die Oberkante und bei „Abbrechen“ den Knopf ins Bild', async () => {
+      await baueMitPeriode()
+      fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
+      const bereich = screen.getByRole('heading', { name: 'Geld zählen' }).closest('section')
+      expect(gerollt).toEqual([{ ziel: bereich, block: 'start' }])
+
+      fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+      expect(gerollt.slice(1)).toEqual([
+        { ziel: screen.getByRole('button', { name: 'Kasse abrechnen' }), block: 'nearest' },
+      ])
+    })
+
+    it('springt nach einer Ablehnung mit neuer Kennung (SK164) nicht', async () => {
+      vi.mocked(bucheAbschluss).mockRejectedValueOnce(
+        new AppError('Dieser Eintrag wurde gelöscht.', { klasse: 'dauerhaft', status: 400, code: 'SK164' }),
+      )
+      await baueMitPeriode()
+      fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
+      fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+      gerollt = []
+      fireEvent.click(screen.getByRole('button', { name: 'Abrechnen' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Ja, abrechnen' }))
+      expect(await screen.findByText('Dieser Eintrag wurde gelöscht.')).toBeDefined()
+
+      expect(gerollt).toEqual([])
+    })
+  })
+
+  it('laesst beim Zaehlen die Geldeintraege stehen und nimmt nur „Kasse abrechnen“ weg', async () => {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
+    fireEvent.change(screen.getByLabelText('50,00 €'), { target: { value: '1' } })
+
+    // Ein zweiter Tipp auf „Kasse abrechnen“ leerte die Zaehlung.
+    expect(screen.queryByRole('button', { name: 'Kasse abrechnen' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Bargeld in diesem Zeitraum' })).toBeDefined()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Geld ein- oder austragen' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Abbrechen' }))
+    expect((screen.getByLabelText('50,00 €') as HTMLInputElement).value).toBe('1')
+  })
+
+  it('stellt „Kasse abrechnen“ im Kasten vor „Anfangsgeld neu eintragen“', async () => {
+    await baueMitPeriode()
+    const kasten = (await screen.findByRole('heading', { name: 'Seit der letzten Abrechnung' })).closest('section')!
+    expect(within(kasten).getAllByRole('button').map((k) => k.textContent)).toEqual([
+      'Kasse abrechnen',
+      'Anfangsgeld neu eintragen',
+    ])
+  })
+
+  it('klebt „Gezählt“ deckend an der Oberkante und haelt die Felder davon frei', async () => {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
+    const summe = screen.getByRole('group', { name: 'Gezählt' })
+    expect(summe.classList.contains('klebestand')).toBe(true)
+    expect(summe.closest('section')!.classList.contains('-scroll-mt-20')).toBe(true)
+  })
+
+  it('zeigt „Wofür?“ am Telefon als Schaltflaechen', async () => {
+    await baueMitPeriode()
+    fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
+    for (const name of ['Echter Abend', 'Test', 'Übung']) {
+      const flaeche = screen.getByRole('radio', { name }).closest('label')!
+      expect(flaeche.classList.contains('max-md:border')).toBe(true)
+      expect(flaeche.classList.contains('min-h-touch')).toBe(true)
+    }
   })
 
   it('fuehrt genau fuenfzehn Zeilen, absteigend von 500 Euro bis 1 Cent', async () => {
