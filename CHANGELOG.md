@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.16.6](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.5...v1.16.6) (2026-12-22)
+
+### Behoben
+
+* **ui:** keep lists readable at 200 % text size, show the breakage message and add a skip link ([fa6878f](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/fa6878f2d065aab11ca7fe95f0bcc80d75a1d190))
+
 ## [1.16.5](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.4...v1.16.5) (2026-12-22)
 
 ### Behoben

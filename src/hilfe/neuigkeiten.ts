@@ -35,13 +35,18 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Nach „Bruch eintragen“ ist die Bestätigung sofort zu sehen.",
-    "Bei sehr großer Schrift bleiben auch lange Knöpfe und Beträge in Listen und der Vergleich von Inventuren gut lesbar.",
-    "Mit der Tabtaste führt „Zum Inhalt springen“ auf jeder Seite direkt am Menü vorbei.",
-    "Vor dem Deaktivieren eines Kontos steht jetzt klar da, dass die Person danach nichts mehr buchen kann."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.16.6",
+      "datum": "2026-12-22",
+      "punkte": [
+        "Nach „Bruch eintragen“ ist die Bestätigung sofort zu sehen.",
+        "Bei sehr großer Schrift bleiben auch lange Knöpfe und Beträge in Listen und der Vergleich von Inventuren gut lesbar.",
+        "Mit der Tabtaste führt „Zum Inhalt springen“ auf jeder Seite direkt am Menü vorbei.",
+        "Vor dem Deaktivieren eines Kontos steht jetzt klar da, dass die Person danach nichts mehr buchen kann."
+      ]
+    },
     {
       "version": "1.16.5",
       "datum": "2026-12-22",
