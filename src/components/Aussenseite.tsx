@@ -51,8 +51,12 @@ export function Aussenseite({
   // auf dem Telefon quer nur 375 px breit, und „Scheunenkasse" in 48 px
   // Bitter fett braucht 340 — am 18.09.2026 stand das letzte e ausserhalb.
   // Am Schreibtisch (xl, Turm ab 563 px) darf es 60 px sein.
+  // Die Grenze in vw haelt ihn bei grosser Schrift im Bild (Spez 3.105):
+  // Abgeschnitten stand dort „Scheunenk“. Bei normaler Schrift greift sie
+  // hochkant erst unter 360 px, im Turm (44 % breit) knapp unter 800 px.
   const schriftzug =
-    'font-zahl text-4xl leading-none font-bold tracking-tight lg:text-5xl xl:text-6xl'
+    'font-zahl text-[min(2.25rem,10vw)] leading-none font-bold tracking-tight ' +
+    'md:text-[min(2.25rem,4.5vw)] lg:text-[min(3rem,4.7vw)] xl:text-[min(3.75rem,4.7vw)]'
 
   return (
     <div className="flex min-h-full flex-col md:flex-row">

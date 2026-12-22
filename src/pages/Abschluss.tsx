@@ -1356,7 +1356,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               </Knopf>
             )}
             <Knopf
-              className="min-h-touch-kasse"
+              className="min-h-touch-kasse hyphens-auto"
               aria-busy={arbeitet || undefined}
               onClick={() => oeffneEroeffnung(true)}
             >
@@ -1698,7 +1698,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               HIER BLEIBT „Abrechnen“ LINKS, anders als in den Dialogen (3.104):
               Rechts laege es dort, wo der naechste Dialog „Ja, abrechnen“ zeigt,
               und ein Doppeltipp duerfte nicht unwiderruflich buchen. */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-paar gap-2">
             <Knopf
               betonung="haupt"
               className="min-h-touch-kasse"
@@ -1761,7 +1761,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               fokussiert das erste fokussierbare Element, und ein Enter direkt
               nach „Abrechnen“ soll nicht buchen (Entscheidung Projektinhaber
               25.11.2026). */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-paar gap-2">
             <Knopf
               symbol="abbrechen"
               className="min-h-touch-kasse"
@@ -1871,7 +1871,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 key={zeile.id}
                 className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rand py-2"
               >
-                <span className="min-w-44">
+                <span className="min-w-[min(11rem,100%)]">
                   {zeitraumText(zeile.zeitraumVon, zeile.zeitraumBis)}
                 </span>
                 <span className="text-text-schwach">
@@ -1973,7 +1973,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               onFehler={(fehler) => setEroeffnung({ ...eroeffnung, wechselgeldFehler: fehler })}
             />
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-paar gap-2">
               {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
               <Knopf
                 symbol="abbrechen"
@@ -2149,7 +2149,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             )}
 
             <DialogKnoepfe>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-paar gap-2">
                 <Knopf
                   symbol="abbrechen"
                   type="button"
@@ -2280,7 +2280,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             )}
 
             <DialogKnoepfe>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-paar gap-2">
                 <Knopf
                   symbol="abbrechen"
                   type="button"

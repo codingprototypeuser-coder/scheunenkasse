@@ -3074,7 +3074,7 @@ function symbolVon(knopf: HTMLElement): string | null {
 /** Prueft ein Knopfpaar: dasselbe Raster mit zwei gleichen Spalten. */
 function erwartePaar(erster: HTMLElement, zweiter: HTMLElement) {
   expect(erster.parentElement).toBe(zweiter.parentElement)
-  expect(erster.parentElement?.className).toContain('grid-cols-2')
+  expect(erster.parentElement?.className).toContain('grid-cols-paar')
   expect(erster.parentElement?.children).toHaveLength(2)
 }
 

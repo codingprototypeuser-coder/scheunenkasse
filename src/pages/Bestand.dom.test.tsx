@@ -1053,7 +1053,7 @@ describe('Bestand: Bruch eintragen', () => {
     const eintragen = within(dialog).getByRole('button', { name: 'Bruch eintragen' })
     const abbrechen = within(dialog).getByRole('button', { name: 'Abbrechen' })
     expect(eintragen.parentElement).toBe(abbrechen.parentElement)
-    expect(eintragen.parentElement?.className).toMatch(/(^|\s)grid-cols-2(\s|$)/)
+    expect(eintragen.parentElement?.className).toMatch(/(^|\s)grid-cols-paar(\s|$)/)
     expect(abbrechen.nextElementSibling).toBe(eintragen)
     expect(eintragen.querySelector('svg[data-symbol="bruch"]')).not.toBeNull()
     expect(abbrechen.querySelector('svg[data-symbol="abbrechen"]')).not.toBeNull()

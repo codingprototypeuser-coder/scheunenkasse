@@ -38,7 +38,8 @@ export function artikelZelle(positionen: Bonposition[]): string {
   return positionen
     .map((p) => {
       const name = p.artikelGroesse === null ? p.artikelBezeichnung : `${p.artikelBezeichnung} ${p.artikelGroesse}`
-      return `${Math.abs(p.menge)} × ${name}`
+      // Feste Leerzeichen: Am Zeilenende blieb sonst „4 ×“ ohne Getraenk stehen.
+      return `${Math.abs(p.menge)}\u00a0×\u00a0${name}`
     })
     .join(' · ')
 }

@@ -81,7 +81,7 @@ export function Bonliste({
         <tr role="row" className="border-b border-rand">
           <th scope="col" role="columnheader" className="py-2">Nummer</th>
           <th scope="col" role="columnheader" className="py-2">Zeit</th>
-          <th scope="col" role="columnheader" className="py-2">Summe</th>
+          <th scope="col" role="columnheader" className="zahl py-2">Summe</th>
           <th scope="col" role="columnheader" className="py-2">Getränke</th>
           <th scope="col" role="columnheader" className="py-2">Zustand</th>
           <th scope="col" role="columnheader" className="py-2">Aktionen</th>
@@ -99,16 +99,16 @@ export function Bonliste({
               data-offen={ruecknehmbar ? istOffen : undefined}
               className="border-b border-rand"
             >
-              <td role="cell" data-label="Nummer" className="py-2">
+              <td role="cell" data-label="Nummer" className="py-2 md:whitespace-nowrap">
                 {zeile.nummer}/{zeile.jahr}
               </td>
-              <td role="cell" data-label="Zeit" className="unter py-2">
+              <td role="cell" data-label="Zeit" className="unter py-2 md:whitespace-nowrap">
                 {/* formatiereZeitpunkt und nichts sonst: Die Liste laeuft ueber
                     Mitternacht und die Suche ueber Jahresgrenzen; ein
                     toLocaleString() verliesse still die Zeitzonenregel. */}
                 {formatiereZeitpunkt(zeile.kassiertAm)}
               </td>
-              <td role="cell" data-label="Summe" className="wert py-2">
+              <td role="cell" data-label="Summe" className="zahl wert py-2">
                 <Betrag cent={zeile.summeCent} />
               </td>
               <td role="cell" data-label="Getränke" className="unter py-2">

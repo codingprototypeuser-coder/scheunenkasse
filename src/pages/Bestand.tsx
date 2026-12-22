@@ -352,7 +352,7 @@ function BruchDialog({
 
         {/* Zwei gleiche Rasterspalten (Spezifikation 3.7), „Abbrechen“ links
             wie in jedem Dialog (3.104). */}
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-paar gap-2">
           <Knopf type="button" symbol="abbrechen" disabled={bucht} onClick={schliessen}>
             Abbrechen
           </Knopf>
@@ -853,15 +853,15 @@ export function Bestand({ client }: { client: Kassenclient }) {
                       <th scope="col" role="columnheader" className="py-2">
                         Getränk
                       </th>
-                      <th scope="col" role="columnheader" className="py-2">
+                      <th scope="col" role="columnheader" className="zahl py-2">
                         Bestand
                       </th>
                       {/* Weiches Trennzeichen wie am gleichnamigen Kopf der
                           Bestandstabelle, und aus demselben gemessenen Grund. */}
-                      <th scope="col" role="columnheader" className="py-2">
+                      <th scope="col" role="columnheader" className="zahl py-2">
                         {'Nachbe\u00ADstellen ab (Stück)'}
                       </th>
-                      <th scope="col" role="columnheader" className="py-2">
+                      <th scope="col" role="columnheader" className="zahl py-2">
                         Auffüllen auf (Stück)
                       </th>
                       {/* Die Gebindegroesse steht MIT in der Tabelle, obwohl
@@ -869,10 +869,10 @@ export function Bestand({ client }: { client: Kassenclient }) {
                           Telefon keine Bestellung — vier Kisten zu 24 ist eine.
                           Sie erklaert ausserdem die Rundung, die Postgres
                           gerechnet hat. */}
-                      <th scope="col" role="columnheader" className="py-2">
+                      <th scope="col" role="columnheader" className="zahl py-2">
                         Flaschen je Kasten oder Karton
                       </th>
-                      <th scope="col" role="columnheader" className="py-2">
+                      <th scope="col" role="columnheader" className="zahl py-2">
                         Kaufen (Kästen oder Kartons)
                       </th>
                     </tr>
@@ -888,13 +888,13 @@ export function Bestand({ client }: { client: Kassenclient }) {
                         <td role="cell" data-label="Getränk" className="py-2">
                           <Getraenkename bezeichnung={zeile.bezeichnung} groesse={zeile.groesse} />
                         </td>
-                        <td role="cell" data-label="Bestand" className="unter benannt py-2">
+                        <td role="cell" data-label="Bestand" className="zahl unter benannt py-2">
                           {zeile.bestand} Stück
                         </td>
-                        <td role="cell" data-label="Nachbestellen ab (Stück)" className="unter benannt py-2">
+                        <td role="cell" data-label="Nachbestellen ab (Stück)" className="zahl unter benannt py-2">
                           {zeile.mindestbestand}
                         </td>
-                        <td role="cell" data-label="Auffüllen auf (Stück)" className="unter benannt py-2">
+                        <td role="cell" data-label="Auffüllen auf (Stück)" className="zahl unter benannt py-2">
                           {zeile.zielbestand}
                         </td>
                         {/* Spez 3.78: Bei einem eingeschenkten Getraenk
@@ -912,7 +912,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                           role="cell"
                           data-label={zeile.glaeserJeFlasche > 1 ? 'Gläser je Flasche' : 'Flaschen je Kasten oder Karton'}
                           // „16 Gläser je Flasche“ nennt seine Beschriftung selbst.
-                          className={`unter py-2 ${zeile.glaeserJeFlasche > 1 ? '' : 'benannt'}`}
+                          className={`zahl unter py-2 ${zeile.glaeserJeFlasche > 1 ? '' : 'benannt'}`}
                         >
                           {/* Ein eingeschenktes Getraenk hat keinen Kasten
                               (gebindeGroesse ist dort 1, Bedingung
@@ -933,7 +933,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                               ? undefined
                               : zeile.bestellmengeGebinde === 1 ? 'Kasten oder Karton' : 'Kästen oder Kartons'
                           }
-                          className="wert py-2"
+                          className="zahl wert py-2"
                         >
                           {/* `null` HEISST "NICHT BERECHENBAR" UND WIRD BEIM
                               NAMEN GENANNT. Eine 0 waere die bequeme Fuellung
@@ -987,7 +987,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                   <th scope="col" role="columnheader" className="py-2">
                     Gruppe
                   </th>
-                  <th scope="col" role="columnheader" className="py-2">
+                  <th scope="col" role="columnheader" className="zahl py-2">
                     Bestand
                   </th>
                   {/* WEICHES TRENNZEICHEN (U+00AD) im laengsten Kopf: Es ist
@@ -999,7 +999,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                       moeglichen Stelle und macht vier Zeilen daraus. Der
                       Wortlaut bleibt unveraendert; ein Test zieht das Zeichen
                       vor dem Vergleich ab. */}
-                  <th scope="col" role="columnheader" className="py-2">
+                  <th scope="col" role="columnheader" className="zahl py-2">
                     {'Nachbe\u00ADstellen ab (Stück)'}
                   </th>
                   <th scope="col" role="columnheader" className="py-2">
@@ -1065,16 +1065,17 @@ export function Bestand({ client }: { client: Kassenclient }) {
                       <td role="cell" id={`${kennung}-gruppe`} data-label="Gruppe" className="py-2">
                         {zeile.kategorieName}
                       </td>
-                      <td role="cell" id={`${kennung}-menge`} data-label="Bestand" className="py-2">
+                      <td role="cell" id={`${kennung}-menge`} data-label="Bestand" className="zahl py-2 md:whitespace-nowrap">
                         <span className={`menge ${marke?.zahl ?? ''}`}>{mitMinus(zeile.menge)}</span> Stück
                         {marke !== null && (
                           <>
                             {' '}
-                            <span className={`marke text-sm ${marke.klasse}`}>{marke.wort}</span>
+                            {/* Eigene Zeile, sonst stehen die Zahlen nicht untereinander. */}
+                            <span className={`marke block text-sm ${marke.klasse}`}>{marke.wort}</span>
                           </>
                         )}
                       </td>
-                      <td role="cell" data-label="Nachbestellen ab (Stück)" className="py-2">{zeile.mindestbestand}</td>
+                      <td role="cell" data-label="Nachbestellen ab (Stück)" className="zahl py-2">{zeile.mindestbestand}</td>
                       {/* data-label „Aktionen“ und nicht „Bruch“ (Spezifikation
                           3.7): Am Telefon stand sonst „Bruch“ als Beschriftung
                           vor dem Knopf „Bruch eintragen“, dasselbe Wort zweimal.

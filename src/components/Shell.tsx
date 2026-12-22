@@ -308,7 +308,7 @@ export function Shell({ breit = false }: { breit?: boolean }) {
             >
               <span className="hidden sm:inline">Menü</span>
             </Aufklappknopf>
-            <h1 className="min-w-0 text-lg font-semibold tracking-tight wrap-anywhere">Scheunenkasse</h1>
+            <h1 className="min-w-0 text-[min(1.125rem,6.5vw)] leading-7 font-semibold tracking-tight wrap-anywhere">Scheunenkasse</h1>
           </div>
 
           <div className="flex flex-1 items-center justify-end gap-3">

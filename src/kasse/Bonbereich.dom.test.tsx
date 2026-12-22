@@ -83,7 +83,7 @@ function zeile(name: string): HTMLElement {
 // Ein Knopfpaar steht in einem Raster mit zwei gleichen Spalten. Wortgrenze,
 // nicht Teilstring: `grid` darf nicht an `md:grid` haengen bleiben.
 const RASTER = /(^|\s)grid(\s|$)/
-const ZWEI_SPALTEN = /(^|\s)grid-cols-2(\s|$)/
+const ZWEI_SPALTEN = /(^|\s)grid-cols-paar(\s|$)/
 
 function paar(a: string, b: string): HTMLElement {
   const zeile = knopf(a).parentElement
@@ -317,10 +317,11 @@ describe('Bonbereich', () => {
     // also nicht messbar. Gemessen wurde sie am gebauten CSS bei 390 px —
     // ohne Angabe nimmt das Textfeld die Browservorgabe von 203 px, die Reihe
     // braucht dann 428 px, und „Entfernen“ liegt ausserhalb des Bildes. Diese
-    // Zusicherung haelt die Klasse fest, die das verhindert.
+    // Zusicherung haelt die Klasse fest, die das verhindert. Der Deckel an der
+    // Listenbreite haelt die Reihe auch bei 200 % Schrift im Bild (Spez 3.105).
     baue(bonMit([PILS_POS]))
 
-    expect(mengenfeld('Pils 0,5 l').classList.contains('w-20')).toBe(true)
+    expect(mengenfeld('Pils 0,5 l').classList.contains('w-[min(5rem,30cqw)]')).toBe(true)
   })
 
   it('wirft Rohtext und Satz weg, wenn die Kachel die Menge von aussen erhoeht', () => {
@@ -510,7 +511,7 @@ describe('Bonbereich', () => {
     // einen Doppeltipp. „−“ und „+“ tragen zusaetzlich die Mindestbreite,
     // weil ihr Zeichen sonst ein 20 px schmaler Knopf waere.
     for (const name of ['Pils 0,5 l, eine weniger', 'Pils 0,5 l, eine mehr']) {
-      expect(knopf(name).className).toContain('min-w-touch-kasse')
+      expect(knopf(name).className).toContain('min-w-[min(var(--spacing-touch-kasse),19cqw)]')
     }
     for (const name of ['Pils 0,5 l, eine weniger', 'Pils 0,5 l, eine mehr', 'Pils 0,5 l, entfernen']) {
       expect(knopf(name).className).toContain('touch-manipulation')

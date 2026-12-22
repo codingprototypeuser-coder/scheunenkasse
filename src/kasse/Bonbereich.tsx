@@ -72,6 +72,12 @@ function behalte<T>(
   return neu
 }
 
+/**
+ * 52 px breit (N-01), bei grosser Schrift hoechstens 19 % der Bonliste. Ohne
+ * seitlichen Innenabstand, sonst triebe ihn das Zeichen wieder auseinander.
+ */
+const MENGENKNOPF = 'flex items-center justify-center min-h-touch-kasse min-w-[min(var(--spacing-touch-kasse),19cqw)] px-0! touch-manipulation'
+
 export function Bonbereich({
   bon,
   gesperrt,
@@ -198,7 +204,7 @@ export function Bonbereich({
       {leer ? (
         <p className="text-text-schwach">{LEERER_BON_SATZ}</p>
       ) : (
-        <ul className="flex min-h-0 flex-col overflow-y-auto">
+        <ul className="@container flex min-h-0 flex-col overflow-y-auto">
           {bon.positionen.map((p) => {
             const name = anzeigename(p)
             return (
@@ -210,11 +216,13 @@ export function Bonbereich({
                 <div className="text-sm text-text-schwach">
                   {p.menge} × <Betrag cent={p.einzelpreisCent} />
                 </div>
-                <div className="flex items-end gap-2">
+                {/* Die Grenzen in cqw greifen erst bei grosser Schrift: Bei 200 %
+                    lagen „+“ und „Entfernen“ ausserhalb des Bildes (Spez 3.105). */}
+                <div className="flex items-end gap-[min(0.5rem,3cqw)]">
                   <Knopf
                     aria-label={`${name}, eine weniger`}
                     aria-disabled={gesperrt || undefined}
-                    className="min-h-touch-kasse min-w-touch-kasse touch-manipulation"
+                    className={MENGENKNOPF}
                     onClick={zeilenknopf(p.artikelId, onVerringern)}
                   >
                     −
@@ -236,7 +244,7 @@ export function Bonbereich({
                       gebauten CSS nachgemessen). Drei Ziffern sind die groesste
                       Menge, die der Bon kennt (MENGE_MAX = 999). */}
                   <Ganzzahlfeld
-                    className="w-20 min-h-touch-kasse touch-manipulation"
+                    className="w-[min(5rem,30cqw)] min-h-touch-kasse touch-manipulation"
                     beschriftung="Menge"
                     beschriftungVerborgen
                     wert={mengenText[p.artikelId] ?? String(p.menge)}
@@ -255,7 +263,7 @@ export function Bonbereich({
                   <Knopf
                     aria-label={`${name}, eine mehr`}
                     aria-disabled={gesperrt || undefined}
-                    className="min-h-touch-kasse min-w-touch-kasse touch-manipulation"
+                    className={MENGENKNOPF}
                     onClick={zeilenknopf(p.artikelId, onErhoehen)}
                   >
                     +
@@ -277,10 +285,9 @@ export function Bonbereich({
                    * verloren — er steht weiter vollstaendig in aria-label,
                    * und genau darueber findet ihn jeder Fall dieser Maske
                    * (alle suchen ueber die Rolle mit Namen, nie ueber
-                   * sichtbaren Text). Die Breite ergibt sich wie dort von
-                   * selbst: Der Knopf-Baustein bringt px-4 mit, das ergibt
-                   * mit dem 20 px breiten Zeichen 52 px — von 108 auf rund
-                   * 52 px, das schliesst die 51,7 px fast vollstaendig.
+                   * sichtbaren Text). Die Breite kommt von
+                   * MENGENKNOPF: 52 px statt 108 px, das schliesst die
+                   * 51,7 px fast vollstaendig.
                    *
                    * „FAST" WAR ES BIS ZUR HANDABNAHME VOM 10.09.2026: Sie
                    * mass den Rest im echten Browser nach — bei 825 px
@@ -301,7 +308,7 @@ export function Bonbereich({
                     // „Entfernen“ tut etwas anderes. Der Abstand ist hier kein
                     // Schmuck — am Tresen wird mit dem Daumen getroffen, und
                     // eine Zeile, die man loeschen wollte, ist schnell weg.
-                    className="ml-auto min-h-touch-kasse touch-manipulation"
+                    className={`ml-auto ${MENGENKNOPF}`}
                     onClick={zeilenknopf(p.artikelId, onEntfernen)}
                   >
                     {/* Dasselbe Bild wie jedes „Löschen“ im Haus (Spezifikation
@@ -331,7 +338,7 @@ export function Bonbereich({
           in Kasse.tsx und der Sperr-Dialog in Shell.tsx (dort erst ab sm,
           Begruendung dort). Die Betragsvorschlaege im Bezahlen-Dialog sind
           kein Paar; sie stehen in so vielen gleichen Spalten, wie passen. */}
-      <div className="grid grid-cols-2 gap-x-2 gap-y-3 telefon:grid-cols-1">
+      <div className="grid grid-cols-paar gap-x-2 gap-y-3 telefon:grid-cols-1">
         <Knopf
           aria-disabled={knoepfeGesperrt || undefined}
           className="min-h-touch-kasse"
@@ -359,19 +366,19 @@ export function Bonbereich({
             Elternkasten, und der Bon liegt am Telefon UNTER den Kacheln; sie
             erschiene erst beim Hinscrollen. */}
         <div className="contents telefon:fixed telefon:right-0 telefon:bottom-0 telefon:z-10 telefon:flex telefon:w-full telefon:items-center telefon:justify-between telefon:gap-3 telefon:bg-buehne telefon:pt-2 telefon:pr-[max(1rem,env(safe-area-inset-right))] telefon:pb-[calc(0.5rem+env(safe-area-inset-bottom))] telefon:pl-4 telefon:text-primaer-text md:telefon:w-2/5">
-          <div className="col-span-2 -order-1 telefon:relative telefon:flex telefon:min-h-touch-kasse telefon:flex-col telefon:justify-center">
+          <div className="col-span-full -order-1 telefon:relative telefon:flex telefon:min-h-touch-kasse telefon:flex-col telefon:justify-center">
             {/* Der Knopf deckt mit `after` auch die Summe darunter ab: ein
                 Ziel in voller Leistenhoehe, der Betrag bleibt Text. */}
             <button
               type="button"
               aria-disabled={leer || undefined}
               onClick={springeZumBon}
-              className="hidden text-left text-sm whitespace-nowrap after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaer-text telefon:block"
+              className="hidden text-left text-[min(0.875rem,4.5vw)] whitespace-nowrap after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaer-text telefon:block"
             >
               {bonAnzahlSatz(bon.positionen.reduce((anzahl, p) => anzahl + p.menge, 0))}
               {!leer && <span aria-hidden="true"> ↓</span>}
             </button>
-            <p className="flex justify-between text-bon font-semibold telefon:text-2xl telefon:leading-tight">
+            <p className="flex justify-between text-bon font-semibold telefon:text-[min(1.5rem,9vw)] telefon:leading-tight">
               <span className="telefon:sr-only">Summe</span>
               <Betrag cent={summeCent(bon)} />
             </p>
@@ -387,7 +394,7 @@ export function Bonbereich({
             <p
               id={sperrgrundId}
               role="status"
-              className="col-span-2 -order-1 text-sm text-text-schwach telefon:absolute telefon:inset-x-0 telefon:bottom-full telefon:border-t telefon:border-rand telefon:bg-flaeche-2 telefon:px-4 telefon:py-2"
+              className="col-span-full -order-1 text-sm text-text-schwach telefon:absolute telefon:inset-x-0 telefon:bottom-full telefon:border-t telefon:border-rand telefon:bg-flaeche-2 telefon:px-4 telefon:py-2"
             >
               {kassierenSperrgrund}
             </p>
@@ -398,7 +405,7 @@ export function Bonbereich({
             betonung="haupt"
             aria-disabled={kassierenGesperrt || undefined}
             aria-describedby={kassierenSperrgrund === null ? undefined : sperrgrundId}
-            className="min-h-touch-kasse telefon:basis-44 telefon:bg-kassieren telefon:text-text telefon:focus-visible:outline-primaer-text"
+            className="min-h-touch-kasse telefon:basis-[min(11rem,45vw)] telefon:bg-kassieren telefon:px-2 telefon:text-[min(1rem,6vw)] telefon:text-text telefon:focus-visible:outline-primaer-text"
             onClick={() => {
               if (kassierenGesperrt) return
               onKassieren()

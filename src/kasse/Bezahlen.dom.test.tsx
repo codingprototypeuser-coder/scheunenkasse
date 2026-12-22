@@ -94,6 +94,13 @@ function formular(): HTMLFormElement {
 }
 
 describe('Bezahlen', () => {
+  it('stellt „Gegeben“ am Telefon quer neben die Vorschlaege (Spez 3.105)', () => {
+    baue()
+    // jsdom rechnet kein Layout: Beide stehen in demselben Raster.
+    const raster = feld().closest('.quer\\:grid-cols-2')
+    expect(raster?.contains(knopf(/10,00\s€/))).toBe(true)
+  })
+
   it('zeigt fuenf Vorschlaege und uebernimmt einen samt Rueckgeld', () => {
     baue()
 
@@ -325,7 +332,7 @@ describe('Bezahlen', () => {
     expect(zeile).not.toBeNull()
     expect(zeile).toBe(knopf('Buchen').parentElement)
     expect(zeile?.className).toMatch(/(^|\s)grid(\s|$)/)
-    expect(zeile?.className).toMatch(/(^|\s)grid-cols-2(\s|$)/)
+    expect(zeile?.className).toMatch(/(^|\s)grid-cols-paar(\s|$)/)
     expect(knopf('Buchen').className).not.toContain('flex-1')
     expect(knopf(/10,00\s€/).parentElement?.className).toMatch(/(^|\s)grid-cols-\[repeat\(auto-fit,/)
   })

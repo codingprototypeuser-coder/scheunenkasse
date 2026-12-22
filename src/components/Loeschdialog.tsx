@@ -240,7 +240,7 @@ function Inhalt({
       <p>{ENDGUELTIG_SATZ}</p>
 
       <DialogKnoepfe>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-paar gap-2">
           <Knopf symbol="abbrechen" disabled={laeuft} onClick={beiSchliessen}>
             Abbrechen
           </Knopf>
@@ -316,7 +316,7 @@ export function Loeschdialog({
         <Hinweis art="fehler" titel="Die Übersicht konnte nicht geladen werden">
           <p>{ladefehler ?? 'Bitte erneut versuchen.'}</p>
         </Hinweis>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-paar gap-2">
           <Knopf symbol="abbrechen" onClick={beiSchliessen}>
             Schließen
           </Knopf>

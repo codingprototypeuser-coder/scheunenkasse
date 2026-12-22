@@ -86,7 +86,8 @@ export function Dialog({
   schliessbar?: boolean
   /**
    * Ob der Dialog der Bildschirmtastatur ausweicht (Spez 3.53). Vorgabe
-   * false; nur Dialoge mit Feldern UND Knoepfen darunter brauchen es. Siehe
+   * false; nur Dialoge mit Feldern UND Knoepfen darunter brauchen es, seit
+   * 3.105 auch das lange Formular eines Getraenks. Siehe
    * den Effekt dazu unten und `DialogKnoepfe` fuer die klebende Knopfreihe.
    */
   tastaturfest?: boolean
@@ -354,10 +355,15 @@ export function Dialog({
       // von sich aus (gemessen in Chromium, Firefox und WebKit: overflow auto,
       // max-height calc(100% - 38px)), aber die Leiste soll nicht an einer
       // Vorgabe des eingebauten Stylesheets haengen.
+      //
+      // Seitlicher Abstand und Aussenrand (`max-w`, sonst die Vorgabe des
+      // Browsers mit 2em) wachsen hoechstens bis zum Mass bei 320 px mit:
+      // Bei 200 % Schrift blieben am Telefon sonst nur 152 px fuer den
+      // Inhalt (Spezifikation 3.105).
       className={
         tastaturfest
-          ? 'm-auto overflow-y-auto rounded-kachel border border-rand bg-flaeche p-6 text-text backdrop:bg-text/40'
-          : 'm-auto rounded-kachel border border-rand bg-flaeche p-6 text-text backdrop:bg-text/40'
+          ? 'm-auto overflow-y-auto rounded-kachel border border-rand bg-flaeche px-[min(1.5rem,7.5vw)] py-6 max-w-[calc(100%-6px-min(2em,10vw))] text-text backdrop:bg-text/40'
+          : 'm-auto rounded-kachel border border-rand bg-flaeche px-[min(1.5rem,7.5vw)] py-6 max-w-[calc(100%-6px-min(2em,10vw))] text-text backdrop:bg-text/40'
       }
     >
       <h2 id={titelId} className="text-lg font-semibold">

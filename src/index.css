@@ -42,6 +42,20 @@
    dadurch erhalten, statt bei jeder neuen Farbe neu geprueft werden zu muessen.
 --------------------------------------------------------------------------- */
 
+/* DER BINDESTRICH AUS EINER EIGENEN FAMILIE, dieselbe Datei wie Public Sans.
+   Deren Unterschneidung zieht das Leerzeichen hinter einem Bindestrich von
+   3,8 auf 1,2 px zusammen (16 px, gemessen am 22.12.2026): „Geld ein- oder
+   austragen“ las sich wie „ein-oder“. Ueber eine Schriftgrenze hinweg
+   unterschneidet kein Browser, und die Texte bleiben ohne Sonderzeichen. */
+@font-face {
+  font-family: 'Public Sans Strich';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/public-sans/files/public-sans-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+2D;
+}
+
 @theme {
   /* Der Seitengrund. EIGENES Token und nicht `flaeche`, weil die Richtung B
      das Verhaeltnis umdreht: Der Grund ist das getoente Papier, und die
@@ -170,7 +184,7 @@
      Hauses, `font-zahl` traegt Ueberschriften und alles, was eine Zahl ist —
      im Entwurf stehen Betraege und Titel durchweg in Bitter. Der Zusatz
      „Variable" gehoert zum Familiennamen der Fontsource-Pakete. */
-  --font-sans: 'Public Sans Variable', system-ui, sans-serif;
+  --font-sans: 'Public Sans Strich', 'Public Sans Variable', system-ui, sans-serif;
   --font-zahl: 'Bitter Variable', Georgia, serif;
 
   --radius-kachel: 0.625rem;
@@ -204,6 +218,22 @@
   @media (width < 48rem), (height < 30rem) {
     @slot;
   }
+}
+
+/* EIGENE VARIANTE `quer`: ein Telefon im Querformat, breit genug fuer zwei
+   Spalten und zu flach fuer den gestapelten Dialog. „Gegeben“ lag beim
+   Bezahlen quer unter dem Bildrand (Spezifikation 3.105). */
+@custom-variant quer (@media (width >= 40rem) and (height < 30rem));
+
+/*
+ * Die zwei gleichen Spalten eines Knopfpaars (Spezifikation 3.105). Bei
+ * normaler Schrift stehen sie ab 320 px Bildbreite nebeneinander. Wird eine
+ * Spalte schmaler als 7rem, stehen die Knoepfe untereinander: Bei 200 %
+ * Schrift lief „Speichern“ sonst aus seinem Knopf heraus. auto-fill und nicht
+ * auto-fit, damit ein einzelner Knopf seine halbe Breite behaelt.
+ */
+@utility grid-cols-paar {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(7rem, calc(50% - 0.25rem))), 1fr));
 }
 
 /* Dunkles Thema: Nur die Tokens werden umdefiniert, nie einzelne Komponenten.
@@ -263,6 +293,29 @@ td:not(:last-child) {
   padding-right: 0.5rem;
 }
 
+/* ZAHLENSPALTEN stehen rechtsbuendig, Spaltenkopf wie Zelle (Klasse `zahl`,
+   Spezifikation 3.105): So stehen Komma und Stellen untereinander. In den
+   Listen nur ab 48rem, darunter sind ihre Zellen Karten; Drucktabellen tragen
+   `kartenliste` nie und sind immer gemeint. Die Textspalte dahinter braucht
+   mehr Abstand als die 0,5rem oben, sonst stoesst sie an die Zahl. In den
+   Listen erst ab 64rem: Bei 768 px hat die Getraenkeliste keinen Platz dafuer. */
+table:not(.kartenliste) .zahl {
+  text-align: right;
+}
+table:not(.kartenliste) .zahl + :not(.zahl) {
+  padding-left: 0.5rem;
+}
+@media (width >= 48rem) {
+  .kartenliste .zahl {
+    text-align: right;
+  }
+}
+@media (width >= 64rem) {
+  .kartenliste .zahl + :not(.zahl) {
+    padding-left: 0.5rem;
+  }
+}
+
 /* DATUMSFELDER (components/Datumsfeld.tsx, Spezifikation 3.55). Chrome und
    WebKit behalten ihren nativen Kalenderindikator auch mit `appearance-none`
    als Klickflaeche; iOS Safari verliert ihn dabei und braucht das eigene
@@ -296,6 +349,28 @@ input[type="month"] {
 @layer base {
   ::placeholder {
     color: var(--color-text-schwach);
+  }
+
+  /* Lange Woerter („Monatsabrechnung“) liefen bei 200 % Schrift aus dem
+     Bild. In Ueberschriften getrennt wird nur, was mindestens 14 Zeichen hat.
+     Safari kennt diese Grenze nicht und trennte auch kurze; dort bricht ein
+     zu langes Wort ohne Strich um. */
+  main :is(h2, h3, p, li) {
+    overflow-wrap: break-word;
+  }
+  @supports (hyphenate-limit-chars: 14) {
+    main :is(h2, h3) {
+      hyphens: auto;
+      hyphenate-limit-chars: 14;
+    }
+  }
+
+  /* EIN FOKUSRAHMEN fuer alles, in der Hausfarbe statt im Blau des Browsers
+     (Spezifikation 3.105). In der Ebene `base`, damit eine Klasse am Element
+     gewinnt: „Kassieren“ traegt auf der dunklen Leiste einen hellen. */
+  :focus-visible {
+    outline: 2px solid var(--color-primaer);
+    outline-offset: 2px;
   }
 }
 input[type="date"]::-webkit-calendar-picker-indicator,

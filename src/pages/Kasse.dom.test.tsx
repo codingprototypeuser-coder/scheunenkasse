@@ -902,7 +902,7 @@ describe('Kasse', () => {
     //
     // WARUM DIE BREITE UND NICHT DER UMBRUCH. Die Bonzeile braucht 262 px,
     // und diese Zahl steht fest: 52 + 52 px fuer „−“ und „+“
-    // (min-w-touch-kasse), 80 px Mengenfeld (w-20), 54 px Entfernen-Knopf,
+    // (MENGENKNOPF), 80 px Mengenfeld, 54 px Entfernen-Knopf (seit 3.105 52),
     // dazu 3 × 8 px Zwischenraum. Sie haengt an Token, nicht an Text — also
     // reicht es, dem Bon-Bereich so viel Platz zu geben, dass 262 px
     // hineingehen. `md:w-2/5` liefert bei 768 px 307,2 px Rahmen und damit
@@ -1153,7 +1153,7 @@ describe('Kasse', () => {
     // einem Raster mit zwei Spalten, in der gemeinsamen Rueckfrage.tsx.
     const paarzeile = rueckfrage.getByRole('button', { name: 'Ja, verwerfen' }).parentElement
     expect(paarzeile).toBe(rueckfrage.getByRole('button', { name: 'Abbrechen' }).parentElement)
-    expect(paarzeile?.className).toMatch(/(^|\s)grid-cols-2(\s|$)/)
+    expect(paarzeile?.className).toMatch(/(^|\s)grid-cols-paar(\s|$)/)
     gutgegangen.unmount()
 
     // Der zweite Durchgang MUSS der letzte sein: mockRejectedValue gilt fuer

@@ -76,7 +76,7 @@ export function Rueckfrage({
           {folge}
           {endgueltig && <p>{ENDGUELTIG_SATZ}</p>}
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-paar gap-2">
           <Knopf symbol="abbrechen" className={knopfKlasse} disabled={laeuft} onClick={onAbbrechen}>
             Abbrechen
           </Knopf>

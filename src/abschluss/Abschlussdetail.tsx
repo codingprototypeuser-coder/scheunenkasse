@@ -967,7 +967,7 @@ export function Abschlussdetail({
               „Abbrechen“ steht ZUERST: showModal() fokussiert das erste
               fokussierbare Element, ein Enter direkt nach dem Oeffnen soll
               nicht gegenzeichnen (Entscheidung Projektinhaber 25.11.2026). */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-paar gap-2">
             <Knopf
               type="button"
               symbol="abbrechen"

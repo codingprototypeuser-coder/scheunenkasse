@@ -64,15 +64,15 @@ describe('artikelZelle', () => {
         position(),
         position({ artikelId: 'artikel-schorle', menge: 1, artikelBezeichnung: 'Apfelschorle', artikelGroesse: '0,5 l' }),
       ]),
-    ).toBe('3 × Pils 0,33 l · 1 × Apfelschorle 0,5 l')
+    ).toBe('3\u00a0×\u00a0Pils 0,33 l · 1\u00a0×\u00a0Apfelschorle 0,5 l')
   })
 
   it('lässt die Größe weg, wenn der Artikel keine hat', () => {
-    expect(artikelZelle([position({ artikelGroesse: null })])).toBe('3 × Pils')
+    expect(artikelZelle([position({ artikelGroesse: null })])).toBe('3\u00a0×\u00a0Pils')
   })
 
   it('spiegelt die negative Menge eines Gegenbons als Betrag', () => {
-    expect(artikelZelle([position({ menge: -3 })])).toBe('3 × Pils 0,33 l')
+    expect(artikelZelle([position({ menge: -3 })])).toBe('3\u00a0×\u00a0Pils 0,33 l')
   })
 
   it('gibt bei keiner Position eine leere Zeichenkette zurück', () => {

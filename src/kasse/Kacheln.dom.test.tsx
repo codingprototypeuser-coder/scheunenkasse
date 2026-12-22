@@ -119,12 +119,18 @@ describe('Kacheln', () => {
     const beschriftung = feld.closest('label')
     const zeile = beschriftung?.parentElement
     const gruppe = screen.getByRole('button', { name: 'Festpreise' }).parentElement
-    expect(beschriftung?.className).toMatch(/(^|\s)min-w-44(\s|$)/)
+    expect(beschriftung?.className).toContain('min-w-[min(100%,11rem)]')
     expect(beschriftung?.className).toMatch(/(^|\s)flex-1(\s|$)/)
     expect(zeile?.className).toMatch(/(^|\s)flex-wrap(\s|$)/)
     expect(gruppe?.className).toMatch(/(^|\s)shrink-0(\s|$)/)
     expect(gruppe?.parentElement).toBe(zeile)
     expect(screen.getByRole('button', { name: 'Neu' }).parentElement).toBe(gruppe)
+  })
+
+  it('macht aus zwei Spalten eine, wenn die Schrift zu gross fuer beide ist (Spez 3.105)', () => {
+    baue()
+    // jsdom rechnet kein Raster; gemessen ist die Klasse, das Bild in der Handprobe.
+    expect(screen.getByRole('tabpanel').className).toContain('minmax(min(100%,max(8rem,calc(50%-0.5rem))),1fr)')
   })
 
   it('legt ohne Aktion keine leere Knopfgruppe an', () => {
@@ -193,6 +199,10 @@ describe('Kacheln', () => {
     expect(kachel.getAttribute('aria-disabled')).toBe('true')
     expect(within(kachel).getByText('Kein Preis hinterlegt')).toBeDefined()
     expect(kachel.textContent).not.toContain('€')
+    // Nur der Name verblasst, der Grund bleibt lesbar (Spez 3.105).
+    expect(kachel.className).not.toContain('opacity-50')
+    expect(within(kachel).getByText('Sekt').closest('.opacity-50')).not.toBeNull()
+    expect(within(kachel).getByText('Kein Preis hinterlegt').closest('.opacity-50')).toBeNull()
     kachel.focus()
     fireEvent.click(kachel)
     expect(onAntippen).not.toHaveBeenCalled()

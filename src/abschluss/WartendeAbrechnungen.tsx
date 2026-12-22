@@ -88,7 +88,7 @@ export function WartendeAbrechnungen({
                 className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rand py-2"
               >
                 {/* Datum und Uhrzeiten wie in „Frühere Abrechnungen“. */}
-                <span className="min-w-44">
+                <span className="min-w-[min(11rem,100%)]">
                   {zeitraumText(zeile.zeitraumVon, zeile.zeitraumBis)}
                 </span>
                 <span className="text-text-schwach">

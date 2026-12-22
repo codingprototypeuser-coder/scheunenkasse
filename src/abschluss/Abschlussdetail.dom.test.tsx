@@ -1428,7 +1428,7 @@ describe('Abschlussdetail: Symbole und gleich breite Füße (Spezifikation 3.7)'
     const ja = within(frage).getByRole('button', { name: GEGENZEICHNEN_JA })
     const nein = within(frage).getByRole('button', { name: 'Abbrechen' })
     expect(ja.parentElement).toBe(nein.parentElement)
-    expect(ja.parentElement?.className).toContain('grid-cols-2')
+    expect(ja.parentElement?.className).toContain('grid-cols-paar')
     expect(ja.className).toContain('bg-primaer')
     expect(ja.className).not.toContain('bg-gefahr')
     expect(symbolVon(ja)).toBeNull()

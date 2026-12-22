@@ -126,10 +126,13 @@ function Kachel({
       }}
       className={
         `${form} touch-manipulation rounded-kachel border ${rand} bg-flaeche text-left ` +
-        'aria-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaer'
+        // Ohne Preis verblasst nur der Name: Der Satz sagt, warum die Kachel
+        // nichts tut, und muss am Tresen lesbar bleiben (Spez 3.105).
+        `${ohnePreis ? '' : 'aria-disabled:opacity-50'} ` +
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaer'
       }
     >
-      <span className="flex flex-col">
+      <span className={`flex max-w-full min-w-0 flex-col hyphens-auto wrap-anywhere ${ohnePreis ? 'opacity-50' : ''}`}>
         <span className="font-medium">{artikel.bezeichnung}</span>
         {artikel.groesse !== null && (
           <span className="whitespace-nowrap text-sm text-text-schwach">{artikel.groesse}</span>
@@ -223,7 +226,7 @@ export function Kacheln({
           der Neuladen-Knopf allein unten. Das Symbol ersetzt das Wort
           „Festpreise“ dabei nicht (N-16). */}
       <div className="flex flex-wrap items-end gap-2">
-        <label className="flex min-w-44 flex-1 flex-col gap-1">
+        <label className="flex min-w-[min(100%,11rem)] flex-1 flex-col gap-1">
           <span className="sr-only">Getränk suchen</span>
           <input
             type="search"
@@ -234,7 +237,7 @@ export function Kacheln({
             className="min-h-touch-kasse w-full rounded-kachel border border-rand bg-flaeche px-3"
           />
         </label>
-        {aktion !== undefined && <div className="ml-auto flex shrink-0 items-end gap-2">{aktion}</div>}
+        {aktion !== undefined && <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-end justify-end gap-2">{aktion}</div>}
       </div>
 
       {/* Wie „Der Bestand wird neu geladen …“ in Bestand.tsx (Ruling R85): der
@@ -301,7 +304,11 @@ export function Kacheln({
             // hinaus, und `overflow-y-auto` schnitte sie am Rasterrand ab.
             // Der Innenabstand gibt ihr den Platz, der negative Rand nimmt
             // ihn aussen zurueck; die Kacheln bleiben, wo sie waren.
-            className="-m-2 grid min-h-0 grid-cols-2 gap-2 overflow-y-auto p-2 md:grid-cols-3 lg:grid-cols-4"
+            //
+            // Zwei Spalten, solange jede 8rem hat, sonst eine (Spez 3.105):
+            // Bei 200 % Schrift lagen Namen ueber der Nachbarkachel. Mit
+            // `50% - 0.5rem` als Mindestmass werden es nie drei.
+            className="-m-2 grid min-h-0 grid-cols-[repeat(auto-fill,minmax(min(100%,max(8rem,calc(50%-0.5rem))),1fr))] gap-2 overflow-y-auto p-2 md:grid-cols-3 lg:grid-cols-4"
           >
             {imRaster.map((a) => (
               <Kachel

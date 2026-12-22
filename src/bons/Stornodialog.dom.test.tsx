@@ -120,7 +120,7 @@ describe('Stornodialog', () => {
     // Ja-Knopf, der denselben Betrag ein zweites Mal zeigt (Ruling R185).
     baue()
     expect(screen.getByText('Bon 47/2026')).toBeDefined()
-    expect(screen.getByText(artikelZelle(BON_47.positionen))).toBeDefined()
+    expect(screen.getByText(artikelZelle(BON_47.positionen), { normalizer: (text) => text })).toBeDefined()
     expect(screen.getByText('Summe').textContent).toMatch(/^Summe\s6,50\s€$/)
   })
 

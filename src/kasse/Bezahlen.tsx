@@ -161,56 +161,63 @@ export function Bezahlen({
     <Dialog offen={offen} titel="Bezahlen" schliessbar={!laeuft} tastaturfest onSchliessen={onZurueck}>
       {/* Feste Wunschbreite: Der Dialog richtet sich nach seinem Inhalt, und
           das Raster der Vorschlaege hat keine eigene. */}
-      <form noValidate onSubmit={absenden} className="flex w-96 max-w-full flex-col gap-4">
-        <p className="flex flex-col text-text-schwach">
+      <form noValidate onSubmit={absenden} className="flex w-96 max-w-full flex-col gap-4 quer:w-[40rem] quer:gap-2">
+        {/* Quer rueckt die Summe neben den Titel (`-mt-11` sind dessen Zeile
+            und Abstand): In Chrome auf Android bleiben 276 px Hoehe, und
+            „Gegeben“ lag sonst unter „Buchen“ (gemessen, Spez 3.105). */}
+        <p className="flex flex-col text-text-schwach quer:-mt-11 quer:flex-row quer:items-baseline quer:justify-end quer:gap-3">
           Summe{' '}
-          <span className="text-[2.75rem] leading-none font-bold text-text">
+          <span className="text-[2.75rem] leading-none font-bold text-text quer:text-[2rem]">
             <Betrag cent={summeCent} />
           </span>
         </p>
 
-        {/* Gleiche Spalten, so viele wie passen: drei ab 360 px, zwei bei
-            320 px, am Tablet vier. */}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(5.25rem,1fr))] gap-2">
-          {gegebenVorschlaege(summeCent).map((vorschlag) => (
-            <Knopf
-              key={vorschlag}
-              type="button"
-              aria-disabled={gesperrt || undefined}
-              // Folgt dem Feld und nicht dem letzten Tipp: Wer „20“ schreibt,
-              // sieht denselben Vorschlag markiert wie beim Antippen.
-              aria-pressed={gegebenCent === vorschlag}
-              className="min-h-touch-kasse touch-manipulation px-1 font-bold aria-pressed:border-primaer aria-pressed:ring-1 aria-pressed:ring-primaer"
-              onClick={() => {
-                if (gesperrt) return
-                // centAlsDezimal, nicht formatCent: das Feld muss parsbar bleiben.
-                setGegebenText(centAlsDezimal(vorschlag))
-                setGegebenFehler(null)
-              }}
-            >
-              {vorschlag === summeCent && (
-                <span className="block text-sm font-medium text-text-schwach">Passend </span>
-              )}
-              <Betrag cent={vorschlag} />
-            </Knopf>
-          ))}
-        </div>
+        {/* Am Telefon quer stehen Vorschlaege und „Gegeben“ nebeneinander, sonst
+            lag das Feld unter dem Bildrand (Spez 3.105). */}
+        <div className="flex flex-col gap-4 quer:grid quer:grid-cols-2 quer:items-start">
+          {/* Gleiche Spalten, so viele wie passen: drei ab 360 px, zwei bei
+              320 px, am Tablet vier. */}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(5.25rem,1fr))] gap-2">
+            {gegebenVorschlaege(summeCent).map((vorschlag) => (
+              <Knopf
+                key={vorschlag}
+                type="button"
+                aria-disabled={gesperrt || undefined}
+                // Folgt dem Feld und nicht dem letzten Tipp: Wer „20“ schreibt,
+                // sieht denselben Vorschlag markiert wie beim Antippen.
+                aria-pressed={gegebenCent === vorschlag}
+                className="min-h-touch-kasse touch-manipulation px-1 font-bold aria-pressed:border-primaer aria-pressed:ring-1 aria-pressed:ring-primaer"
+                onClick={() => {
+                  if (gesperrt) return
+                  // centAlsDezimal, nicht formatCent: das Feld muss parsbar bleiben.
+                  setGegebenText(centAlsDezimal(vorschlag))
+                  setGegebenFehler(null)
+                }}
+              >
+                {vorschlag === summeCent && (
+                  <span className="block text-sm font-medium text-text-schwach">Passend </span>
+                )}
+                <Betrag cent={vorschlag} />
+              </Knopf>
+            ))}
+          </div>
 
-        {/* min-h-touch-kasse wie an jedem Beruehrungsziel dieser Seite: Der
-            Baustein bringt fest min-h-touch (44 px) mit, und das eingehende
-            className steht im erzeugten CSS dahinter. Kein
-            touch-manipulation — das nennt der Entwurf fuer Kacheln, Mengen-
-            und Vorschlagsknoepfe, also fuer das, was schnell hintereinander
-            getippt wird; ein Betragsfeld wird angetippt und dann beschrieben. */}
-        <Geldfeld
-          beschriftung="Gegeben"
-          wert={gegebenText}
-          fehler={gegebenFehler}
-          onWert={setGegebenText}
-          onFehler={setGegebenFehler}
-          disabled={gesperrt}
-          className="min-h-touch-kasse"
-        />
+          {/* min-h-touch-kasse wie an jedem Beruehrungsziel dieser Seite: Der
+              Baustein bringt fest min-h-touch (44 px) mit, und das eingehende
+              className steht im erzeugten CSS dahinter. Kein
+              touch-manipulation — das nennt der Entwurf fuer Kacheln, Mengen-
+              und Vorschlagsknoepfe, also fuer das, was schnell hintereinander
+              getippt wird; ein Betragsfeld wird angetippt und dann beschrieben. */}
+          <Geldfeld
+            beschriftung="Gegeben"
+            wert={gegebenText}
+            fehler={gegebenFehler}
+            onWert={setGegebenText}
+            onFehler={setGegebenFehler}
+            disabled={gesperrt}
+            className="min-h-touch-kasse"
+          />
+        </div>
 
         {/* Eine Huelle fuer alle Meldungen des Versuchs: das Ziel des
             Scrollens oben. */}
@@ -285,7 +292,7 @@ export function Bezahlen({
 
           {/* Zwei gleiche Rasterspalten wie an jedem Knopfpaar der Kasse
               (Begruendung am ersten Paar in Bonbereich.tsx). */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-paar gap-2">
             {/* disabled hier ist die eine Ausnahme unter src/kasse/: „Zurueck“
                 traegt nach seiner Handlung keinen Fokus, der Dialog gibt ihn an
                 „Kassieren“ zurueck (R14) — wie „Abbrechen“ in den Verwaltermasken. */}
