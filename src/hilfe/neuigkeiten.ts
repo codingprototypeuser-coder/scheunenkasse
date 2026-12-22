@@ -36,7 +36,7 @@ export interface Neuigkeiten {
 
 export const NEUIGKEITEN: Neuigkeiten = {
   "unveroeffentlicht": [
-    "Beim Einkauf werden Felder erst rot, wenn beim Speichern etwas fehlt oder falsch ist.",
+    "Beim Einkauf wird ein Feld erst rot, wenn beim Speichern etwas fehlt oder eine Zahl nicht stimmt.",
     "Am Handy ist „Scannen“ beim Einkauf jetzt der auffälligste Knopf.",
     "Fertige Positionen im Einkauf sind am Handy eingeklappt. Ein Tipp öffnet sie."
   ],

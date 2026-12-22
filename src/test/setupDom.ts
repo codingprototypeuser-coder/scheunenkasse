@@ -79,3 +79,12 @@ if (typeof HTMLDialogElement.prototype.close !== 'function') {
     }
   }
 }
+
+/*
+ * jsdom kennt scrollIntoView nicht, setzeFokusInsBild ruft es. Am Element und
+ * nicht an HTMLElement: Tests, die das Ziel des Rollens pruefen, setzen dort
+ * ihre eigene Fassung und raeumen sie wieder ab.
+ */
+if (typeof Element.prototype.scrollIntoView !== 'function') {
+  Element.prototype.scrollIntoView = function () {}
+}

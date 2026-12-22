@@ -155,9 +155,9 @@ export function nummernAlsText(nummern: readonly string[]): string {
 /**
  * Welche Angabe einer Zeile fehlt — die ERSTE in Leserichtung und nicht alle.
  *
- * Sonst stuenden beim Oeffnen drei Saetze und drei rote Raender an einer Zeile,
- * die niemand angefasst hat. Wer den Artikel waehlt, sieht danach den Satz zur
- * Anzahl; das ist die Reihenfolge, in der auch gearbeitet wird.
+ * Gebraucht nur noch in „Kassenzettel prüfen“, wo eine Zeile genau einen Satz
+ * zeigt. Das Formular selbst markiert seit 3.97 alle offenen Felder auf einmal
+ * (`offeneAngaben` in angaben.ts).
  */
 export type Luecke = 'artikel' | 'packung' | 'anzahl' | 'preis'
 

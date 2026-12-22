@@ -1,5 +1,5 @@
 import { useContext, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { Link } from 'react-router'
 
 import { Betrag } from '../../components/Betrag'
@@ -8,6 +8,7 @@ import { weiterMitEingabetaste } from '../../components/eingabetaste'
 import { Geldfeld } from '../../components/Geldfeld'
 import { Hinweis } from '../../components/Hinweis'
 import { Datumsfeld } from '../../components/Datumsfeld'
+import { setzeFokusInsBild } from '../../components/insBild'
 import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Rueckfrage } from '../../components/Rueckfrage'
@@ -112,6 +113,16 @@ const WAHLFLAECHE =
 
 /** Die Schaltflaechen einer Wahl: am Telefon in Reihen, sonst untereinander. */
 const WAHLREIHE = 'flex flex-col max-md:flex-row max-md:flex-wrap max-md:gap-2'
+
+/**
+ * Fuer die beiden Knoepfe unter den Feldern: Der Druck nimmt dem Feld den
+ * Fokus nicht. Sonst zeigte eine unlesbare Zahl beim Verlassen ihren Satz, der
+ * Knopf rutschte darunter weg, und der Tipp ging daneben (gemessen am
+ * 22.12.2026, 44 px). Beide setzen den Fokus nach dem Klick selbst.
+ */
+function feldBehaeltFokus(ereignis: MouseEvent) {
+  ereignis.preventDefault()
+}
 
 /**
  * Der Satz unter einem markierten Feld. Bewusst keine Live-Region: Ein Tipp
@@ -331,7 +342,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   const [leergutText, setLeergutText] = useState('')
   const [leergutFehler, setLeergutFehler] = useState<string | null>(null)
   // Spez 3.79: woher das Geld kam. `null` heisst „noch nicht gewaehlt“ und
-  // sperrt den Knopf mit Satz; hinaus geht nur 'kasse' oder 'tresor', nie ''
+  // haelt das Speichern auf; hinaus geht nur 'kasse' oder 'tresor', nie ''
   // oder null (die Datenbank antwortete sonst mit SK159). Wie Geschaeft und
   // Datum keine Eingabe im Sinne von `etwasErfasst`, anders als sie aber nach
   // dem Speichern zurueckgesetzt: Stehen gelassen, truege die Wahl still auf
@@ -361,9 +372,12 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   const [eingeklappt, setEingeklappt] = useState<ReadonlySet<string>>(new Set())
   // Nach „Übernehmen“ der Satz, dass noch gespeichert werden muss. Der Betrag
   // steht nur da, wenn das Leergut vom Zettel nicht eingetragen werden konnte.
-  const [uebernommen, setUebernommen] = useState<{ leergutFehltCent: number | null } | null>(null)
+  const [uebernommen, setUebernommen] = useState<{ etwas: boolean; leergutFehltCent: number | null } | null>(null)
   // Ein neues Objekt je Auftrag, damit auch zweimal dasselbe Ziel wirkt.
   const [fokus, setFokus] = useState<{ ziel: Fokusziel } | null>(null)
+  // Nach dem Speichern wahr, bis jemand etwas aendert: Dann gilt ein Tipp auf
+  // „Einkauf speichern“ noch dem eben gespeicherten Einkauf (siehe buchen).
+  const unberuehrt = useRef(false)
   const formularRef = useRef<HTMLDivElement>(null)
   const listeRef = useRef<HTMLUListElement>(null)
   const meldungRef = useRef<HTMLParagraphElement>(null)
@@ -381,7 +395,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       uebernommen: () => uebernommenRef.current,
       neuePosition: () => listeRef.current?.lastElementChild?.querySelector('select'),
     }
-    ziele[fokus.ziel]()?.focus()
+    setzeFokusInsBild(ziele[fokus.ziel]())
   }, [fokus])
 
   // Die Zeile, vor deren Entfernen gerade gefragt wird; die Nummer steht im
@@ -672,8 +686,8 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   // Etwas erfasst heisst: In einer Zeile steht ein Artikel oder ein Zeichen in
   // einem der Zahlenfelder (siehe traegtEingaben). Lieferant und Datum allein
   // sind kein Lieferschein — das Datum ist sogar vorbelegt.
-  const etwasErfasst =
-    zeilen.some((zeile) => traegtEingaben(zeile.position, zeile.text)) || leergutText.trim() !== ''
+  const erfasste = zeilen.filter((zeile) => traegtEingaben(zeile.position, zeile.text)).length
+  const etwasErfasst = erfasste > 0 || leergutText.trim() !== ''
 
   // Eine abgeleitete Marke und nicht zwei Abhaengigkeiten: Waehrend eines
   // laufenden Versuchs ist ohnehin etwas erfasst, und getrennt gefuehrt
@@ -743,6 +757,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
    */
   function uebernimmZettel(ergebnis: ZettelErgebnis) {
     const { uebernahme, lieferantId: fuer, merken } = ergebnis
+    unberuehrt.current = false
     verteile({ art: 'ersetzen', positionen: uebernahme.positionen, naechsteZeile: uebernahme.naechsteZeile })
     setTexte(uebernahme.texte)
     // Das Leergut vom Zettel (Spez 3.31): in ein leeres Feld, sonst zum
@@ -754,8 +769,11 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       const stehend = lesePreis(bisher)
       return stehend === null || ergebnis.leergutCent === 0 ? bisher : centAlsDezimal(stehend + ergebnis.leergutCent)
     })
+    // Ein zweiter Zettel zum weiter unlesbaren Feld: beide Betraege fehlen.
+    const fehltCent = leergutUnlesbar ? (uebernommen?.leergutFehltCent ?? 0) + ergebnis.leergutCent : 0
     setUebernommen({
-      leergutFehltCent: leergutUnlesbar && ergebnis.leergutCent !== 0 ? ergebnis.leergutCent : null,
+      etwas: uebernahme.positionen.length > 0,
+      leergutFehltCent: fehltCent === 0 ? null : fehltCent,
     })
     /*
      * Rot bleibt nur, was unlesbar ist (Spez 3.97): Was bloss fehlt, faellt
@@ -878,7 +896,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       // Direkt nach dem Speichern steht ein leeres Formular da. Ein zweiter
       // Tipp darauf fuehrt zurueck zur Bestaetigung; alles rot zu machen saehe
       // aus wie ein gescheiterter Einkauf, und er wuerde doppelt erfasst.
-      if (meldung !== null && !etwasErfasst && bezahltAus === null) {
+      if (unberuehrt.current) {
         setFokus({ ziel: 'meldung' })
         return
       }
@@ -946,6 +964,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       // Spez 3.79: Die Wahl gehoerte zu diesem Einkauf; der naechste waehlt
       // neu (Geschaeft und Datum bleiben dagegen stehen, siehe oben).
       setBezahltAus(null)
+      unberuehrt.current = true
       setBeanstandet(new Set())
       setEingeklappt(new Set())
       setUebernommen(null)
@@ -1159,7 +1178,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       )}
 
       {/* KEIN <form>: Die Eingabetaste in einem Textfeld schickte sonst am
-          gesperrten Knopf vorbei ab, und der Schutz dagegen waere ein Pfad, den
+          Knopf und seiner Pruefung vorbei ab, und der Schutz dagegen waere ein Pfad, den
           kein Test erreicht (dieselbe Entscheidung wie Zaehlung.tsx:712-716).
 
           Und erst in der Phase 'bereit': Nur dort sind die beiden Listen
@@ -1204,19 +1223,24 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
            Handlers. */
         <div
           ref={formularRef}
-          // scroll-mt: Springt der Fokus nach oben aus dem Bild, bleiben
-          // Beschriftung und Kopfzeile ueber dem Feld sichtbar.
-          className="contents [&_input]:scroll-mt-24 [&_select]:scroll-mt-24"
+          // scroll-my: Springt der Fokus aus dem Bild, bleiben Beschriftung
+          // und Kopfzeile ueber dem Feld sichtbar und der Satz darunter.
+          className="contents [&_input]:scroll-my-24 [&_select]:scroll-my-24"
           onKeyDown={weiterMitEingabetaste}
+          onChange={() => {
+            unberuehrt.current = false
+          }}
         >
           <h3 className="-mb-3 font-semibold md:hidden">Angaben zum Einkauf</h3>
           {uebernommen !== null && (
             // „Übernehmen“ verschwindet mit der Pruefung, der Fokus fiele sonst
             // auf <body>, und nichts sagte, dass noch gespeichert werden muss.
             <p ref={uebernommenRef} tabIndex={-1} className="scroll-mt-4 outline-none">
-              Übernommen. Im Einkauf {zeilen.length === 1 ? 'steht jetzt 1 Position' : `stehen jetzt ${String(zeilen.length)} Positionen`}.
-              Gespeichert wird erst mit „Einkauf speichern“.
-              {uebernommen.leergutFehltCent !== null && (
+              {uebernommen.etwas
+                ? `Übernommen. Im Einkauf ${erfasste === 1 ? 'steht jetzt 1 Position' : `stehen jetzt ${String(erfasste)} Positionen`}. Gespeichert wird erst mit „Einkauf speichern“.`
+                : 'Vom Kassenzettel wurde keine Position übernommen.'}
+              {/* Nur, solange im Feld weiter kein Betrag steht. */}
+              {uebernommen.leergutFehltCent !== null && (leergutText.trim() === '' || unlesbar(leergutText)) && (
                 <>
                   {' '}
                   Das Leergut vom Kassenzettel, <Betrag cent={uebernommen.leergutFehltCent} />, ist nicht eingetragen.
@@ -1550,7 +1574,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                       )}
 
                       {einheit.art === 'packung' && (
-                        <div className="flex min-w-0 flex-col gap-1">
+                        <div className="flex min-w-0 flex-col gap-1 max-md:col-span-full">
                           <label className="flex flex-col gap-1">
                             <span>Flaschen je Packung</span>
                             <input
@@ -1669,9 +1693,9 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                               : { preis: neu, preisUnter: neu.trim() === '' ? null : sichtbar },
                           )
                           // Bei JEDEM Tastendruck geparst und nicht erst beim
-                          // Verlassen: Der Knopf soll aufgehen, sobald die Eingabe
-                          // stimmt, und nicht erst, wenn jemand aus dem Feld
-                          // herausklickt. Das Verlassen bleibt die Stelle, an der
+                          // Verlassen: Zahl der offenen Angaben, Summe und Rot
+                          // sollen stimmen, sobald die Eingabe stimmt, und nicht
+                          // erst, wenn jemand aus dem Feld herausklickt. Das Verlassen bleibt die Stelle, an der
                           // Geldfeld normalisiert und seinen Satz setzt.
                           verteile({ art: 'preisSetzen', zeilenId, preisCent: lesePreis(neu) })
                         }}
@@ -1740,6 +1764,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                                   // Invariante: keine Werte in den Ablagen.
                                   setzeText(zeilenId, { pfand: '', pfandFehler: null, pfandHerkunft: 'getraenk' })
                                   verteile({ art: 'pfandSetzen', zeilenId, pfandCent: null })
+                                  klappeAuf(zeilenId)
                                 }}
                               >
                                 Gerechneten Betrag nehmen
@@ -1829,7 +1854,12 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                 type="button"
                 disabled={laeuft}
                 symbol="neu"
+                onMouseDown={feldBehaeltFokus}
                 onClick={() => {
+                  // Erst verlassen, dann hinzufuegen: So steht ein Satz am alten
+                  // Feld schon da, wenn die neue Position ins Bild rollt.
+                  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+                  unberuehrt.current = false
                   klappeFertigeEin()
                   verteile({ art: 'hinzufuegen' })
                   setFokus({ ziel: 'neuePosition' })
@@ -1957,6 +1987,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                 aria-busy={laeuft || undefined}
                 aria-describedby={offene.length > 0 ? offenId : undefined}
                 symbol="speichern"
+                onMouseDown={feldBehaeltFokus}
                 onClick={() => void buchen()}
               >
                 Einkauf speichern
