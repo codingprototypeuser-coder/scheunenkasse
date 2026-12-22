@@ -114,10 +114,14 @@ describe('Kontrast von Textfarben (index.css)', () => {
 
   // Ein neues Feld, aus einem alten kopiert, fiele sonst still zurueck.
   it('kein Eingabefeld traegt noch den Ton der Trennlinien', () => {
+    // Kommentare zuerst weg: „kein <form>“ zwischen <input und className
+    // beendete die Suche. `const feld` sind die Klassen der Aussenseite.
     const felder = Object.entries(QUELLEN).flatMap(([datei, quelle]) =>
-      [...quelle.matchAll(/<(?:input|select|textarea)\s(?:(?!<\w)[^])*?className=("[^"]*"|\{`[^`]*`\})/g)].map(
-        (t) => ({ datei, klassen: t[1] ?? '' }),
-      ),
+      [
+        ...quelle
+          .replace(/\/\*[^]*?\*\/|^\s*\/\/.*$/gm, '')
+          .matchAll(/(?:<(?:input|select|textarea)\s(?:(?!<\w)[^])*?className=|const feld =\s*)("[^"]*"|'[^']*'|\{`[^`]*`\})/g),
+      ].map((t) => ({ datei, klassen: t[1] ?? '' })),
     )
     expect(felder.filter((x) => x.klassen.includes('border-feldrand')).length).toBeGreaterThan(40)
     expect(felder.filter((x) => /(?<![\w-])border-rand\b/.test(x.klassen))).toEqual([])
