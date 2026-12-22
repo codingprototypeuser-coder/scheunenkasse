@@ -627,13 +627,17 @@ describe('Menü am Handy', () => {
     ).toBeTruthy()
   })
 
-  // jsdom rechnet kein Layout; gemessen sind 320 und 390 px bei 24 und 32 px
-  // Schrift in Chromium und WebKit.
+  // jsdom rechnet kein Layout; gemessen sind 320 bis 1280 px bei 100 bis
+  // 200 % Schrift, mit kurzem und langem Anzeigenamen, in Chromium und WebKit.
   it('laesst „Abmelden“ bei grosser Schrift nach rechts unter den Namen rutschen (Spez 3.101)', () => {
     baue(ANNA)
     const name = screen.getByRole('heading', { level: 1 })
-    expect(name.closest('header')?.classList.contains('max-sm:flex-wrap')).toBe(true)
-    expect(screen.getByRole('button', { name: /Abmelden/ }).parentElement?.classList.contains('ml-auto')).toBe(true)
+    expect(name.closest('header')?.classList.contains('flex-wrap')).toBe(true)
+    // `flex-1` beginnt bei der Mindestbreite: Erst bricht ein langer
+    // Anzeigename um, dann die Zeile, nie der Schriftzug daneben (Spez 3.103).
+    expect([...screen.getByRole('button', { name: /Abmelden/ }).parentElement!.classList]).toEqual(
+      expect.arrayContaining(['flex-1', 'justify-end']),
+    )
     // Passt nicht einmal der Name in die Zeile, bricht er um.
     expect([...name.classList]).toEqual(expect.arrayContaining(['min-w-0', 'wrap-anywhere']))
     expect(name.parentElement?.classList.contains('min-w-0')).toBe(true)
