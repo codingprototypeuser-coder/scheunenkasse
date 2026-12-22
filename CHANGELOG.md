@@ -2,6 +2,16 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.16.3](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.2...v1.16.3) (2026-12-22)
+
+### Behoben
+
+* **ui:** clear up feedback, forms and button order across dialogs ([92fc875](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/92fc87525868b192f7f45f551a0162bc86e01864))
+* **ui:** guard the drinks link on recounts and widen stocktake rows ([c7dc7d8](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/c7dc7d861a142d497e6c0f319ecc7e1ef37ad55a))
+* **ui:** keep focus when a deletion gets blocked late ([8387e61](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/8387e612b9647328915d9607500837191552d523))
+* **ui:** keep the stocktake hint in view and the group field readable on phones ([b30b0eb](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/b30b0eb2fafa1e776c0e2c5dcb5144c39967dd2e))
+* **ui:** keep weekday choices inside the dialog and align help texts ([2dbfe05](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/2dbfe052d002baae1c68d218fcebc5091f3fda3d))
+
 ## [1.16.2](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.1...v1.16.2) (2026-12-22)
 
 ### Behoben

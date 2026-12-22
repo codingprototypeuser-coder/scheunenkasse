@@ -35,19 +35,24 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "In Dialogen steht „Abbrechen“ jetzt vor dem Hauptknopf.",
-    "Nach dem Buchen einer Inventur oder eines Nachzählens steht die Antwort direkt über dem Knopf.",
-    "Eine Inventur ohne eine einzige Zahl lässt sich nicht mehr buchen.",
-    "Beim Nachzählen fragt die Kasse nach, bevor ungebuchte Eingaben verloren gehen.",
-    "Ein neues Getränk bekommt seine Gruppe jetzt immer per Auswahl, vorgewählt ist keine mehr.",
-    "Beim Anlegen von Festpreisen oder eines Kontos steht jetzt dabei, was noch fehlt.",
-    "Abrechnungen über mehrere Tage zeigen jetzt Anfang und Ende mit Datum.",
-    "Beim Löschen eines Einkaufs stehen „Warenwert“ und „Bezahlt aus“ getrennt da.",
-    "Die Monatsabrechnung sagt am Feld „Begründung“, wie lang der Text sein muss.",
-    "Hinweise und Suchfelder sind durch dunklere Schrift besser lesbar."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.16.3",
+      "datum": "2026-12-22",
+      "punkte": [
+        "In Dialogen steht „Abbrechen“ jetzt vor dem Hauptknopf.",
+        "Nach dem Buchen einer Inventur oder eines Nachzählens steht die Antwort direkt über dem Knopf.",
+        "Eine Inventur ohne eine einzige Zahl lässt sich nicht mehr buchen.",
+        "Beim Nachzählen fragt die Kasse nach, bevor ungebuchte Eingaben verloren gehen.",
+        "Ein neues Getränk bekommt seine Gruppe jetzt immer per Auswahl, vorgewählt ist keine mehr.",
+        "Beim Anlegen von Festpreisen oder eines Kontos steht jetzt dabei, was noch fehlt.",
+        "Abrechnungen über mehrere Tage zeigen jetzt Anfang und Ende mit Datum.",
+        "Beim Löschen eines Einkaufs stehen „Warenwert“ und „Bezahlt aus“ getrennt da.",
+        "Die Monatsabrechnung sagt am Feld „Begründung“, wie lang der Text sein muss.",
+        "Hinweise und Suchfelder sind durch dunklere Schrift besser lesbar."
+      ]
+    },
     {
       "version": "1.16.2",
       "datum": "2026-12-22",
