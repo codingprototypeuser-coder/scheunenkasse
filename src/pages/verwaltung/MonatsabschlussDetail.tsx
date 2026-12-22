@@ -167,7 +167,7 @@ function EinkaeufeAbFassung5({
 }
 
 /** Was die Spalten von MONAT_KOPF_PAUSCHALEN am Telefon sind (index.css, Spez 3.100). */
-const PAUSCHALEN_ZELLEN = ['', 'unter benannt', 'wert', 'unter', 'unter text-text-schwach']
+const PAUSCHALEN_ZELLEN = ['', 'unter benannt', 'wert', 'unter benannt', 'unter benannt text-text-schwach']
 
 export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
   // Der Rueckweg steht ausserhalb der Lade-, Fehler- und Nicht-gefunden-
@@ -517,10 +517,10 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
                   <td role="cell" data-label="Betrag" className="wert py-2">
                     <Betrag cent={u.betragCent} />
                   </td>
-                  <td role="cell" data-label="Person" className="unter py-2">
+                  <td role="cell" data-label="Person" className="unter benannt py-2">
                     {u.person}
                   </td>
-                  <td role="cell" data-label="Bemerkung" className="unter py-2 text-text-schwach">
+                  <td role="cell" data-label="Bemerkung" className="unter benannt py-2 text-text-schwach">
                     {u.kommentar}
                   </td>
                 </tr>

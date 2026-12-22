@@ -281,8 +281,8 @@ describe('MonatsabschlussDetail', () => {
         'Zeitraum', 'Erwartet unter benannt', 'Gezählt wert', 'Unterschied unter benannt', 'In den Tresor unter benannt',
         'Merkmale unter',
       ],
-      ['Übergeben am', 'Betrag wert', 'Person unter', 'Bemerkung unter'],
-      ['Gebucht am', 'Feier am unter benannt', 'Betrag wert', 'Person unter', 'Kommentar unter'],
+      ['Übergeben am', 'Betrag wert', 'Person unter benannt', 'Bemerkung unter benannt'],
+      ['Gebucht am', 'Feier am unter benannt', 'Betrag wert', 'Person unter benannt', 'Kommentar unter benannt'],
       ['Getränk', 'Veränderung wert'],
     ])
     const kurz = tabellen.map((t) => t.querySelector<HTMLElement>('tbody .wert')?.dataset.kurz)
