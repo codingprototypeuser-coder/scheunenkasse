@@ -78,7 +78,7 @@ export function Wiederholungsregelfeld({
   }
 
   return (
-    <fieldset aria-describedby={grund === '' ? undefined : grundId} className="flex flex-col gap-3">
+    <fieldset aria-describedby={grund === '' ? undefined : grundId} className="flex min-w-0 flex-col gap-3">
       <legend id={gruppenId} className="font-medium">
         Wiederholt sich
       </legend>
@@ -88,7 +88,7 @@ export function Wiederholungsregelfeld({
       <div
         role="group"
         aria-labelledby={gruppenId}
-        className="flex flex-wrap gap-3 max-md:grid max-md:grid-cols-[repeat(auto-fit,minmax(8.25rem,1fr))] max-md:gap-2"
+        className="flex flex-wrap gap-3 max-md:grid max-md:grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] max-md:gap-2"
       >
         {WOCHENTAGE.map((tag) => (
           <label key={tag.wert} className={`${WAHLFLAECHE} max-md:border-rand md:min-h-0 md:gap-1`}>
@@ -98,7 +98,9 @@ export function Wiederholungsregelfeld({
               checked={wochentage.includes(tag.wert)}
               onChange={() => schalte(tag.wert)}
             />
-            <span className="whitespace-nowrap">{tag.name}</span>
+            {/* -mr-2: „Donnerstag“ passt so auch fett in die halbe Breite bei
+                360 px; erst bei sehr grosser Schrift bricht der Name um. */}
+            <span className="min-w-0 wrap-anywhere max-md:-mr-2">{tag.name}</span>
           </label>
         ))}
       </div>

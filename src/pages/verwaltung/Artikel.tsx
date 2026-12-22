@@ -640,9 +640,9 @@ export function Artikel({ client }: { client: Kassenclient }) {
    * Voruebergehende.
    *
    * `ohneKategorie` bleibt daneben stehen, weil es die zweite, fachliche
-   * Bedingung ist: Ohne Kategorie kann oeffneAnlegen kein Formular bauen.
-   * Ein leeres Auswahlfeld waere die schlechtere Antwort — es liesse sich
-   * ausfuellen und scheiterte erst beim Speichern an einem Fremdschluessel.
+   * Bedingung ist: Ganz ohne Kategorie fuehrte das Formular in eine
+   * Sackgasse, denn die Pflichtwahl „Gruppe“ bliebe leer. Gibt es nur
+   * ausgeschaltete, geht es auf und sagt es am Feld (Spez 3.104).
    *
    * `beschaeftigt` UND `oeffnet` STEHEN SEIT RULING R72 NICHT MEHR HIER.
    * Sie sind der Grund fuer den Schutz aus Ruling R35 — hat ein Browser das

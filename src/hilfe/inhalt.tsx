@@ -666,7 +666,7 @@ export const HILFE = {
     beispiel: (
       <p>
         Neues Radler, 20 Flaschen je Kasten oder Karton: „Neu“, bei „Bezeichnung“ Radler, bei
-        „Flaschen je Kasten oder Karton“ 20, bei „Nachbestellen ab (Stück)“ 20,
+        „Gruppe“ Bier, bei „Flaschen je Kasten oder Karton“ 20, bei „Nachbestellen ab (Stück)“ 20,
         bei „Auffüllen auf (Stück)“ 60 und den „Verkaufspreis“ eintragen,
         „Speichern“. Sind weniger als 20 Flaschen da, steht es im „Bestand“
         unter „Knapp“.
