@@ -35,7 +35,9 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "In „Gelöschte Einträge“ steht bei Abrechnungen und Inventuren jetzt auch die Uhrzeit."
+  ],
   "versionen": [
     {
       "version": "1.16.6",

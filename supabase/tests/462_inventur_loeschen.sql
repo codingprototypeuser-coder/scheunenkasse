@@ -230,7 +230,8 @@ insert into tap (zeile) select is(pg_temp.wert('v1'), 'kein Fehler', 'Vorschau I
 insert into tap (zeile) select is(pg_temp.j('v1') ->> 'art', 'inventur', 'art');
 insert into tap (zeile) select is(pg_temp.j('v1') ->> 'id', 'aaaaaaaa-aaaa-4aaa-8aaa-000000004621', 'id');
 insert into tap (zeile) select is(pg_temp.j('v1') ->> 'bezeichnung',
-  'Inventur vom ' || pg_temp.tag(now() - interval '5 days'), 'bezeichnung nennt den Tag von gezaehlt_am');
+  'Inventur vom ' || pg_temp.tag(now() - interval '5 days') || ', ' || pg_temp.uhr(now() - interval '5 days'),
+  'bezeichnung nennt Tag und Uhrzeit von gezaehlt_am');
 insert into tap (zeile) select is(pg_temp.j('v1') ->> 'loeschbar', 'true', 'I1 ist loeschbar');
 insert into tap (zeile) select is(pg_temp.j('v1') -> 'sperren', '[]'::jsonb, 'I1 ohne Sperren');
 insert into tap (zeile) select is(
@@ -390,7 +391,8 @@ insert into tap (zeile) select is(
   (select row(art, begruendung, geloescht_von, bezeichnung)::text from public.loeschprotokoll
     where eintrag_id = 'aaaaaaaa-aaaa-4aaa-8aaa-000000004621'),
   row('inventur', 'Probezaehlung', pg_temp.pid('anna'),
-      'Inventur vom ' || pg_temp.tag(now() - interval '5 days'))::text,
+      'Inventur vom ' || pg_temp.tag(now() - interval '5 days') || ', '
+      || pg_temp.uhr(now() - interval '5 days'))::text,
   'genau eine Protokollzeile fuer I1');
 
 select pg_temp.rufe_als('anna', 'l1_nochmal',
@@ -520,10 +522,16 @@ insert into tap (zeile) select is(
                || ' neu gezählt. Zuerst die Inventur vom ' || pg_temp.tag(spaet) || ', 17:40 löschen.'))
      from zeiten),
   'zwei spaetere Inventuren am selben Tag: die Saetze unterscheiden sich in der Uhrzeit');
-insert into tap (zeile) select isnt(
-  pg_temp.j('v_i5') -> 'sperren' -> 0 ->> 'satz',
-  pg_temp.j('v_i5') -> 'sperren' -> 1 ->> 'satz',
-  'die beiden Saetze sind verschieden');
+
+-- Ergaenzung 3.108: Auch die Bezeichnung, die ins Loeschprotokoll geht,
+-- unterscheidet die beiden.
+select pg_temp.rufe_als('anna', 'v_i6', pg_temp.vorschau('aaaaaaaa-aaaa-4aaa-8aaa-000000004626'));
+select pg_temp.rufe_als('anna', 'v_i7', pg_temp.vorschau('aaaaaaaa-aaaa-4aaa-8aaa-000000004627'));
+insert into tap (zeile) select is(
+  jsonb_build_array(pg_temp.j('v_i6') -> 'bezeichnung', pg_temp.j('v_i7') -> 'bezeichnung'),
+  (select jsonb_build_array('Inventur vom ' || pg_temp.tag(frueh) || ', 09:15',
+                            'Inventur vom ' || pg_temp.tag(spaet) || ', 17:40') from zeiten),
+  'zwei Inventuren am selben Tag: die Bezeichnungen unterscheiden sich in der Uhrzeit');
 
 -- ---------------------------------------------------------------------------
 -- v_bestand_kontrolle: Zaehler gleich Summe der Bewegungen

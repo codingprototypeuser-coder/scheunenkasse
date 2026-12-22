@@ -285,8 +285,8 @@ insert into tap (zeile) select is(pg_temp.j('v_a2') ->> 'art', 'abrechnung', 'ar
 insert into tap (zeile) select is(pg_temp.j('v_a2') ->> 'id', 'aaaaaaaa-aaaa-4aaa-8aaa-000000004612', 'id');
 insert into tap (zeile) select is(
   pg_temp.j('v_a2') ->> 'bezeichnung',
-  'Abrechnung vom ' || to_char((now() - interval '6 days') at time zone 'Europe/Berlin', 'DD.MM.YYYY'),
-  'bezeichnung nennt den Tag von zeitraum_bis');
+  'Abrechnung vom ' || to_char((now() - interval '6 days') at time zone 'Europe/Berlin', 'DD.MM.YYYY, HH24:MI'),
+  'bezeichnung nennt Tag und Uhrzeit von zeitraum_bis');
 insert into tap (zeile) select is(pg_temp.j('v_a2') ->> 'loeschbar', 'true', 'A2 ist loeschbar');
 insert into tap (zeile) select is(pg_temp.j('v_a2') -> 'sperren', '[]'::jsonb, 'A2 ohne Sperren');
 insert into tap (zeile) select is(pg_temp.j('v_a2') -> 'monate', '[]'::jsonb, 'A2 in keiner Monatsabrechnung');

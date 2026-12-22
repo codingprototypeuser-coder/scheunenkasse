@@ -175,6 +175,24 @@ describe('InventurDetail', () => {
     expect(loescheEintrag).toHaveBeenCalledWith(CLIENT, 'inventur', 'i1', 'Testlauf', 's1')
   })
 
+  it('geht nach SK160 (ein anderer Admin war schneller) zur Liste und nennt dort den Satz', async () => {
+    const satz = 'Diesen Eintrag gibt es nicht mehr.'
+    vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT)
+    vi.mocked(ladeInventuren).mockResolvedValue([])
+    vi.mocked(ladeLoeschVorschau).mockResolvedValue(UEBERSICHT)
+    vi.mocked(loescheEintrag).mockRejectedValue(new AppError(satz, { klasse: 'dauerhaft', code: 'SK160' }))
+    baue('i1', 'admin')
+    await oeffneUndLoesche()
+    const hinweis = await screen.findByText(satz)
+    // Die Liste steht da, der Dialog und die veraltete Detailseite sind weg.
+    await waitFor(() => expect(ladeInventuren).toHaveBeenCalled())
+    expect(screen.queryByRole('heading', { name: 'Inventur vom 15.09.2026 löschen?' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Endgültig löschen' })).toBeNull()
+    expect(hinweis.closest('[role="status"]')?.textContent).toContain('Gelöscht')
+    expect(loescheEintrag).toHaveBeenCalledTimes(1)
+    expect(ladeLoeschVorschau).toHaveBeenCalledTimes(1)
+  })
+
   it('lädt die Vorschau neu, wenn die Datenbank SK162 meldet', async () => {
     const satz = 'Inzwischen hat sich etwas geändert. Bitte die Übersicht neu ansehen.'
     vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT)
