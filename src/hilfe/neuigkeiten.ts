@@ -35,7 +35,11 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Im Bestand stehen Getränke unter null und knappe jetzt oben.",
+    "Am Handy zeigt der Bestand jedes Getränk in einer kompakten Zeile. Ein Tipp darauf zeigt „Bruch eintragen“.",
+    "Die Filter im Bestand zeigen, wie viele Getränke dahinter stehen."
+  ],
   "versionen": [
     {
       "version": "1.13.0",

@@ -435,6 +435,150 @@ input[type="month"]::-webkit-calendar-picker-indicator {
   }
 }
 
+/* DIE KOMPAKTE ZEILE DER SEITE „BESTAND“ (Spezifikation 3.95): dieselbe Tabelle
+   wie oben, unter 48rem als flache Zeile statt als Karte. Eine Karte war
+   242 px hoch, zwei passten auf ein Telefon.
+
+   EINE ZUSATZKLASSE hinter dem Block oben und mit hoeherer Spezifitaet: Die
+   uebrigen Kartenlisten bleiben, wie sie sind, und Utilities an den Zellen
+   kaemen gegen die ungelayerten Regeln dort nicht an.
+
+   Spalten: Name mit Balken und Schwelle, die Zahl, der Pfeil. Die Zahl hat
+   eine Mindestbreite, damit die Balken gleich lang sind. */
+@media (width < 48rem) {
+  .kartenliste.bestandsliste tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(5.5rem, auto) 1.25rem;
+    column-gap: 0.75rem;
+    border: 0;
+    border-bottom: 1px solid var(--color-rand);
+    border-radius: 0;
+    padding: 0;
+    margin: 0;
+  }
+
+  .kartenliste.bestandsliste td {
+    padding: 0;
+  }
+
+  .kartenliste.bestandsliste td:first-child {
+    grid-area: 1 / 1;
+    padding-top: 0.625rem;
+    border: 0;
+    margin: 0;
+    font-size: 1rem;
+    /* Ein langes Wort liefe sonst ueber die Zahl, bei 320 px und grosser
+       Schrift schon „Weihenstephaner“. */
+    min-width: 0;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .kartenliste.bestandsliste td[data-label='Bestand'] {
+    grid-area: 1 / 2 / 3 / 3;
+    display: block;
+    padding-top: 0.5rem;
+    text-align: right;
+  }
+
+  .kartenliste.bestandsliste td[data-label='Bestand']::before {
+    content: none;
+  }
+
+  .kartenliste.bestandsliste .menge {
+    font-family: var(--font-zahl);
+    font-size: 1.375rem;
+    line-height: 1.2;
+    font-weight: 700;
+  }
+
+  .kartenliste.bestandsliste .marke {
+    display: block;
+  }
+
+  .kartenliste.bestandsliste td[data-label='Nachbestellen ab (Stück)'] {
+    grid-area: 2 / 1;
+    justify-content: flex-start;
+    gap: 0.35em;
+    padding-bottom: 0.625rem;
+    color: var(--color-text-schwach);
+    font-size: var(--text-sm);
+  }
+
+  .kartenliste.bestandsliste td[data-label='Nachbestellen ab (Stück)']::before {
+    content: 'Nachbestellen ab';
+  }
+
+  .kartenliste.bestandsliste tr[data-offen='false'] td:is([data-label='Gruppe'], [data-label='Aktionen']) {
+    display: none;
+  }
+
+  /* DER AUFGEKLAPPTE TEIL LIEGT UEBER DER TIPPFLAECHE, mit eigenem Grund und
+     ohne Luecke: Ein knapp verfehlter Tipp neben „Bruch eintragen“ klappte die
+     Zeile sonst wieder zu. */
+  .kartenliste.bestandsliste td:is([data-label='Gruppe'], [data-label='Aktionen']) {
+    grid-column: 1 / -1;
+    position: relative;
+    z-index: 1;
+    background-color: var(--color-grund);
+  }
+
+  .kartenliste.bestandsliste td[data-label='Gruppe'] {
+    grid-row: 3;
+    justify-content: flex-start;
+    gap: 0.35em;
+    font-size: var(--text-sm);
+  }
+
+  .kartenliste.bestandsliste td[data-label='Gruppe']::before {
+    content: 'Gruppe:';
+  }
+
+  .kartenliste.bestandsliste td[data-label='Aktionen'] {
+    grid-row: 4;
+    padding: 0.5rem 0 0.75rem;
+  }
+
+  /* Der Balken: Der Strich steht immer an derselben Stelle, bei 40 %. */
+  .bestandsliste .balken {
+    position: relative;
+    display: block;
+    height: 6px;
+    margin-block: 0.375rem;
+    border-radius: 3px;
+    background-color: var(--color-rand);
+  }
+
+  .bestandsliste .balken-stand {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    border-radius: 3px;
+  }
+
+  .bestandsliste .balken::after {
+    content: '';
+    position: absolute;
+    top: -3px;
+    left: 40%;
+    width: 2px;
+    height: 12px;
+    background-color: var(--color-text);
+  }
+
+  /* Die Tippflaeche ueber der ganzen Zeile; der Pfeil bleibt beim Aufklappen
+     oben rechts stehen. */
+  .bestandsliste .aufklappen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 1.625rem 0 0;
+  }
+}
+
 /* KARTEN SCHON UNTER 64rem, fuer eine Tabelle, die erst ab `lg:` passt: die
    Nutzerverwaltung (Nutzer.tsx), seit ihre achte Spalte „Mails“ dazukam
    (Spezifikation 3.23). Gemessen am 28.11.2026 am gebauten CSS: Die Tabelle

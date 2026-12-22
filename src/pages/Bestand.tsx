@@ -3,12 +3,14 @@ import type { SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
 import { useSession } from '../auth/useSession'
+import { Aufklappknopf } from '../components/Aufklappknopf'
 import { Dialog } from '../components/Dialog'
 import { Ganzzahlfeld } from '../components/Ganzzahlfeld'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
 import { Zeilenaktionen } from '../components/Zeilenaktionen'
 import { Neuladensymbol } from '../components/Neuladensymbol'
+import { Pfeilsymbol } from '../components/Pfeilsymbol'
 import { Verbindungshinweis } from '../components/Verbindungshinweis'
 import { Warten } from '../components/Warten'
 import { ladeBestand, ladeBruchliste, trageBruchEin } from '../data/bestand'
@@ -125,6 +127,22 @@ function passt(zeile: BestandZeile, filter: Filter): boolean {
 }
 
 /**
+ * Der Platz jedes Getraenks (F-32, Ergaenzung 3.95): unter null, knapp, der
+ * Rest, Inaktive am Ende. In den Gruppen bleibt die alphabetische Folge des
+ * Servers, `sort` ist stabil. Bewusst HIER und nicht in ladeBestand: Von dort
+ * lesen auch „Nachzählen“ und die Inventur, und die zaehlen alphabetisch.
+ */
+function bestimmeReihenfolge(zeilen: BestandZeile[]): ReadonlyMap<string, number> {
+  const rang = (z: BestandZeile) => (!z.aktiv ? 3 : z.negativ ? 0 : z.unterMindestbestand ? 1 : 2)
+  return new Map([...zeilen].sort((a, b) => rang(a) - rang(b)).map((z, platz) => [z.artikelId, platz]))
+}
+
+/** Wie weit der Balken gefuellt ist: Die Schwelle steht bei 40 %, voll ist er beim Zweieinhalbfachen. */
+function balkenbreite(menge: number, mindestbestand: number): string {
+  return `${Math.min(100, Math.max(0, (menge / mindestbestand) * 40))}%`
+}
+
+/**
  * Der Satz, wenn ein Filter keine Zeile uebrig laesst. Eine Liste ohne Zeilen
  * braucht einen Satz (CLAUDE.md) — und einen ANDEREN als "Noch kein Artikel
  * angelegt": Das eine ist ein Filter, der zu eng steht, das andere eine
@@ -160,10 +178,12 @@ const LEERER_FILTER: Record<Filter, string> = {
  * unsichtbar. Deshalb steht das Wort daneben, und die Klasse ist ein
  * semantisches Token aus index.css, nie eine konkrete Farbe.
  */
-function markierung(zeile: BestandZeile): { wort: string; klasse: string } | null {
-  if (zeile.negativ) return { wort: 'unter null', klasse: 'text-gefahr' }
+function markierung(zeile: BestandZeile): { wort: string; klasse: string; zahl: string } | null {
+  // `zahl` faerbt die grosse Zahl der kompakten Zeile; die Tabelle ab 48rem
+  // faerbt wie bisher nur das Wort.
+  if (zeile.negativ) return { wort: 'unter null', klasse: 'text-gefahr', zahl: 'max-md:text-gefahr' }
   if (zeile.unterMindestbestand) {
-    return { wort: 'knapp', klasse: 'text-mindestbestand' }
+    return { wort: 'knapp', klasse: 'text-mindestbestand', zahl: 'max-md:text-mindestbestand' }
   }
   return null
 }
@@ -431,6 +451,40 @@ export function Bestand({ client }: { client: Kassenclient }) {
   const { profil } = useSession()
   const darfVerwalten = hatMindestensRolle(profil?.rolle, 'verwalter')
 
+  /**
+   * DIE REIHENFOLGE STEHT, SOLANGE MAN HINSIEHT (F-32, Ergaenzung 3.95). Neu
+   * bestimmt wird sie, wenn vorher keine Liste da war (Oeffnen, nach einem
+   * Ladefehler) und bei „Neu laden“, nie durch einen Live-Wert und nie durch
+   * das Nachladen nach einem Bruch. Sonst rutschte die Zeile unter dem Finger
+   * weg. Beide Ladungen kommen aus demselben neuLaden(), deshalb traegt
+   * `sortieren` den Wunsch, und die naechste angekommene Ladung loest ihn ein.
+   *
+   * SORTIERT WIRD NACH `zustand.daten` UND NICHT NACH `alle`: useLiveBestand
+   * raeumt aeltere Live-Werte erst in einem Effekt nach diesem Rendern. Nach
+   * den angezeigten Zahlen fror der Platz sonst nach einem veralteten Wert ein.
+   */
+  const [reihenfolge, setReihenfolge] = useState<ReadonlyMap<string, number> | null>(null)
+  const [sortieren, setSortieren] = useState(false)
+  if (zustand.phase !== 'bereit') {
+    if (reihenfolge !== null) setReihenfolge(null)
+  } else if (reihenfolge === null || (sortieren && !zustand.laedtNach)) {
+    setReihenfolge(bestimmeReihenfolge(zustand.daten))
+    setSortieren(false)
+  }
+
+  // Welche Zeilen am Telefon aufgeklappt sind. In der Seite und nicht in der
+  // Zeile, damit ein Filterwechsel sie nicht zuklappt. Mehrere zugleich:
+  // Klappte die eine die andere zu, spraenge die Liste.
+  const [offen, setOffen] = useState<ReadonlySet<string>>(new Set())
+  function klappe(artikelId: string, auf: boolean) {
+    setOffen((vorher) => {
+      const neu = new Set(vorher)
+      if (auf) neu.add(artikelId)
+      else neu.delete(artikelId)
+      return neu
+    })
+  }
+
   // N-03: Das Overlay aus Absolutwerten ueber die geladenen Zeilen. Der
   // Bestellvorschlag bleibt beim geladenen Stand (er rechnet in Postgres).
   const { mengen: liveMengen, abo } = useLiveBestand(
@@ -444,7 +498,12 @@ export function Bestand({ client }: { client: Kassenclient }) {
   const stoerung = useVerbindungshinweis(abo, useOnline())
   const alle =
     zustand.phase === 'bereit' ? mitLiveBestand(zustand.daten, (z) => z.artikelId, liveMengen) : []
-  const gezeigt = alle.filter((zeile) => passt(zeile, filter))
+  // Ein Getraenk ohne Platz kam erst mit dem Nachladen nach einem Bruch dazu
+  // und steht bis zum naechsten Sortieren am Ende.
+  const platz = (zeile: BestandZeile) => reihenfolge?.get(zeile.artikelId) ?? Number.MAX_SAFE_INTEGER
+  const gezeigt = alle
+    .filter((zeile) => passt(zeile, filter))
+    .sort((a, b) => platz(a) - platz(b))
   const vorschlagZeilen = vorschlag.phase === 'bereit' ? vorschlag.daten : []
 
   /**
@@ -530,6 +589,9 @@ export function Bestand({ client }: { client: Kassenclient }) {
    * trotzdem: ueber aria-busy am Knopf und den Satz darunter.
    */
   function beiNeuLaden() {
+    // VOR der Wache: Laeuft gerade das Nachladen nach einem Bruch, sortiert
+    // dessen Antwort mit. Sonst bliebe der Tipp ohne Folge.
+    setSortieren(true)
     if (zustand.laedtNach) return
     zustand.neuLaden()
     // BEIDE QUELLEN, nicht nur die erste: Wer "Neu laden" drueckt, erwartet
@@ -589,7 +651,9 @@ export function Bestand({ client }: { client: Kassenclient }) {
 
       {bruchHinweis && (
         <Hinweis art="info" titel="Bruch eintragen">
-          <p>Beim Getränk „Bruch eintragen“ tippen.</p>
+          {/* Am Telefon steht der Knopf erst nach dem Aufklappen da. */}
+          <p className="md:hidden">Auf das Getränk tippen, dann auf „Bruch eintragen“.</p>
+          <p className="hidden md:block">Beim Getränk „Bruch eintragen“ tippen.</p>
         </Hinweis>
       )}
 
@@ -683,9 +747,12 @@ export function Bestand({ client }: { client: Kassenclient }) {
       {zustand.phase === 'bereit' && alle.length > 0 && (
         <>
           {/* aria-pressed statt einer blossen Farbe: Ein Screenreader liest
-              sonst viermal denselben Knopf ohne Zustand vor. Die Beschriftung
+              sonst viermal denselben Knopf ohne Zustand vor. Das Wort
               wechselt dabei NICHT — wechselnder Name XOR aria-pressed, nie
-              beides, sonst widersprechen sich Name und Zustand. */}
+              beides, sonst widersprechen sich Name und Zustand. Die Zahl
+              dahinter (3.95) zaehlt die Zeilen und sagt nichts ueber ihn.
+              Die Einkaufsliste traegt keine: Ihre Quelle ist erst nach dem
+              Antippen geladen. */}
           {/* Der Neu-laden-Knopf steht MIT in der Gruppe (nicht rein
               semantisch getrennt): Nur so teilt er sich die Zeile mit
               "Bestellvorschlag" statt in eine eigene Zeile darunter zu
@@ -702,7 +769,14 @@ export function Bestand({ client }: { client: Kassenclient }) {
                 aria-pressed={filter === eintrag.wert}
                 onClick={() => beiFilterWahl(eintrag.wert)}
               >
-                {eintrag.text}
+                {eintrag.wert === 'vorschlag' ? (
+                  eintrag.text
+                ) : (
+                  <span>
+                    {eintrag.text}{' '}
+                    <span className="font-normal">{alle.filter((zeile) => passt(zeile, eintrag.wert)).length}</span>
+                  </span>
+                )}
               </Knopf>
             ))}
             {neuLadenKnopf}
@@ -880,6 +954,13 @@ export function Bestand({ client }: { client: Kassenclient }) {
             </>
           )}
 
+          {/* Zugeklappt verraet am Telefon nur der Pfeil, dass sich die Zeile
+              oeffnet, und nichts den Bruch. `-mb-4` rueckt den Satz an die
+              Liste, zu der er gehoert. */}
+          {filter !== 'vorschlag' && gezeigt.length > 0 && !bruchHinweis && (
+            <p className="-mb-4 text-sm text-text-schwach md:hidden">Getränk antippen, um Bruch einzutragen.</p>
+          )}
+
           {filter !== 'vorschlag' && gezeigt.length > 0 && (
             <table
               // Ruling R85: Waehrend nachgeladen wird, ist die Tabelle als
@@ -888,7 +969,9 @@ export function Bestand({ client }: { client: Kassenclient }) {
               // ersetzt wird. `|| undefined`, siehe der Knopf oben.
               aria-busy={zustand.laedtNach || undefined}
               role="table"
-          className="kartenliste w-full border-collapse text-left"
+              // `bestandsliste` macht unter 48rem aus der Karte die kompakte
+              // Zeile (index.css, N-01 Ergaenzung 3.95).
+              className="kartenliste bestandsliste w-full border-collapse text-left"
             >
               <thead>
                 <tr role="row" className="border-b border-rand">
@@ -921,8 +1004,15 @@ export function Bestand({ client }: { client: Kassenclient }) {
               <tbody>
                 {gezeigt.map((zeile) => {
                   const marke = markierung(zeile)
+                  const istOffen = offen.has(zeile.artikelId)
+                  const kennung = `bestand-${zeile.artikelId}`
                   return (
-                    <tr role="row" key={zeile.artikelId} className="border-b border-rand">
+                    <tr
+                      role="row"
+                      key={zeile.artikelId}
+                      data-offen={istOffen}
+                      className="border-b border-rand"
+                    >
                       <td role="cell" data-label="Getränk" className="py-2">
                         <Getraenkename bezeichnung={zeile.bezeichnung} groesse={zeile.groesse} />
                         {/* Ruling R49: Ein stillgelegter Artikel steht sonst
@@ -941,14 +1031,40 @@ export function Bestand({ client }: { client: Kassenclient }) {
                             <span className="text-sm text-text-schwach">inaktiv</span>
                           </>
                         )}
+                        {/* Beigabe fuer das Telefon: Zahl, Schwelle und Wort
+                            stehen daneben. Ohne Schwelle kein Balken, denn
+                            leer saehe er aus wie „nichts mehr da“. */}
+                        {zeile.mindestbestand > 0 && (
+                          <span aria-hidden="true" className="balken md:hidden">
+                            <span
+                              className={`balken-stand ${marke === null ? 'bg-text-schwach' : 'bg-mindestbestand'}`}
+                              style={{ width: balkenbreite(zeile.menge, zeile.mindestbestand) }}
+                            />
+                          </span>
+                        )}
+                        {/* Der eine Knopf der Zeile, unsichtbar ueber ihrem
+                            Kopf (index.css, .aufklappen). In der ersten Zelle
+                            und nicht in einer sechsten, die am Rechner leer
+                            stuende. */}
+                        <Aufklappknopf
+                          offen={istOffen}
+                          steuert={`${kennung}-gruppe ${kennung}-aktionen`}
+                          symbol={<Pfeilsymbol offen={istOffen} />}
+                          aria-label={`${artikelName(zeile.bezeichnung, zeile.groesse)}: Gruppe und Bruch`}
+                          aria-describedby={`${kennung}-menge`}
+                          className="aufklappen text-text-schwach md:hidden"
+                          onClick={() => klappe(zeile.artikelId, !istOffen)}
+                        />
                       </td>
-                      <td role="cell" data-label="Gruppe" className="py-2">{zeile.kategorieName}</td>
-                      <td role="cell" data-label="Bestand" className="py-2">
-                        {zeile.menge} Stück
+                      <td role="cell" id={`${kennung}-gruppe`} data-label="Gruppe" className="py-2">
+                        {zeile.kategorieName}
+                      </td>
+                      <td role="cell" id={`${kennung}-menge`} data-label="Bestand" className="py-2">
+                        <span className={`menge ${marke?.zahl ?? ''}`}>{mitMinus(zeile.menge)}</span> Stück
                         {marke !== null && (
                           <>
                             {' '}
-                            <span className={`text-sm ${marke.klasse}`}>{marke.wort}</span>
+                            <span className={`marke text-sm ${marke.klasse}`}>{marke.wort}</span>
                           </>
                         )}
                       </td>
@@ -959,7 +1075,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                           Der Wert bindet in index.css die volle Kartenbreite
                           und blendet die Beschriftung aus; der Spaltenkopf am
                           Rechner bleibt „Bruch“. */}
-                      <td role="cell" data-label="Aktionen" className="py-2">
+                      <td role="cell" id={`${kennung}-aktionen`} data-label="Aktionen" className="py-2">
                         {/* Fuer jede Rolle und auch bei inaktiven Getraenken:
                             Restware kann zerbrechen. Der Name nennt das
                             Getraenk, damit der Knopf in einer Liste von
@@ -973,6 +1089,10 @@ export function Bestand({ client }: { client: Kassenclient }) {
                               setBruchMeldung(null)
                               setBruchHinweis(false)
                               setBruchZiel(zeile)
+                              // Dreht jemand das Telefon bei offenem Dialog,
+                              // muss der Knopf danach noch zu sehen sein: Der
+                              // Dialog gibt ihm den Fokus zurueck.
+                              klappe(zeile.artikelId, true)
                             }}
                           >
                             Bruch eintragen

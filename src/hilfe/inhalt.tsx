@@ -565,13 +565,13 @@ export const HILFE = {
     soGehtEs: (
       <ol>
         <li>Oben filtern: „Alle“, „Knapp“, „Unter null“ oder „Einkaufsliste“.</li>
-        <li>Kaputte Flasche: in der Zeile „Bruch eintragen“ tippen.</li>
+        <li>Kaputte Flasche: beim Getränk „Bruch eintragen“ tippen. Am Handy vorher das Getränk antippen.</li>
         <li>Anzahl und Grund angeben, dann „Bruch eintragen“ bestätigen.</li>
       </ol>
     ),
     beispiel: (
       <p>
-        Beim Ausladen sind 2 Flaschen Bier zerbrochen: beim Bier „Bruch eintragen“ tippen, bei
+        Beim Ausladen sind 2 Flaschen Bier zerbrochen: beim Bier (am Handy erst antippen) „Bruch eintragen“ tippen, bei
         „Wie viele Stück?“ 2 eintragen, bei „Was ist passiert?“ „Beim Ausladen zerbrochen“, dann „Bruch eintragen“.
       </p>
     ),

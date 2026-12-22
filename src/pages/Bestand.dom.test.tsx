@@ -328,7 +328,7 @@ describe('Bestand — die Tabelle', () => {
 
     // Der Vergleich ist EXAKT: "Kaffee " mit haengendem Leerzeichen waere mit
     // einem Teiltreffer nicht zu unterscheiden.
-    expect(gezeigteArtikel()).toEqual(['Kaffee', 'Pils 0,5 l'])
+    expect(gezeigteArtikel()).toEqual(['Pils 0,5 l', 'Kaffee'])
   })
 
   it('zeigt Menge und Mindestbestand in ihren eigenen Spalten', async () => {
@@ -358,7 +358,7 @@ describe('Bestand — die Tabelle', () => {
 
     // Der Name traegt seit Ruling R49 das Wort "inaktiv" neben sich — der
     // Vergleich der ganzen Zelle nimmt es mit.
-    expect(gezeigteArtikel()).toEqual(['Altbier 0,3 l inaktiv', 'Kaffee'])
+    expect(gezeigteArtikel()).toEqual(['Kaffee', 'Altbier 0,3 l inaktiv'])
   })
 
   it('schreibt "inaktiv" neben den Namen eines stillgelegten Artikels, und nur dort (Ruling R49)', async () => {
@@ -398,7 +398,7 @@ describe('Bestand — die Filter', () => {
   it('zeigt mit "Alle" jede Zeile', async () => {
     await baueMitBestand([KAFFEE, PILS, ROTWEIN])
 
-    expect(gezeigteArtikel()).toEqual(['Kaffee', 'Pils 0,5 l', 'Rotwein 0,2 l'])
+    expect(gezeigteArtikel()).toEqual(['Rotwein 0,2 l', 'Pils 0,5 l', 'Kaffee'])
   })
 
   it('laesst unter "Unter Mindestbestand" die knappen UND die negativen Zeilen stehen', async () => {
@@ -406,15 +406,15 @@ describe('Bestand — die Filter', () => {
     // rot — und ohne die dritte Testzeile gar nicht messbar.
     await baueMitBestand([KAFFEE, PILS, ROTWEIN])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Knapp' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Knapp \d+$/ }))
 
-    expect(gezeigteArtikel()).toEqual(['Pils 0,5 l', 'Rotwein 0,2 l'])
+    expect(gezeigteArtikel()).toEqual(['Rotwein 0,2 l', 'Pils 0,5 l'])
   })
 
   it('laesst unter "Negativ" nur die negativen Zeilen stehen', async () => {
     await baueMitBestand([KAFFEE, PILS, ROTWEIN])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Unter null' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Unter null \d+$/ }))
 
     expect(gezeigteArtikel()).toEqual(['Rotwein 0,2 l'])
   })
@@ -422,15 +422,15 @@ describe('Bestand — die Filter', () => {
   it('sagt ueber aria-pressed, welcher Filter gerade gilt', async () => {
     await baueMitBestand([KAFFEE, PILS, ROTWEIN])
 
-    expect(screen.getByRole('button', { name: 'Alle', pressed: true })).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Unter null', pressed: false })).toBeDefined()
+    expect(screen.getByRole('button', { name: /^Alle \d+$/, pressed: true })).toBeDefined()
+    expect(screen.getByRole('button', { name: /^Unter null \d+$/, pressed: false })).toBeDefined()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Unter null' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Unter null \d+$/ }))
 
-    expect(screen.getByRole('button', { name: 'Unter null', pressed: true })).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Alle', pressed: false })).toBeDefined()
+    expect(screen.getByRole('button', { name: /^Unter null \d+$/, pressed: true })).toBeDefined()
+    expect(screen.getByRole('button', { name: /^Alle \d+$/, pressed: false })).toBeDefined()
     expect(
-      screen.getByRole('button', { name: 'Knapp', pressed: false }),
+      screen.getByRole('button', { name: /^Knapp \d+$/, pressed: false }),
     ).toBeDefined()
   })
 })
@@ -439,7 +439,7 @@ describe('Bestand — ein Filter ohne Treffer', () => {
   it('sagt mit eigenem Satz, dass kein Artikel unter Mindestbestand liegt', async () => {
     await baueMitBestand([KAFFEE])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Knapp' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Knapp \d+$/ }))
 
     expect(screen.getByText('Kein Getränk ist knapp.')).toBeDefined()
     // Eine Tabelle mit null Zeilen waere die leere Flaeche, die CLAUDE.md
@@ -449,13 +449,13 @@ describe('Bestand — ein Filter ohne Treffer', () => {
     // verschiedene Lagen, und nur eine davon verlangt eine Handlung.
     expect(screen.queryByText(LEERZUSTAND)).toBeNull()
     // Der Rueckweg bleibt: die Knopfgruppe steht weiter da.
-    expect(screen.getByRole('button', { name: 'Alle' })).toBeDefined()
+    expect(screen.getByRole('button', { name: /^Alle \d+$/ })).toBeDefined()
   })
 
   it('sagt mit eigenem Satz, dass kein Artikel negativ ist', async () => {
     await baueMitBestand([KAFFEE, PILS])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Unter null' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Unter null \d+$/ }))
 
     expect(screen.getByText('Kein Getränk hat einen Bestand unter null.')).toBeDefined()
     expect(screen.queryByRole('table')).toBeNull()
@@ -467,8 +467,8 @@ describe('Bestand — ein Filter ohne Treffer', () => {
     // haette es gemerkt.
     await baueMitBestand([KAFFEE])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Unter null' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Alle' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Unter null \d+$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Alle \d+$/ }))
 
     expect(gezeigteArtikel()).toEqual(['Kaffee'])
   })
@@ -487,7 +487,7 @@ describe('Bestand — die Fussnote zu F-35', () => {
     // wird die Erklaerung gesucht (Nutzerrueckmeldung 19.11.2026, K2).
     await baueMitBestand([KAFFEE, PILS])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Unter null' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Unter null \d+$/ }))
 
     expect(screen.getByText('Kein Getränk hat einen Bestand unter null.')).toBeDefined()
     expect(screen.getByText(DEFINITION)).toBeDefined()
@@ -499,14 +499,14 @@ describe('Bestand — die Fussnote zu F-35', () => {
     // knappe, aber nicht negative Zeile (PILS), und auch der Leerfall bleibt
     // ohne Erklaerung (Ergaenzung 3.14 zu F-35).
     await baueMitBestand([KAFFEE, PILS])
-    fireEvent.click(screen.getByRole('button', { name: 'Knapp' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Knapp \d+$/ }))
     expect(screen.getByRole('table')).toBeDefined()
     expect(screen.queryByText(DEFINITION)).toBeNull()
     expect(screen.queryByText(FUSSNOTE)).toBeNull()
 
     cleanup()
     await baueMitBestand([KAFFEE])
-    fireEvent.click(screen.getByRole('button', { name: 'Knapp' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Knapp \d+$/ }))
     expect(screen.getByText('Kein Getränk ist knapp.')).toBeDefined()
     expect(screen.queryByText(DEFINITION)).toBeNull()
     expect(screen.queryByText(FUSSNOTE)).toBeNull()
@@ -515,7 +515,7 @@ describe('Bestand — die Fussnote zu F-35', () => {
   it('zeigt die Erklaerung unter „Unter null“ mit negativen Zeilen genau einmal', async () => {
     await baueMitBestand([KAFFEE, ROTWEIN])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Unter null' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Unter null \d+$/ }))
 
     expect(screen.getAllByText(DEFINITION)).toHaveLength(1)
     expect(screen.getAllByText(FUSSNOTE)).toHaveLength(1)
@@ -589,7 +589,7 @@ describe('Bestand — der Leerzustand, je nach Rolle', () => {
     baue('verwalter')
     await screen.findByText(LEERZUSTAND)
 
-    expect(screen.queryByRole('button', { name: 'Knapp' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Knapp \d+$/ })).toBeNull()
   })
 })
 
@@ -764,7 +764,7 @@ describe('Bestellvorschlag (F-24)', () => {
         .getAllByRole('button')
         .filter((knopf) => knopf.hasAttribute('aria-pressed'))
         .map((knopf) => knopf.textContent),
-    ).toEqual(['Alle', 'Knapp', 'Unter null', 'Einkaufsliste'])
+    ).toEqual(['Alle 1', 'Knapp 0', 'Unter null 0', 'Einkaufsliste'])
   })
 
   it('laedt die Sicht ERST beim Umschalten, nicht beim Seitenaufbau', async () => {
@@ -959,7 +959,7 @@ describe('Bestellvorschlag (F-24)', () => {
     await baueMitBestand([KAFFEE], 'verwalter')
     fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
     await screen.findByRole('alert')
-    fireEvent.click(screen.getByRole('button', { name: /^alle$/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^alle \d+$/i }))
     expect(screen.getByRole('table')).toBeDefined()
   })
 })
@@ -1286,7 +1286,7 @@ describe('Bestand: live (N-03)', () => {
     expect(within(zeileVon('Pils 0,5 l')).getAllByRole('cell')[2]?.textContent).toBe('7 Stück')
 
     ereignis('a-kaffee', -3)
-    expect(within(zeileVon('Kaffee')).getAllByRole('cell')[2]?.textContent).toBe('-3 Stück unter null')
+    expect(within(zeileVon('Kaffee')).getAllByRole('cell')[2]?.textContent).toBe('−3 Stück unter null')
     // Kein Neuladen der Seite: das Ereignis IST der Wert.
     expect(ladeBestand).toHaveBeenCalledTimes(1)
   })
@@ -1526,7 +1526,7 @@ describe('Bestand: Schnellzugriff Bruch', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Schnellfeld' }))
 
     await waitFor(() => expect(screen.getByTestId('standort').textContent).toBe('/bestand'))
-    expect(screen.getByRole('button', { name: 'Alle', pressed: true })).toBeDefined()
+    expect(screen.getByRole('button', { name: /^Alle \d+$/, pressed: true })).toBeDefined()
     expect(screen.getByText(HINWEIS)).toBeDefined()
     expect(screen.getByRole('button', { name: 'Bier hell: Bruch eintragen' })).toBeDefined()
   })
@@ -1662,5 +1662,168 @@ describe('Bestand: eingeschenkte Getraenke (Spezifikation 3.78)', () => {
 
     expect(within(dialog).queryByText(/In Gläsern zählen/)).toBeNull()
     expect(within(dialog).getByLabelText('Wie viele Stück?').getAttribute('aria-describedby')).toBeNull()
+  })
+})
+
+/**
+ * REIHENFOLGE, FILTERZAHLEN UND KOMPAKTE ZEILE (Spezifikation 3.95). jsdom
+ * rechnet kein CSS: Der Aufklappknopf und die Zeilen dahinter stehen hier
+ * immer im Baum, ihre Lage am Telefon misst die Handprobe.
+ */
+describe('Bestand: Fehlendes zuerst (Spezifikation 3.95)', () => {
+  const zeile = (z: BestandZeile, menge: number): BestandZeile => ({
+    ...z,
+    menge,
+    unterMindestbestand: menge < z.mindestbestand,
+    negativ: menge < 0,
+  })
+  const neuLaden = () => fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }))
+
+  it('stellt unter null vor knapp vor den Rest und Inaktive ans Ende, auch knappe', async () => {
+    const altKnapp: BestandZeile = { ...ALTBIER, mindestbestand: 9, unterMindestbestand: true }
+    await baueMitBestand([altKnapp, KAFFEE, PILS, ROTWEIN])
+    expect(gezeigteArtikel()).toEqual(['Rotwein 0,2 l', 'Pils 0,5 l', 'Kaffee', 'Altbier 0,3 l inaktiv'])
+  })
+
+  it('laesst die Reihenfolge bei einem Live-Wert stehen und sortiert erst mit „Neu laden“', async () => {
+    await baueMitBestand([KAFFEE, PILS])
+    expect(gezeigteArtikel()).toEqual(['Pils 0,5 l', 'Kaffee'])
+
+    act(() => live?.beiMenge('a-kaffee', -4))
+    expect(zeileVon('Kaffee').textContent).toContain('unter null')
+    expect(gezeigteArtikel()).toEqual(['Pils 0,5 l', 'Kaffee'])
+
+    vi.mocked(ladeBestand).mockResolvedValue([zeile(KAFFEE, -4), PILS])
+    neuLaden()
+    await waitFor(() => expect(gezeigteArtikel()).toEqual(['Kaffee', 'Pils 0,5 l']))
+  })
+
+  it('sortiert bei „Neu laden“ nach den geladenen Zahlen und nicht nach einem aelteren Live-Wert', async () => {
+    // Der Live-Wert weicht erst in einem Effekt nach dem Rendern; wer nach den
+    // angezeigten Zeilen sortiert, friert hier Kaffee am falschen Platz ein.
+    await baueMitBestand([KAFFEE, zeile(PILS, 50)])
+    act(() => live?.beiMenge('a-pils', 40))
+    vi.mocked(ladeBestand).mockResolvedValue([KAFFEE, zeile(PILS, 3)])
+    neuLaden()
+    await waitFor(() => expect(gezeigteArtikel()).toEqual(['Pils 0,5 l', 'Kaffee']))
+  })
+
+  async function trageBruchFuer(name: string) {
+    fireEvent.click(screen.getByRole('button', { name: `${name}: Bruch eintragen` }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Wie viele Stück?'), { target: { value: '9' } })
+    fireEvent.change(within(dialog).getByLabelText('Was ist passiert?'), { target: { value: 'gefallen' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bruch eintragen' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  }
+
+  it('laesst die Zeile nach einem Bruch stehen und stellt ein neues Getraenk ans Ende', async () => {
+    vi.mocked(trageBruchEin).mockResolvedValue({ bereitsGebucht: false } as never)
+    await baueMitBestand([KAFFEE, PILS])
+    vi.mocked(ladeBestand).mockResolvedValue([ROTWEIN, zeile(KAFFEE, 1), PILS])
+    await trageBruchFuer('Kaffee')
+    await waitFor(() => expect(gezeigteArtikel()).toEqual(['Pils 0,5 l', 'Kaffee', 'Rotwein 0,2 l']))
+  })
+
+  it('sortiert auch, wenn „Neu laden“ waehrend des Nachladens nach einem Bruch kommt', async () => {
+    vi.mocked(trageBruchEin).mockResolvedValue({ bereitsGebucht: false } as never)
+    await baueMitBestand([KAFFEE, PILS])
+    let antworte: (z: BestandZeile[]) => void = () => {}
+    vi.mocked(ladeBestand).mockReturnValue(new Promise((r) => (antworte = r)))
+    await trageBruchFuer('Kaffee')
+    neuLaden()
+    await act(async () => antworte([zeile(KAFFEE, -1), PILS]))
+    await waitFor(() => expect(gezeigteArtikel()).toEqual(['Kaffee', 'Pils 0,5 l']))
+    expect(ladeBestand).toHaveBeenCalledTimes(2)
+  })
+
+  it('sortiert neu, wenn die Liste nach einem Ladefehler zurueckkommt', async () => {
+    await baueMitBestand([KAFFEE, PILS])
+    vi.mocked(ladeBestand).mockRejectedValueOnce(new AppError('Keine Verbindung.', { klasse: 'netz' }))
+    neuLaden()
+    const erneut = await screen.findByRole('button', { name: 'Erneut versuchen' })
+    vi.mocked(ladeBestand).mockResolvedValue([zeile(KAFFEE, -1), PILS])
+    fireEvent.click(erneut)
+    await waitFor(() => expect(gezeigteArtikel()).toEqual(['Kaffee', 'Pils 0,5 l']))
+  })
+
+  it('nennt an drei Filtern die Zahl ihrer Zeilen, live, und an der Einkaufsliste keine', async () => {
+    await baueMitBestand([KAFFEE, PILS, ROTWEIN])
+    const namen = () =>
+      within(screen.getByRole('group', { name: 'Bestand filtern' }))
+        .getAllByRole('button')
+        .map((k) => k.textContent)
+    expect(namen()).toEqual(['Alle 3', 'Knapp 2', 'Unter null 1', 'Einkaufsliste', ''])
+    act(() => live?.beiMenge('a-kaffee', -4))
+    expect(namen()).toEqual(['Alle 3', 'Knapp 3', 'Unter null 2', 'Einkaufsliste', ''])
+  })
+})
+
+describe('Bestand: die kompakte Zeile am Telefon (Spezifikation 3.95)', () => {
+  const pfeil = (name: string) => screen.getByRole('button', { name: `${name}: Gruppe und Bruch` })
+
+  it('klappt je Zeile auf und zu, laesst andere offen und merkt es sich ueber einen Filterwechsel', async () => {
+    await baueMitBestand([KAFFEE, PILS])
+    expect(pfeil('Kaffee').getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(pfeil('Kaffee'))
+    fireEvent.click(pfeil('Pils 0,5 l'))
+    expect(pfeil('Kaffee').getAttribute('aria-expanded')).toBe('true')
+    expect(zeileVon('Kaffee').dataset.offen).toBe('true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Einkaufsliste' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Alle \d+$/ }))
+    expect(pfeil('Pils 0,5 l').getAttribute('aria-expanded')).toBe('true')
+
+    fireEvent.click(pfeil('Kaffee'))
+    expect(pfeil('Kaffee').getAttribute('aria-expanded')).toBe('false')
+    expect(pfeil('Pils 0,5 l').getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('steuert die beiden Zellen dahinter, liest den Bestand mit und fehlt ab 48rem', async () => {
+    await baueMitBestand([PILS])
+    const knopf = pfeil('Pils 0,5 l')
+    const ziele = (knopf.getAttribute('aria-controls') ?? '').split(' ').map((id) => document.getElementById(id))
+    expect(ziele.map((z) => z?.dataset.label)).toEqual(['Gruppe', 'Aktionen'])
+    expect(document.getElementById(knopf.getAttribute('aria-describedby') ?? '')?.textContent).toBe('2 Stück knapp')
+    expect(knopf.className).toMatch(/(^|\s)md:hidden(\s|$)/)
+  })
+
+  it('haelt die Zeile offen, aus der ein Bruch eingetragen wird', async () => {
+    await baueMitBestand([PILS])
+    fireEvent.click(screen.getByRole('button', { name: 'Pils 0,5 l: Bruch eintragen' }))
+    expect(zeileVon('Pils 0,5 l').dataset.offen).toBe('true')
+  })
+
+  it.each([
+    ['knapp', 2, 5, '16%'],
+    ['leer', 0, 5, '0%'],
+    ['unter null', -3, 5, '0%'],
+    ['voll beim Zweieinhalbfachen', 13, 5, '100%'],
+  ])('fuellt den Balken: %s', async (_n, menge, mindestbestand, breite) => {
+    await baueMitBestand([{ ...PILS, menge, mindestbestand }])
+    const balken = zeileVon('Pils 0,5 l').querySelector<HTMLElement>('.balken')
+    expect(balken?.getAttribute('aria-hidden')).toBe('true')
+    expect(balken?.querySelector<HTMLElement>('.balken-stand')?.style.width).toBe(breite)
+  })
+
+  it('zeichnet ohne Schwelle keinen Balken, denn leer saehe er aus wie „nichts da“', async () => {
+    await baueMitBestand([{ ...KAFFEE, menge: 50, mindestbestand: 0 }])
+    expect(zeileVon('Kaffee').querySelector('.balken')).toBeNull()
+  })
+
+  it('sagt ueber der Liste, wie man zum Bruch kommt, aber nicht neben dem Hinweis aus „Schnell“', async () => {
+    const SATZ = 'Getränk antippen, um Bruch einzutragen.'
+    await baueMitBestand([PILS])
+    expect(screen.getByText(SATZ).className).toMatch(/(^|\s)md:hidden(\s|$)/)
+    fireEvent.click(screen.getByRole('button', { name: 'Einkaufsliste' }))
+    expect(screen.queryByText(SATZ)).toBeNull()
+    cleanup()
+
+    vi.mocked(ladeBestand).mockResolvedValue([PILS])
+    baue('benutzer', '/bestand?aktion=bruch')
+    await screen.findByRole('table')
+    expect(screen.queryByText(SATZ)).toBeNull()
+    expect(screen.getByText('Auf das Getränk tippen, dann auf „Bruch eintragen“.').className).toContain('md:hidden')
+    expect(screen.getByText('Beim Getränk „Bruch eintragen“ tippen.').className).toContain('hidden md:block')
   })
 })
