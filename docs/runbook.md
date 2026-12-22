@@ -2109,8 +2109,13 @@ Server lief und von außen erreichbar war.
    nennt Zeit, Adresse des Runners, DNS, HTTPS und Port 80. Kommt schon bei TCP
    keine Verbindung zustande, liegt es am Netzweg oder an einem Filter davor;
    steht TCP und fehlt TLS oder die Antwort, eher am Proxy.
-3. Am Server nach Adresse und Uhrzeit suchen (UTC). Steht sie nirgends, kam
-   nichts an: mit beidem bei Hostinger nach einem Netzfilter fragen.
+3. Am Server im Zugriffsprotokoll des Proxys nach der Adresse suchen, Zeiten in
+   UTC (seit 22.12.2026): `docker logs coolify-proxy 2>&1 | grep '<Adresse>'`.
+   Steht sie dort, kam die Anfrage an, und `DownstreamStatus` und `Duration`
+   zeigen, was daraus wurde. Fehlt sie, kam keine vollständige Anfrage an. Eine
+   Verbindung, die schon bei TCP oder TLS abbricht, steht nicht im Protokoll,
+   das entscheidet Punkt 2. Scheitert TCP, mit Adresse und Uhrzeit bei Hostinger
+   nach einem Netzfilter fragen. Ein Neustart des Proxys leert das Protokoll.
 4. Den Lauf wiederholen, meist genügt ein anderer Runner.
 
 **Ein Bon steht mit „Keine Antwort vom Server“ da.**
