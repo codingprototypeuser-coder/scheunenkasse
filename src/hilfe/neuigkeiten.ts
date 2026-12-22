@@ -35,7 +35,12 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Steht beim Leergut etwas Unlesbares, zählt der Hinweis im Einkauf jetzt das Leergut mehrerer Kassenzettel zusammen.",
+    "Nach einem verworfenen Foto zeigt „Einkauf speichern“ wieder, was noch fehlt.",
+    "In der Inventur bleiben die Getränkenamen auch bei großer Schrift lesbar.",
+    "In der Monatsabrechnung stehen am Handy „Person“ und „Bemerkung“ wieder dabei."
+  ],
   "versionen": [
     {
       "version": "1.16.1",
