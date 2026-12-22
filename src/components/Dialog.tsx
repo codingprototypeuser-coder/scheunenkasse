@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
+import { istTastaturOffen } from './tastatur'
 
 /**
  * Modaler Rahmen auf Basis des nativen <dialog>-Elements mit `showModal()`.
@@ -60,14 +61,6 @@ import type { ReactNode } from 'react'
  * Escape-Pfad zusaetzlich zur (dort ohnehin greifenden) nativen Rueckgabe,
  * was folgenlos ist.
  */
-/**
- * Ab welchem Unterschied zwischen Layouthoehe und sichtbarer Hoehe die
- * Bildschirmtastatur als offen gilt. 150 px liegt sicher ueber dem, was eine
- * ein- und ausfahrende Adressleiste ausmacht (rund 56 px in Chrome Android),
- * und sicher unter jeder Tastatur (283 px im Emulator, 655 - 372).
- */
-const TASTATUR_SCHWELLE_PX = 150
-
 /** Luft zwischen Dialog und Rand des sichtbaren Ausschnitts, oben und unten. */
 const AUSSCHNITT_ABSTAND_PX = 8
 
@@ -293,13 +286,7 @@ export function Dialog({
     }
 
     function anpassen() {
-      // `height * scale` statt `height`: Beim Aufziehen mit zwei Fingern
-      // (Pinch-Zoom) schrumpft `height` ebenfalls, bei Faktor 2 auf die
-      // Haelfte, ohne dass eine Tastatur da ist (Review 01.12.2026, im
-      // Emulator 655 gegen 327). Mal dem Faktor ergibt das wieder die
-      // Bildschirmhoehe; nur die Tastatur nimmt davon wirklich etwas weg.
-      const tastaturOffen = window.innerHeight - sicht.height * sicht.scale > TASTATUR_SCHWELLE_PX
-      if (!tastaturOffen) {
+      if (!istTastaturOffen(sicht)) {
         for (const eigenschaft of AUSSCHNITT_EIGENSCHAFTEN) {
           element.style.removeProperty(eigenschaft)
         }

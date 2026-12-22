@@ -1029,10 +1029,14 @@ input[type="month"]::-webkit-calendar-picker-indicator {
    Abrechnung und das Zaehlwerk der Inventur. Unter den Menues der Navigation
    (z-10). Der Rand am Dokument haelt frei, wohin der Browser beim
    Fokussieren rollt; scroll-margin am Feld beachtet WebKit dabei nicht
-   (gemessen am 22.12.2026, Feld bei -16 bis 36 px hinter der Zeile). */
+   (gemessen am 22.12.2026, Feld bei -16 bis 36 px hinter der Zeile). Bei offener Tastatur schiebt
+   der Browser nur den sichtbaren Ausschnitt; um wie viel, steht in
+   --ausschnitt-oben (Klebestand.tsx, Spezifikation 3.102). Der Rollrand
+   rechnet NICHT damit: Chrome legt ihn schon an den Ausschnitt an, doppelt
+   gezaehlt rutschte das Feld beim Tippen unter die Tastatur. */
 .klebestand {
   position: sticky;
-  top: 0;
+  top: var(--ausschnitt-oben, 0px);
   z-index: 1;
   background: var(--color-grund);
 }

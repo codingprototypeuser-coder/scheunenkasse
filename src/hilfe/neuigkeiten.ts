@@ -35,7 +35,9 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Beim Geldzählen und in der Inventur bleibt der Stand am Handy jetzt auch beim Tippen im Bild."
+  ],
   "versionen": [
     {
       "version": "1.16.0",

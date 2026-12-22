@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { weiterMitEingabetaste } from '../components/eingabetaste'
 import { Hakensymbol } from '../components/Hakensymbol'
+import { Klebestand } from '../components/Klebestand'
 import { Knopf } from '../components/Knopf'
 import { artikelName } from '../lib/artikelname'
 import { Getraenkename } from '../components/Getraenkename'
@@ -79,9 +80,9 @@ export function Zaehlvorlage({
           role="status", nicht "alert": Das Zaehlwerk aendert sich bei jedem
           Tastendruck; laut angesagt waere es Laerm (Rulings R37/R40).
           <div>, weil ein <p> bei 75 Zeichen endete (index.css). */}
-      <div role="status" className="klebestand border-b border-rand py-2 font-medium">
+      <Klebestand role="status" className="border-b border-rand py-2 font-medium">
         {zaehlwerkSatz(werk)}
-      </div>
+      </Klebestand>
 
       {/* Enter springt von Zeile zu Zeile und schliesst am Ende nur die
           Tastatur; gebucht wird allein ueber den Knopf der Seite (Spez 3.50). */}

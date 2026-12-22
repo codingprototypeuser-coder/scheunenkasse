@@ -11,6 +11,7 @@ import { Geldfeld } from '../components/Geldfeld'
 import { Hinweis } from '../components/Hinweis'
 import { Datumsfeld } from '../components/Datumsfeld'
 import { setzeFokusInsBild } from '../components/insBild'
+import { Klebestand } from '../components/Klebestand'
 import { Knopf } from '../components/Knopf'
 import { Loeschdialog } from '../components/Loeschdialog'
 import { Pfeilsymbol } from '../components/Pfeilsymbol'
@@ -1530,15 +1531,15 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               der Kasse: Unten verdeckte sie am Telefon die Tastatur, und beim
               Tippen will man sie sehen. Die Erklaerung haengt als
               Beschreibung an der Gruppe. */}
-          <div
+          <Klebestand
             role="group"
             aria-labelledby={`${gezaehltHilfeId}-name`}
             aria-describedby={gezaehltHilfeId}
-            className="klebestand flex items-center justify-between gap-3 border-b border-rand py-2 text-lg font-semibold"
+            className="flex items-center justify-between gap-3 border-b border-rand py-2 text-lg font-semibold"
           >
             <span id={`${gezaehltHilfeId}-name`}>Gezählt</span>
             <Betrag cent={istCent} />
-          </div>
+          </Klebestand>
 
           {zaehlFehler !== null && (
             <Hinweis art="fehler" titel="Die Abrechnung wurde nicht gebucht">
