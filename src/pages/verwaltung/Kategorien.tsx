@@ -572,7 +572,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
             <label className="flex flex-col gap-1">
               <span>Bezeichnung</span>
               <input
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
                 aria-describedby={entwurf.bezeichnung.trim() === '' ? bezeichnungGrundId : undefined}
                 value={entwurf.bezeichnung}
                 onChange={(e) => setEntwurf({ ...entwurf, bezeichnung: e.target.value })}

@@ -336,7 +336,7 @@ function BruchDialog({
               maxLength={GRUND_HOECHSTLAENGE}
               disabled={bucht}
               aria-describedby={grundHinweisId}
-              className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+              className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
               value={grund}
               onChange={(e) => setGrund(e.target.value)}
             />

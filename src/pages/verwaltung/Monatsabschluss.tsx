@@ -285,7 +285,7 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
               disabled={arbeitet}
               aria-describedby={monatBeschreibung}
               aria-invalid={!monatGueltig || undefined}
-              className="min-h-touch w-full min-w-0 rounded-kachel border border-rand bg-flaeche px-3"
+              className="min-h-touch w-full min-w-0 rounded-kachel border border-feldrand bg-flaeche px-3"
               value={monat}
               onChange={(ereignis) => setMonat(ereignis.target.value)}
             />
@@ -319,7 +319,7 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
                 aria-required="true"
                 aria-describedby={begruendungHinweisId}
                 disabled={arbeitet}
-                className="rounded-kachel border border-rand bg-flaeche px-3 py-2"
+                className="rounded-kachel border border-feldrand bg-flaeche px-3 py-2"
                 value={begruendung}
                 onChange={(ereignis) => setBegruendung(ereignis.target.value)}
               />

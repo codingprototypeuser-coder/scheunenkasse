@@ -598,7 +598,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
   )
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex max-w-zaehlliste flex-col gap-6">
       <div>
         <h2 className="text-xl font-semibold tracking-tight">Nachzählen</h2>
         <Seitenzweck kennung="zaehlung" />
@@ -779,7 +779,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                         // ueber "alle Felder". Die Farbe traegt den Unterschied
                         // nicht allein — der Satz nennt ihn, hier steht nur, WO.
                         className={`ml-auto min-h-touch w-24 rounded-kachel border bg-flaeche px-3 text-right ${
-                          z.wert === null ? 'border-gefahr' : 'border-rand'
+                          z.wert === null ? 'border-gefahr' : 'border-feldrand'
                         }`}
                         value={z.text}
                         onChange={(e) => {
@@ -837,7 +837,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
               // buchen() auch den Kommentar weg. Und Ruling R86 ebenso — bis
               // der neue Bestand da ist, gehoert die Maske dem Ladevorgang.
               disabled={bucht || zustand.laedtNach}
-              className="rounded-kachel border border-rand bg-flaeche p-3"
+              className="rounded-kachel border border-feldrand bg-flaeche p-3"
               value={kommentar}
               onChange={(e) => {
                 setKommentar(e.target.value)

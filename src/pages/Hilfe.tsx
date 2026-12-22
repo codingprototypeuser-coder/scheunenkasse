@@ -188,7 +188,7 @@ export function Hilfe() {
           placeholder="Hilfe durchsuchen"
           value={suche}
           onChange={(e) => setSuche(e.target.value)}
-          className="min-h-touch w-full rounded-kachel border border-rand bg-flaeche px-3"
+          className="min-h-touch w-full rounded-kachel border border-feldrand bg-flaeche px-3"
         />
       </label>
 

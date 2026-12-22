@@ -94,7 +94,7 @@ function Inventurfeld({
     <label className="flex min-w-0 flex-col gap-1">
       <span>{beschriftung}</span>
       <select
-        className="min-h-touch w-full min-w-0 rounded-kachel border border-rand bg-flaeche px-3"
+        className="min-h-touch w-full min-w-0 rounded-kachel border border-feldrand bg-flaeche px-3"
         value={bekannt ? wert : ''}
         onChange={(ereignis) => aufAenderung(ereignis.target.value)}
       >

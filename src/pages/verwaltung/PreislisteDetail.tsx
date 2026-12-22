@@ -410,7 +410,7 @@ function Preisseite({ client, preislisteId }: { client: Kassenclient; preisliste
   const knopfBeschreibung = sperrgrund !== null ? sperrgrundId : offen.length === 0 ? zaehlerId : undefined
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex max-w-zaehlliste flex-col gap-6">
       {/* Ein eigener Rueckweg (Handabnahme 25.11.2026, Befund B-3), vor der
           Ueberschrift, damit er auch bei „nicht gefunden“ steht. Er achtet
           die Navigationssperre. */}

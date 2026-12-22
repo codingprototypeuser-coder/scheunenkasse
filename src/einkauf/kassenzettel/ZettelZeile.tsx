@@ -342,7 +342,7 @@ function Felder({
               autoComplete="off"
               enterKeyHint="next"
               disabled={disabled}
-              className="min-h-touch w-24 rounded-kachel border border-rand bg-flaeche px-3 text-right"
+              className="min-h-touch w-24 rounded-kachel border border-feldrand bg-flaeche px-3 text-right"
               value={wahl.packungText}
               onChange={(e) => verteile({ art: 'packungText', nr, text: e.target.value })}
             />
@@ -357,7 +357,7 @@ function Felder({
             autoComplete="off"
             enterKeyHint="next"
             disabled={disabled}
-            className="min-h-touch w-24 rounded-kachel border border-rand bg-flaeche px-3 text-right"
+            className="min-h-touch w-24 rounded-kachel border border-feldrand bg-flaeche px-3 text-right"
             value={wahl.anzahlText}
             onChange={(e) => verteile({ art: 'anzahlText', nr, text: e.target.value })}
           />

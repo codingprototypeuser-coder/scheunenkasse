@@ -71,7 +71,7 @@ export function InventurNeu({ client }: { client: Kassenclient }) {
   // Der Rueckweg steht ausserhalb der Lade- und Fehlerweichen, damit er in
   // jedem Zustand da ist (3.28). Er achtet die Sperre unten (3.29).
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex max-w-zaehlliste flex-col gap-6">
       <Rueckweg zu="/verwaltung/inventur" text="Zurück zu den Inventuren" />
       <InventurErfassung client={client} />
     </div>
@@ -277,7 +277,7 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
           value={bemerkung}
           disabled={bucht}
           onChange={(e) => setBemerkung(e.target.value)}
-          className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+          className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
         />
       </label>
 

@@ -1651,7 +1651,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
             <label className="flex flex-col gap-1">
               <span>Bezeichnung</span>
               <input
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
                 enterKeyHint="next"
                 aria-describedby={entwurf.bezeichnung.trim() === '' ? bezeichnungGrundId : undefined}
                 value={entwurf.bezeichnung}
@@ -1668,7 +1668,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
               {/* Freitext und keine Zahl: "0,5 l", "Glas", "Flasche" — siehe
                   den Kommentar an der Spalte in 20260903010000_stammdaten.sql. */}
               <input
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
                 enterKeyHint="next"
                 value={entwurf.groesse}
                 onChange={(e) => setEntwurf({ ...entwurf, groesse: e.target.value })}
@@ -1684,7 +1684,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 <div className="relative">
                   <select
                     // scroll-mt: Beim Sprung hierher bleibt „Gruppe“ darueber im Bild.
-                    className="min-h-touch w-full scroll-mt-12 appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                    className="min-h-touch w-full scroll-mt-12 appearance-none rounded-kachel border border-feldrand bg-flaeche px-3 pr-9"
                     ref={gruppeRef}
                     aria-invalid={gruppeFehler !== null || undefined}
                     aria-describedby={gruppeFehler !== null || ohneAktiveGruppe ? gruppeSatzId : undefined}

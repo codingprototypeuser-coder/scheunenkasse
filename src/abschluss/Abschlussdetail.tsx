@@ -198,7 +198,7 @@ function Korrekturformular({
         <div className="relative">
           <select
             ref={feldRef}
-            className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+            className="min-h-touch w-full appearance-none rounded-kachel border border-feldrand bg-flaeche px-3 pr-9"
             disabled={laeuft}
             value={feld}
             onChange={(e) => setFeld(e.target.value as Korrekturfeld)}
@@ -250,7 +250,7 @@ function Korrekturformular({
         <span>{KORREKTUR_BEGRUENDUNG_BESCHRIFTUNG}</span>
         <textarea
           ref={begruendungRef}
-          className="rounded-kachel border border-rand bg-flaeche px-3 py-2"
+          className="rounded-kachel border border-feldrand bg-flaeche px-3 py-2"
           rows={3}
           aria-required="true"
           aria-describedby={begruendungHinweisId}

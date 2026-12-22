@@ -93,7 +93,7 @@ function Formular({
       <label className="flex flex-col gap-1">
         <span>Name</span>
         <input
-          className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+          className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
           value={name}
           disabled={speichert}
           onChange={(e) => setName(e.target.value)}

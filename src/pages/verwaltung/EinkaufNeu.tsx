@@ -1028,10 +1028,12 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
             {/* Zwei Wege zum selben Foto (Spez 3.71, Issue #156): Chrome auf
                 Android bietet ohne `capture` keine Kamera an, mit `capture`
                 keine Galerie. „Foto“ ist das Feld von vorher (am iPhone
-                gemessen) und der Ausweg, wenn die Kamera verweigert ist. Immer
-                nebeneinander und gleich breit (Spez 3.73, Wunsch des
-                Inhabers, N-16). */}
-            <div className="grid grid-cols-2 gap-2">
+                gemessen) und der Ausweg, wenn die Kamera verweigert ist.
+                Nebeneinander und gleich breit (Spez 3.73, Wunsch des
+                Inhabers, N-16); am Telefon untereinander nur, wenn grosse
+                Schrift „Scannen“ sonst abschnitte (Spez 3.106). Neben der
+                Ueberschrift richtet sich die Breite nach den Woertern. */}
+            <div className="grid grid-cols-paar gap-2 md:w-auto md:min-w-0 md:grid-cols-2">
               <Dateiknopf
                 symbol="foto"
                 accept="image/*"
@@ -1260,7 +1262,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                     disabled={laeuft}
                     {...marke('geschaeft')}
                     className={`min-h-touch w-full appearance-none rounded-kachel border bg-flaeche px-3 pr-9 ${
-                      istRot('geschaeft') ? 'border-gefahr' : 'border-rand'
+                      istRot('geschaeft') ? 'border-gefahr' : 'border-feldrand'
                     }`}
                     value={lieferantId}
                     onChange={(e) => {
@@ -1411,7 +1413,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                               {...marke(schluessel('artikel'))}
                               disabled={laeuft}
                               className={`min-h-touch w-full appearance-none rounded-kachel border bg-flaeche px-3 pr-9 ${
-                                istRot(schluessel('artikel')) ? 'border-gefahr' : 'border-rand'
+                                istRot(schluessel('artikel')) ? 'border-gefahr' : 'border-feldrand'
                               }`}
                               value={zeile.position.artikelId ?? ''}
                               onChange={(e) => {
@@ -1584,7 +1586,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                               {...marke(schluessel('packung'))}
                               disabled={laeuft}
                               className={`min-h-touch w-24 max-md:w-full rounded-kachel border bg-flaeche px-3 text-right ${
-                                istRot(schluessel('packung')) ? 'border-gefahr' : 'border-rand'
+                                istRot(schluessel('packung')) ? 'border-gefahr' : 'border-feldrand'
                               }`}
                               value={zeile.text.packung}
                               onBlur={() => {
@@ -1630,7 +1632,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                             {...marke(schluessel('anzahl'))}
                             disabled={laeuft}
                             className={`min-h-touch w-24 max-md:w-full rounded-kachel border bg-flaeche px-3 text-right ${
-                              istRot(schluessel('anzahl')) ? 'border-gefahr' : 'border-rand'
+                              istRot(schluessel('anzahl')) ? 'border-gefahr' : 'border-feldrand'
                             }`}
                             value={zeile.text.anzahl}
                             onBlur={() => {
@@ -1781,7 +1783,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                           autoComplete="off"
                           enterKeyHint="next"
                           disabled={laeuft}
-                          className="min-h-touch w-40 max-w-full rounded-kachel border border-rand bg-flaeche px-3"
+                          className="min-h-touch w-40 max-w-full rounded-kachel border border-feldrand bg-flaeche px-3"
                           value={zeile.text.nummern}
                           onChange={(e) => {
                             setzeText(zeilenId, { nummern: e.target.value })

@@ -1517,7 +1517,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
           ref={zaehlbereichRef}
           // Hebt den Rand von .klebestand (index.css) fuer den Sprung hierher
           // auf: Die Ueberschrift gehoert an die Oberkante.
-          className="-scroll-mt-20 flex flex-col gap-3"
+          className="-scroll-mt-20 flex max-w-zaehlliste flex-col gap-3"
           onKeyDown={weiterMitEingabetaste}
         >
           <h2 ref={zaehltitelRef} tabIndex={-1} className="text-lg font-semibold outline-none">
@@ -1572,7 +1572,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                     aria-invalid={!zeile.lesbar}
                     disabled={schliesst}
                     className={`min-h-touch-kasse w-24 rounded-kachel border bg-flaeche px-3 text-right max-md:w-20 ${
-                      zeile.lesbar ? 'border-rand' : 'border-gefahr'
+                      zeile.lesbar ? 'border-feldrand' : 'border-gefahr'
                     }`}
                     value={zaehlung[zeile.stueckelungCent] ?? ''}
                     onChange={(e) =>
@@ -1639,7 +1639,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                   `min-h-touch-kasse` (gemessen an Einkauf.tsx, 19.09.2026). */}
               <div className="relative">
                 <select
-                  className="min-h-touch-kasse w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                  className="min-h-touch-kasse w-full appearance-none rounded-kachel border border-feldrand bg-flaeche px-3 pr-9"
                   disabled={schliesst}
                   value={gegenzeichnerId}
                   onChange={(e) => setGegenzeichnerId(e.target.value)}
@@ -1686,7 +1686,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 enterKeyHint="done"
                 value={anlassNotiz}
                 onChange={(e) => setAnlassNotiz(e.target.value)}
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
               />
             </label>
           </fieldset>
@@ -2097,7 +2097,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 Kommentar (Pflicht)
               </span>
               <input
-                className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
+                className="min-h-touch-kasse rounded-kachel border border-feldrand bg-flaeche px-3"
                 autoComplete="off"
                 enterKeyHint="go"
                 aria-required
@@ -2224,7 +2224,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                   das Geld ging. */}
               <span>Kommentar (Pflicht)</span>
               <input
-                className="min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3"
+                className="min-h-touch-kasse rounded-kachel border border-feldrand bg-flaeche px-3"
                 autoComplete="off"
                 enterKeyHint="go"
                 aria-required

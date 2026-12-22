@@ -140,7 +140,7 @@ export function KassenzettelPruefen({
                 // Der Zusatz steht AUSSERHALB des label, sonst gehoerte er zum
                 // Namen des Felds; angesagt wird er ueber aria-describedby.
                 aria-describedby={zusatz !== null ? kopfId : undefined}
-                className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                className="min-h-touch w-full appearance-none rounded-kachel border border-feldrand bg-flaeche px-3 pr-9"
                 value={zustand.lieferantId}
                 onChange={(e) => verteile({ art: 'lieferantWaehlen', lieferantId: e.target.value })}
               >

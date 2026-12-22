@@ -234,7 +234,7 @@ export function Kacheln({
             placeholder="Getränk suchen"
             value={suche}
             onChange={(e) => setSuche(e.target.value)}
-            className="min-h-touch-kasse w-full rounded-kachel border border-rand bg-flaeche px-3"
+            className="min-h-touch-kasse w-full rounded-kachel border border-feldrand bg-flaeche px-3"
           />
         </label>
         {aktion !== undefined && <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-end justify-end gap-2">{aktion}</div>}

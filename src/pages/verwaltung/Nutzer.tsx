@@ -1062,7 +1062,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
             <label className="flex flex-col gap-1">
               <span>Anzeigename</span>
               <input
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
                 aria-describedby={entwurf.anzeigename.trim() === '' ? nameGrundId : undefined}
                 value={entwurf.anzeigename}
                 maxLength={80}
@@ -1082,7 +1082,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                   autoCapitalize="none"
                   autoCorrect="off"
                   required={entwurf.adresseVorher}
-                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
                   value={entwurf.email}
                   onChange={(e) => setEntwurf({ ...entwurf, email: e.target.value })}
                 />
@@ -1154,7 +1154,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                   aria-describedby={
                     anlegen.anmeldename.trim() === '' ? `${anmeldenameHinweisId} ${anlegenGrundId}` : anmeldenameHinweisId
                   }
-                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
                   value={anlegen.anmeldename}
                   onChange={(e) => setAnlegen({ ...anlegen, anmeldename: e.target.value })}
                 />
@@ -1167,7 +1167,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
             <label className="flex flex-col gap-1">
               <span>Anzeigename</span>
               <input
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
                 aria-describedby={anlegen.anzeigename.trim() === '' ? anlegenGrundId : undefined}
                 value={anlegen.anzeigename}
                 maxLength={80}
@@ -1181,7 +1181,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                   `min-h-touch` (gemessen an Einkauf.tsx, 19.09.2026). */}
               <div className="relative">
                 <select
-                  className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                  className="min-h-touch w-full appearance-none rounded-kachel border border-feldrand bg-flaeche px-3 pr-9"
                   value={anlegen.rolle}
                   onChange={(e) => setAnlegen({ ...anlegen, rolle: e.target.value as Rolle })}
                 >
@@ -1208,7 +1208,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                   aria-describedby={
                     anlegen.email === null ? `${anlegenEmailHinweisId} ${anlegenGrundId}` : anlegenEmailHinweisId
                   }
-                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
                   value={anlegen.email ?? ''}
                   onChange={(e) =>
                     setAnlegen({ ...anlegen, email: e.target.value.trim() === '' ? null : e.target.value })

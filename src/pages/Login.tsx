@@ -118,7 +118,7 @@ export function Login() {
   // Knopfs: Ohne ihn zeichnete jeder Browser seinen eigenen, und auf dem
   // Papier der Aussenseite saehe der blaue Ring von Chrome wie ein Fremdkoerper aus.
   const feld =
-    'min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3 ' +
+    'min-h-touch-kasse rounded-kachel border border-feldrand bg-flaeche px-3 ' +
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaer'
 
   return (

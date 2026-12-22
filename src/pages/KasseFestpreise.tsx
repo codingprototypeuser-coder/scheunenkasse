@@ -279,7 +279,7 @@ function Festpreisinhalt({
                 nimmt iOS Safari das eingebaute. */}
             <div className="relative">
               <select
-                className="min-h-touch min-h-touch-kasse w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                className="min-h-touch min-h-touch-kasse w-full appearance-none rounded-kachel border border-feldrand bg-flaeche px-3 pr-9"
                 value={gewaehlt}
                 onChange={(e) => setAuswahl(e.target.value)}
               >

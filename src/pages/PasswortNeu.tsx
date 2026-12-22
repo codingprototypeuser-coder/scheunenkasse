@@ -295,7 +295,7 @@ export function PasswortNeu() {
 
   // Wie in Login.tsx: 52 px und der Fokusring des Knopfs.
   const feld =
-    'min-h-touch-kasse rounded-kachel border border-rand bg-flaeche px-3 ' +
+    'min-h-touch-kasse rounded-kachel border border-feldrand bg-flaeche px-3 ' +
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaer'
 
   return (

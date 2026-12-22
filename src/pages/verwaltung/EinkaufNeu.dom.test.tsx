@@ -1836,10 +1836,11 @@ describe('EinkaufNeu: Kassenzettel scannen', () => {
     expect(galerie.type).toBe('file')
     expect(galerie.accept).toBe('image/*')
     expect(galerie.getAttribute('capture')).toBeNull()
-    // Spez 3.73: immer nebeneinander und gleich breit, im selben Raster.
-    // jsdom misst nicht; die Breite ist am Emulator mit 360 px gemessen.
+    // Spez 3.73 und 3.106: gleich breit im selben Raster, untereinander nur,
+    // wenn grosse Schrift es verlangt. jsdom misst nicht; die Breite ist am
+    // Emulator mit 360 px gemessen.
     const raster = feld.closest('div')
-    expect(raster?.className.split(' ')).toEqual(expect.arrayContaining(['grid', 'grid-cols-2']))
+    expect(raster?.className.split(' ')).toEqual(expect.arrayContaining(['grid', 'grid-cols-paar', 'md:grid-cols-2']))
     expect(raster?.contains(galerie)).toBe(true)
     expect(screen.getByText(SATZ_FOTO)).toBeDefined()
     erster.unmount()

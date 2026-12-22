@@ -110,7 +110,7 @@ export function Wiederholungsregelfeld({
           type="time"
           // w-full: Chrome auf Android gibt type="time" sonst feste 160 px,
           // die das Strecken im Label aufheben (Spez 3.69, wie das Monatsfeld).
-          className="min-h-touch w-full min-w-0 rounded-kachel border border-rand bg-flaeche px-3"
+          className="min-h-touch w-full min-w-0 rounded-kachel border border-feldrand bg-flaeche px-3"
           value={start}
           aria-invalid={startUnlesbar || undefined}
           aria-describedby={startUnlesbar ? startFehlerId : undefined}

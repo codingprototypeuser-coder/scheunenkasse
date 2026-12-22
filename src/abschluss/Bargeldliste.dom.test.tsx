@@ -4,7 +4,7 @@ import { Bargeldliste } from './Bargeldliste'
 import type { Bargeldzeile } from './typen'
 
 // Vorschlag B (Entscheidung vom 25.11.2026): je Eintrag oben Vorgang und
-// Betrag, darunter Uhrzeit und Name, darunter die Bemerkung.
+// Betrag, darunter Datum, Uhrzeit und Name, darunter die Bemerkung.
 const ENTNAHME: Bargeldzeile = {
   id: 'g-1',
   typ: 'entnahme',
@@ -19,13 +19,13 @@ const ENTNAHME: Bargeldzeile = {
 }
 
 describe('Bargeldliste', () => {
-  it('zeigt Vorgang und Betrag in der Kopfzeile, darunter Uhrzeit und Name, darunter die Bemerkung', () => {
+  it('zeigt Vorgang und Betrag in der Kopfzeile, darunter Datum, Uhrzeit und Name, darunter die Bemerkung', () => {
     render(<Bargeldliste zeilen={[ENTNAHME]} />)
     const eintrag = screen.getByRole('listitem')
     const [kopf, zweite, dritte] = [...eintrag.children] as HTMLElement[]
     expect(within(kopf as HTMLElement).getByText('Geld entnommen · Feier')).toBeDefined()
     expect(within(kopf as HTMLElement).getByText('200,00 €')).toBeDefined()
-    expect(zweite?.textContent).toBe('19:11 · andy.rautenberg')
+    expect(zweite?.textContent).toBe('25.11., 19:11 · andy.rautenberg')
     expect(dritte?.textContent).toBe('An Brian')
   })
 
@@ -46,8 +46,8 @@ describe('Bargeldliste', () => {
       />,
     )
     const [sofort, nachtrag] = screen.getAllByRole('listitem')
-    expect(sofort?.children[1]?.textContent).toBe('19:11 · andy.rautenberg')
-    expect(nachtrag?.children[1]?.textContent).toBe('19:11 · andy.rautenberg · übergeben am 24.11.2026, 20:00 · nachgetragen')
+    expect(sofort?.children[1]?.textContent).toBe('25.11., 19:11 · andy.rautenberg')
+    expect(nachtrag?.children[1]?.textContent).toBe('25.11., 19:11 · andy.rautenberg · übergeben am 24.11.2026, 20:00 · nachgetragen')
   })
 
   it('nennt bei einer Pauschale das Datum der Feier, bei anderen Arten nicht', () => {
@@ -70,7 +70,7 @@ describe('Bargeldliste', () => {
     )
     const [pauschale, einlage] = screen.getAllByRole('listitem')
     expect(within(pauschale as HTMLElement).getByText('Pauschale für eine Feier')).toBeDefined()
-    expect(pauschale?.children[1]?.textContent).toBe('19:11 · andy.rautenberg · Feier am 06.12.2026, 18:00')
+    expect(pauschale?.children[1]?.textContent).toBe('25.11., 19:11 · andy.rautenberg · Feier am 06.12.2026, 18:00')
     expect(einlage?.children[1]?.textContent).not.toContain('Feier am')
   })
 })

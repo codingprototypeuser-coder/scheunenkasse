@@ -1364,7 +1364,7 @@ describe('Abschlussdetail', () => {
       expect(drin.getByText('300,00 €')).toBeDefined()
       // Vorschlag B (25.11.2026): dieselbe zweite Zeile wie auf der
       // Abrechnungsseite, mit Uhrzeit der Buchung (Bargeldliste.tsx).
-      expect(drin.getByText('21:00 · Anna · übergeben am 09.09.2026, 19:30')).toBeDefined()
+      expect(drin.getByText('09.09., 21:00 · Anna · übergeben am 09.09.2026, 19:30')).toBeDefined()
     })
 
     it('nennt einen gewoehnlichen Vorgang bei seinem Typ und ohne Zeitpunkt', async () => {

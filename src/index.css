@@ -68,6 +68,10 @@
      zwei Aussenwerte. */
   --color-flaeche-2:      oklch(0.978 0.012 84);
   --color-rand:           oklch(0.885 0.020 75);   /* Canvas */
+  /* Nur der Rand von Eingabefeldern und Auswahllisten (Spezifikation 3.106).
+     WCAG 1.4.11 verlangt 3:1, `rand` kommt auf 1,3:1; Trennlinien, Karten und
+     Knoepfe behalten ihn. src/index.css.test.ts rechnet nach. */
+  --color-feldrand:       oklch(0.64 0.030 65);
   --color-text:           oklch(0.26 0.030 60);    /* Canvas */
   --color-text-schwach:   oklch(0.52 0.030 60);    /* Canvas */
 
@@ -243,6 +247,18 @@
   width: 18rem;
   min-width: 100%;
   max-width: 100%;
+}
+
+/**
+ * Die Breite der vier Listen, in die jemand Zahl um Zahl eintraegt: Geld
+ * zaehlen, Inventur, Nachzaehlen und Festpreise (Spezifikation 3.106). Links
+ * der Name, rechts das Feld; am Rechner lagen rund 1000 px dazwischen, und das
+ * Auge verrutschte um eine Zeile. Dieselben 75 Zeichen wie bei Absaetzen
+ * (unten). Die Klasse gehoert an den Behaelter und nicht an die Liste, damit
+ * Summe, klebende Leiste und Knoepfe an derselben Kante enden.
+ */
+@utility max-w-zaehlliste {
+  max-inline-size: 75ch;
 }
 
 /* Dunkles Thema: Nur die Tokens werden umdefiniert, nie einzelne Komponenten.

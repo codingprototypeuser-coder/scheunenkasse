@@ -103,7 +103,7 @@ export function Teilenknopf({
           aria-label="Text zum Teilen"
           value={auftrag.text}
           rows={Math.min(8, auftrag.text.split('\n').length + 1)}
-          className="mt-2 w-full rounded-kachel border border-rand bg-flaeche p-2 text-sm text-text"
+          className="mt-2 w-full rounded-kachel border border-feldrand bg-flaeche p-2 text-sm text-text"
         />
       )}
     </div>

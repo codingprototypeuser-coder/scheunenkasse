@@ -408,7 +408,7 @@ describe('Bargeldvorgänge', () => {
     expect(drin.getByText('100,00 €')).toBeDefined()
     // Vorschlag B (25.11.2026): Uhrzeit und Name in EINER zweiten Zeile,
     // die Bemerkung darunter.
-    expect(drin.getByText('18:40 · Bernd')).toBeDefined()
+    expect(drin.getByText('09.09., 18:40 · Bernd')).toBeDefined()
     expect(drin.getByText('in den Tresor')).toBeDefined()
   })
 
@@ -423,7 +423,7 @@ describe('Bargeldvorgänge', () => {
 
     const trinkgeld = (await screen.findByText('Trinkgeld')).closest('li') as HTMLElement
     expect(trinkgeld.textContent).not.toMatch(/[–—]/)
-    expect(within(trinkgeld).getByText('18:20 · Anna')).toBeDefined()
+    expect(within(trinkgeld).getByText('09.09., 18:20 · Anna')).toBeDefined()
     // Ohne Bemerkung hat der Eintrag genau zwei Zeilen: Kopf und Uhrzeit/Name.
     expect(trinkgeld.children).toHaveLength(2)
     const feier = screen.getByText('Geld entnommen · Feier').closest('li') as HTMLElement
@@ -851,7 +851,7 @@ describe('Tresorübergabe (F-57)', () => {
 
     const zeile = (await screen.findByText('An den Tresor')).closest('li')
     const drin = within(zeile as HTMLElement)
-    expect(drin.getByText('19:30 · Anna · übergeben am 08.09.2026, 21:00 · nachgetragen')).toBeDefined()
+    expect(drin.getByText('09.09., 19:30 · Anna · übergeben am 08.09.2026, 21:00 · nachgetragen')).toBeDefined()
   })
 
   it('bucht ohne Zeitpunkt, solange das Feld unverändert ist — der Server stempelt unter der Sperre', async () => {

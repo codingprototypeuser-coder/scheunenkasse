@@ -366,7 +366,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                     // 19.09.2026) — dieselbe Familie von Fehlern wie beim
                     // Datumsfeld. Nimmt den nativen Pfeil mit, deshalb der
                     // eigene daneben.
-                    className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                    className="min-h-touch w-full appearance-none rounded-kachel border border-feldrand bg-flaeche px-3 pr-9"
                     value={filter.lieferantId ?? ''}
                     onChange={(e) => {
                       setzeFilter('lieferantId', e.target.value)
@@ -389,7 +389,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                 <span>Getränk</span>
                 <div className="relative">
                   <select
-                    className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                    className="min-h-touch w-full appearance-none rounded-kachel border border-feldrand bg-flaeche px-3 pr-9"
                     value={filter.artikelId ?? ''}
                     onChange={(e) => {
                       setzeFilter('artikelId', e.target.value)

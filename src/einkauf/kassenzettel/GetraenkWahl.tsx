@@ -86,7 +86,7 @@ function Inhalt({
           autoComplete="off"
           value={suche}
           onChange={(e) => setSuche(e.target.value)}
-          className="min-h-touch-kasse w-full rounded-kachel border border-rand bg-flaeche px-3"
+          className="min-h-touch-kasse w-full rounded-kachel border border-feldrand bg-flaeche px-3"
         />
       </label>
       {vorschlaege.length > 0 && (

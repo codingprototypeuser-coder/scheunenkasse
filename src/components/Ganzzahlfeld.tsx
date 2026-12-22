@@ -126,7 +126,7 @@ export function Ganzzahlfeld({
           // stiller Wert, den niemand getippt hat.
           autoComplete="off"
           disabled={disabled}
-          className={`min-h-touch rounded-kachel border border-rand bg-flaeche px-3 ${className}`}
+          className={`min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3 ${className}`}
           aria-invalid={fehler !== null}
           aria-describedby={beschriebenVon}
           value={wert}

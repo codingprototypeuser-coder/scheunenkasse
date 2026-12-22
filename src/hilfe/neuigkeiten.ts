@@ -35,7 +35,12 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Eingabefelder und Auswahllisten haben einen kräftigeren Rand und sind besser zu erkennen.",
+    "Am Rechner stehen beim Geldzählen, bei Inventur, „Nachzählen“ und Festpreisen Name und Feld näher zusammen.",
+    "In der Abrechnung steht bei jedem Geldeintrag auch der Tag.",
+    "Bei sehr großer Schrift ist „Scannen“ in „Einkauf erfassen“ ganz zu lesen."
+  ],
   "versionen": [
     {
       "version": "1.16.4",

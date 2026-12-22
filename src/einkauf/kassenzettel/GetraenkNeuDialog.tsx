@@ -142,7 +142,7 @@ function Formular({
       <label className="flex flex-col gap-1">
         <span>Name</span>
         <input
-          className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+          className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
           enterKeyHint="next"
           value={name}
           disabled={speichert}
@@ -153,7 +153,7 @@ function Formular({
       <label className="flex flex-col gap-1">
         <span>Größe</span>
         <input
-          className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+          className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
           enterKeyHint="next"
           value={groesse}
           disabled={speichert}
@@ -176,7 +176,7 @@ function Formular({
               select sonst an eine eigene, kleinere Hoehe als `min-h-touch`. */}
           <div className="relative">
             <select
-              className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+              className="min-h-touch w-full appearance-none rounded-kachel border border-feldrand bg-flaeche px-3 pr-9"
               value={kategorieId}
               disabled={speichert}
               onChange={(e) => setKategorieId(e.target.value)}

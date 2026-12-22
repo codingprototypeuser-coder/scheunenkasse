@@ -154,7 +154,7 @@ export function NutzerZeile({
           <div className="nur-offen relative inline-block">
             <select
               aria-label={`Rolle von ${zeile.anzeigename}`}
-              className="min-h-touch appearance-none rounded-kachel border border-rand bg-flaeche px-2 pr-8"
+              className="min-h-touch appearance-none rounded-kachel border border-feldrand bg-flaeche px-2 pr-8"
               value={zeile.rolle}
               disabled={gesperrt}
               onChange={(e) => onRolle(e.target.value as Rolle)}

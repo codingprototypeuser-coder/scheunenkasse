@@ -436,7 +436,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
             <label className="flex flex-col gap-1">
               <span>Name</span>
               <input
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
                 aria-describedby={entwurf.name.trim() === '' ? nameGrundId : undefined}
                 value={entwurf.name}
                 onChange={(e) => setEntwurf({ ...entwurf, name: e.target.value })}
@@ -446,7 +446,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
             <label className="flex flex-col gap-1">
               <span>Kontakt</span>
               <input
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                className="min-h-touch rounded-kachel border border-feldrand bg-flaeche px-3"
                 value={entwurf.kontakt}
                 onChange={(e) => setEntwurf({ ...entwurf, kontakt: e.target.value })}
               />

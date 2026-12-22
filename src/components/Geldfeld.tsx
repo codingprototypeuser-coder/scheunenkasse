@@ -181,7 +181,7 @@ export function Geldfeld({
           // Unterschied nicht allein — der Satz nennt ihn, hier steht nur, WO.
           // Gleiche Schreibweise wie in Zaehlung.tsx und EinkaufNeu.tsx.
           className={`min-h-touch rounded-kachel border bg-flaeche px-3 ${
-            markiert ? 'border-gefahr' : 'border-rand'
+            markiert ? 'border-gefahr' : 'border-feldrand'
           } ${className}`}
           // Ruling R33: Ohne diese beiden endet "Speichern" fuer eine
           // Verwalterin am Screenreader an einem still gesperrten Knopf, und

@@ -119,7 +119,7 @@ export function Datumsfeld({
         ref={feldRef}
         type={art}
         max={max ?? DATUM_MAX[art]}
-        className={`${kasse ? 'min-h-touch-kasse' : 'min-h-touch'} w-full min-w-0 appearance-none rounded-kachel border ${rot ? 'border-gefahr' : 'border-rand'} bg-flaeche px-3 pr-9 ${className}`}
+        className={`${kasse ? 'min-h-touch-kasse' : 'min-h-touch'} w-full min-w-0 appearance-none rounded-kachel border ${rot ? 'border-gefahr' : 'border-feldrand'} bg-flaeche px-3 pr-9 ${className}`}
         value={wert}
         onChange={(e) => {
           aufAenderung(e.target.value)

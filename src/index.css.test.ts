@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import css from './index.css?raw'
 
+const QUELLEN = import.meta.glob<string>(['./**/*.tsx', '!./**/*.test.tsx'], {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+})
+
 // Die Wurzelhoehe ist Quelltext, kein Layout: jsdom rechnet keine Stylesheets,
 // und Playwright kennt kein Safari, dessen Adressleiste einklappt. Geprueft
 // wird deshalb die Regel selbst — als Zusage, die niemand beim Aufraeumen
@@ -56,6 +62,17 @@ describe('Lesebreite im Seiteninhalt (index.css)', () => {
     expect(regel).not.toBeNull()
     expect(regel?.[1]?.trim()).toBe('max-inline-size: 75ch;')
   })
+
+  // Spez 3.106: Am Rechner lagen sonst rund 1000 px zwischen Name und Feld.
+  it.each([
+    './pages/Abschluss.tsx',
+    './pages/verwaltung/InventurNeu.tsx',
+    './pages/verwaltung/Zaehlung.tsx',
+    './pages/verwaltung/PreislisteDetail.tsx',
+  ])('begrenzt die Zaehlliste in %s auf dieselbe Breite', (datei) => {
+    expect(css).toMatch(/@utility max-w-zaehlliste \{\s*max-inline-size: 75ch;\s*\}/)
+    expect(QUELLEN[datei]).toMatch(/className="[^"]*\bmax-w-zaehlliste\b/)
+  })
 })
 
 // Spez 3.104: `warnung` ist in Hinweis.tsx auch Textfarbe, und die Platzhalter
@@ -87,6 +104,23 @@ describe('Kontrast von Textfarben (index.css)', () => {
     for (const flaeche of ['grund', 'flaeche', 'flaeche-2']) {
       expect(kontrast(token, flaeche), `${token} auf ${flaeche}`).toBeGreaterThanOrEqual(4.5)
     }
+  })
+
+  it('feldrand erreicht 3:1 auf allen drei Flaechen (Spez 3.106)', () => {
+    for (const flaeche of ['grund', 'flaeche', 'flaeche-2']) {
+      expect(kontrast('feldrand', flaeche), `feldrand auf ${flaeche}`).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  // Ein neues Feld, aus einem alten kopiert, fiele sonst still zurueck.
+  it('kein Eingabefeld traegt noch den Ton der Trennlinien', () => {
+    const felder = Object.entries(QUELLEN).flatMap(([datei, quelle]) =>
+      [...quelle.matchAll(/<(?:input|select|textarea)\s(?:(?!<\w)[^])*?className=("[^"]*"|\{`[^`]*`\})/g)].map(
+        (t) => ({ datei, klassen: t[1] ?? '' }),
+      ),
+    )
+    expect(felder.filter((x) => x.klassen.includes('border-feldrand')).length).toBeGreaterThan(40)
+    expect(felder.filter((x) => /(?<![\w-])border-rand\b/.test(x.klassen))).toEqual([])
   })
 
   it('gibt Platzhaltern die Farbe text-schwach', () => {

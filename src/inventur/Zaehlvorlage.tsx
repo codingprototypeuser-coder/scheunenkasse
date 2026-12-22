@@ -147,7 +147,7 @@ export function Zaehlvorlage({
                       aria-describedby={beschreibung}
                       onChange={(e) => onEingabe(z.artikelId, e.target.value)}
                       className={`min-h-touch w-16 rounded-kachel border bg-flaeche px-3 text-right font-zahl tabular-nums ${
-                        unlesbar ? 'border-gefahr' : 'border-rand'
+                        unlesbar ? 'border-gefahr' : 'border-feldrand'
                       }`}
                     />
                   </label>

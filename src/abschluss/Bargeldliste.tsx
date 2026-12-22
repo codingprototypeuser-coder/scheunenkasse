@@ -1,5 +1,5 @@
 import { Betrag } from '../components/Betrag'
-import { formatiereUhrzeit, formatiereZeitpunkt } from '../lib/datetime'
+import { formatiereDatum, formatiereUhrzeit, formatiereZeitpunkt } from '../lib/datetime'
 import { bargeldbeschriftung, FEIER_MARKE, TRESOR_MARKE } from './saetze'
 import type { Bargeldzeile } from './typen'
 
@@ -8,11 +8,13 @@ import type { Bargeldzeile } from './typen'
  * Kontoauszug (Entscheidung des Projektinhabers vom 25.11.2026, Vorschlag B):
  *
  *   Geld entnommen · Feier            200,00 €
- *   19:11 · andy.rautenberg
+ *   25.11., 19:11 · andy.rautenberg
  *   An Brian
  *
- * Oben der Vorgang links und der Betrag rechts, darunter klein Uhrzeit und
- * Name, darunter die Bemerkung. Bis hierher war die Zeile eine fliessende
+ * Oben der Vorgang links und der Betrag rechts, darunter klein Datum, Uhrzeit
+ * und Name, darunter die Bemerkung. Der Tag steht seit 3.106 dabei: Ein
+ * Zeitraum kann Wochen umfassen, und „21:18“ sagte nicht, an welchem Abend.
+ * Ohne Jahr, das nennt der Kopf der Abrechnung. Bis hierher war die Zeile eine fliessende
  * Reihe mit flex-wrap; je nach Laenge von Vorgang und Name rutschten Betrag
  * und Uhrzeit an eine andere Stelle, und nichts stand untereinander.
  *
@@ -38,7 +40,8 @@ export function Bargeldliste({ zeilen, laedtNach = false }: { zeilen: Bargeldzei
     <ul aria-busy={laedtNach || undefined} className="flex flex-col">
       {zeilen.map((zeile) => {
         const zweiteZeile = [
-          formatiereUhrzeit(zeile.gebuchtAm),
+          // Die ersten sechs Zeichen von „25.11.2026“ sind Tag und Monat.
+          `${formatiereDatum(zeile.gebuchtAm).slice(0, 6)}, ${formatiereUhrzeit(zeile.gebuchtAm)}`,
           zeile.person,
           zeile.feierAm !== null ? `${FEIER_MARKE} ${formatiereZeitpunkt(zeile.feierAm)}` : null,
           zeile.uebergebenAm !== null && zeile.uebergebenAm !== zeile.gebuchtAm
