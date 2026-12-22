@@ -685,8 +685,8 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                   <div className="flex items-center gap-3">
                     {/* Beschriftung je Zeile, sonst hat ein Screenreader
                         zwanzig namenlose Zahlenfelder. */}
-                    <label className="flex flex-1 items-center justify-between gap-3">
-                      <span><Getraenkename bezeichnung={z.zeile.bezeichnung} groesse={z.zeile.groesse} /></span>
+                    <label className="flex min-w-0 flex-1 items-center justify-between gap-3">
+                      <span className="min-w-0 hyphens-auto break-words"><Getraenkename bezeichnung={z.zeile.bezeichnung} groesse={z.zeile.groesse} /></span>
                       <input
                         // EIN TEXTFELD mit Ziffern-Tastatur (Ruling R99): Ein
                         // Zahlenfeld machte aus einer Zwischeneingabe wie "2."

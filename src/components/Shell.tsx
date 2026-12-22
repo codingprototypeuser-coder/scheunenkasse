@@ -259,7 +259,9 @@ export function Shell({ breit = false }: { breit?: boolean }) {
           Escape wie fuer den Zeiger. Ein Escape auf einer Seite oder im
           Rueckfrage-Dialog trifft ihn nicht. */}
       <div ref={bereichRef} onKeyDown={beiTaste}>
-        <header className="flex items-center justify-between gap-4 border-b border-rand bg-flaeche-2 px-4 py-3 max-sm:gap-2">
+        {/* `flex-wrap`: Bei grosser Schrift rutscht „Abmelden“ unter den Namen,
+            statt aus dem Bild zu laufen (Spez 3.101). */}
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-rand bg-flaeche-2 px-4 py-3 max-sm:gap-2">
           {/* LINKS und nicht rechts (Nutzerentscheidung vom 18.09.2026, kehrt
               R7 des Entwurfs um): Oben links ist die Stelle, an der Leute ein
               Menue suchen — Konvention schlaegt hier die Fokusordnung.
@@ -287,7 +289,7 @@ export function Shell({ breit = false }: { breit?: boolean }) {
               gleich, es entsteht also kein zweiter Name neben dem
               sichtbaren. Bei 320 px fehlten danach noch 7 px (gemessen am
               22.12.2026); die engeren Abstaende unter sm geben 12 her. */}
-          <div className="flex items-center gap-3 max-sm:gap-2">
+          <div className="flex min-w-0 items-center gap-3 max-sm:gap-2">
             <Aufklappknopf
               ref={knopfRef}
               offen={menueOffen}
@@ -302,10 +304,10 @@ export function Shell({ breit = false }: { breit?: boolean }) {
             >
               <span className="hidden sm:inline">Menü</span>
             </Aufklappknopf>
-            <h1 className="text-lg font-semibold tracking-tight">Scheunenkasse</h1>
+            <h1 className="min-w-0 text-lg font-semibold tracking-tight wrap-anywhere">Scheunenkasse</h1>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-3">
             {/* Der Name ist auf schmalen Geraeten weg, die Schaltflaeche nie —
                 Abmelden muss laut F-04 jederzeit moeglich sein. Und sie bleibt
                 ein Knopf MIT WORT: Sie ist der eine Weg, den F-04 jederzeit
