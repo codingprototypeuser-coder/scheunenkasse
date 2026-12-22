@@ -6,7 +6,7 @@ import { ladeKategorien, loescheKategorie, speichereKategorie } from '../../data
 import type { Kategorie } from '../../data/kategorie'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
-import { pruefeZeilenschalter } from '../../test/zeilenschalter'
+import { pruefeZeilenschalter, telefonrollen } from '../../test/zeilenschalter'
 
 /**
  * Geprueft wird die SEITE, nicht PostgREST: Das Datenmodul ist ersetzt und
@@ -1105,5 +1105,11 @@ describe('Kategorien — kompakte Zeile am Telefon (Spez 3.99)', () => {
   it('klappt je Zeile Einzelheiten und Knöpfe auf', async () => {
     await baueMitListe([BIER, { ...BIER, id: 'k2', bezeichnung: 'Wein' }])
     pruefeZeilenschalter(2)
+  })
+  it('zeigt „Aktiv: Nein“ und die Sortierung auch zugeklappt', async () => {
+    await baueMitListe([BIER, WEIN])
+    const rollen = (name: string) => telefonrollen(screen.getByRole('cell', { name }).closest('tr'))
+    expect(rollen('Bier')).toEqual(['Bezeichnung', 'Sortierung unter benannt', 'Aktiv mehr', 'Aktionen'])
+    expect(rollen('Wein')).toEqual(['Bezeichnung', 'Sortierung unter benannt', 'Aktiv unter benannt', 'Aktionen'])
   })
 })

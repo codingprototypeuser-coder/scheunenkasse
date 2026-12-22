@@ -6,7 +6,7 @@ import { formatiereZeitpunkt } from '../lib/datetime'
 import { Bonliste } from './Bonliste'
 import type { Bonposition, Bonzeile, Gegenbonhinweis } from './typen'
 import { artikelZelle } from './zeilenzustand'
-import { pruefeZeilenschalter } from '../test/zeilenschalter'
+import { pruefeZeilenschalter, telefonrollen } from '../test/zeilenschalter'
 
 /**
  * Geprueft wird der Baustein, nicht die Seite: Die Zeilen kommen als Prop
@@ -236,6 +236,23 @@ describe('Bonliste', () => {
     pruefeZeilenschalter(2)
     const gegenbon = [...document.querySelectorAll('tbody tr')].at(-1)
     expect(gegenbon?.hasAttribute('data-offen')).toBe(false)
+  })
+
+  it('zeigt zugeklappt Nummer, Summe, Zeit, Getränke und Zustand (Spez 3.99)', () => {
+    baue({ zeilen: [BON_47, BON_GEGENBON] })
+    for (const zeile of document.querySelectorAll('tbody tr')) {
+      expect(telefonrollen(zeile)).toEqual([
+        'Nummer', 'Zeit unter', 'Summe wert', 'Getränke unter', 'Zustand unter', 'Aktionen',
+      ])
+    }
+  })
+
+  it('fordert nur am Telefon zum Antippen auf und nur, solange etwas zurückzunehmen ist (Spez 3.99)', () => {
+    const { unmount } = baue()
+    expect(screen.getByText('Bon antippen, um ihn zurückzunehmen.').classList.contains('md:hidden')).toBe(true)
+    unmount()
+    baue({ zeilen: [BON_GEGENBON] })
+    expect(screen.queryByText('Bon antippen, um ihn zurückzunehmen.')).toBeNull()
   })
 
   it('fordert niemanden zum Antippen auf, der nichts zurücknehmen darf (Spez 3.99)', () => {

@@ -6,7 +6,7 @@ import { ladeLieferanten, loescheLieferant, speichereLieferant } from '../../dat
 import type { Lieferant } from '../../data/lieferant'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
-import { pruefeZeilenschalter } from '../../test/zeilenschalter'
+import { pruefeZeilenschalter, telefonrollen } from '../../test/zeilenschalter'
 
 /**
  * Dieselben Faelle in derselben Reihenfolge wie
@@ -867,5 +867,11 @@ describe('Lieferanten — kompakte Zeile am Telefon (Spez 3.99)', () => {
   it('klappt je Zeile Einzelheiten und Knöpfe auf', async () => {
     await baueMitListe([HUBER, { ...HUBER, id: 'l2', name: 'Aldi' }])
     pruefeZeilenschalter(2)
+  })
+  it('zeigt „Aktiv: Nein“ und „Kontakt: keine Angabe“ auch zugeklappt', async () => {
+    await baueMitListe([HUBER, MUELLER])
+    const rollen = (name: string) => telefonrollen(screen.getByRole('cell', { name }).closest('tr'))
+    expect(rollen('Getränke Huber')).toEqual(['Name', 'Kontakt unter', 'Aktiv mehr', 'Aktionen'])
+    expect(rollen('Müller Obst')).toEqual(['Name', 'Kontakt unter benannt', 'Aktiv unter benannt', 'Aktionen'])
   })
 })

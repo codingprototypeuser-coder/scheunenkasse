@@ -30,7 +30,7 @@ import {
 } from '../../nutzer/mailstand'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
-import { pruefeZeilenschalter } from '../../test/zeilenschalter'
+import { pruefeZeilenschalter, telefonrollen } from '../../test/zeilenschalter'
 
 /**
  * Aufbau wie Lieferanten.dom.test.tsx: ersetztes Datenmodul, Client als
@@ -1658,6 +1658,20 @@ describe('Nutzer — kompakte Zeile am Telefon (Spez 3.99)', () => {
     await baue()
     const auswahl = within(screen.getByRole('row', { name: /Bernd/ })).getByRole('combobox')
     expect(auswahl.closest('.nur-offen')).not.toBeNull()
-    expect(auswahl.closest('td')?.querySelector('.nur-zu')?.textContent).toBe('Benutzer')
+    const wort = auswahl.closest('td')?.querySelector('.nur-zu')
+    expect(wort?.textContent).toBe('Benutzer')
+    // Ab 48rem steht nur das Feld da.
+    expect(wort?.classList.contains('md:hidden')).toBe(true)
+  })
+
+  it('zeigt „Deaktiviert“ auch zugeklappt, „Aktiv“ erst nach dem Tipp', async () => {
+    vi.mocked(ladeNutzer).mockResolvedValue([ICH, BERND, { ...BESTAETIGT, aktiv: false }])
+    await baue()
+    const rollen = (name: RegExp) => telefonrollen(screen.getByRole('row', { name }))
+    const zellen = (status: string) => [
+      'Anzeigename', 'Anmeldename unter', 'E-Mail mehr', 'Rolle wert', status, 'Letzte Anmeldung mehr', 'Mails mehr', 'Aktionen',
+    ]
+    expect(rollen(/Bernd/)).toEqual(zellen('Status mehr'))
+    expect(rollen(/Dora/)).toEqual(zellen('Status unter'))
   })
 })

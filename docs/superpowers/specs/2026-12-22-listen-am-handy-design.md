@@ -12,8 +12,8 @@ Gemessen am 22.12.2026 in dev, 390 × 844, Chromium, Höhe je Eintrag:
 | --- | --- | --- |
 | Bons | 238 bis 306 px | 88 px |
 | Getränke | 382 bis 403 px | 67 px |
-| Einkaufsliste | 266 px | 132 px |
-| Nutzer | 342 bis 706 px | 78 bis 99 px |
+| Einkaufsliste | 266 px | 153 px |
+| Nutzer | 342 bis 706 px | 66 bis 87 px |
 | Gruppen, Geschäfte | Karte mit zwei Knöpfen | 66 px |
 
 „Einkauf“ lief bei 320 px um 26 px über, „Gelöschte Einträge“ um 65 px.

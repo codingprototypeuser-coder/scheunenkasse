@@ -13,7 +13,7 @@ import {
 } from '../../data/preisliste'
 import { AppError } from '../../lib/errors'
 import { geraetezeitJetzt } from '../../lib/datetime'
-import { pruefeZeilenschalter } from '../../test/zeilenschalter'
+import { pruefeZeilenschalter, telefonrollen } from '../../test/zeilenschalter'
 
 /**
  * Geprueft wird die SEITE, nicht PostgREST: Das Datenmodul ist ersetzt: seine
@@ -678,6 +678,33 @@ describe('Preislisten', () => {
       expect(screen.getByText('Weinfest: beendet von Ben am 17.07.2026 um 19:30')).toBeDefined()
     })
 
+    /** So viele Eintraege, der erste am 01.07.2026, der juengste zuletzt. */
+    function eingeschaltet(anzahl: number) {
+      vi.mocked(ladeUebersteuerungen).mockResolvedValue(Array.from({ length: anzahl }, (_, i) => ({
+        id: `u${i}`, preislisteId: 's1', bezeichnung: `Fest ${i + 1}`, giltAb: `2026-07-0${i + 1}T16:00:00Z`,
+        giltBis: `2026-07-0${i + 1}T21:00:00Z`, erstelltAm: `2026-07-0${i + 1}T15:59:00Z`,
+      })))
+    }
+    const feste = () => screen.getAllByText(/^Fest \d: /).map((e) => e.textContent?.split(':')[0])
+
+    it('zeigt unter „Eingeschaltet“ die fünf neuesten und auf Wunsch alle (Spez 3.99)', async () => {
+      eingeschaltet(7)
+      await baue()
+      const neueste = ['Fest 7', 'Fest 6', 'Fest 5', 'Fest 4', 'Fest 3']
+      expect(feste()).toEqual(neueste)
+      fireEvent.click(screen.getByRole('button', { name: 'Alle 7 zeigen' }))
+      expect(feste()).toEqual([...neueste, 'Fest 2', 'Fest 1'])
+      fireEvent.click(screen.getByRole('button', { name: 'Nur die neuesten zeigen' }))
+      expect(feste()).toEqual(neueste)
+    })
+
+    it('bietet bei fünf Einträgen kein „Alle zeigen“ an (Spez 3.99)', async () => {
+      eingeschaltet(5)
+      await baue()
+      expect(feste()).toHaveLength(5)
+      expect(screen.queryByRole('button', { name: /^Alle/ })).toBeNull()
+    })
+
     it('zeigt im Verlauf den Namen beim Einschalten, nicht den von heute', async () => {
       // s1 heisst heute „Sommerfest“ (LISTEN oben); eingeschaltet wurde sie
       // als „Sommerfest 2025“ (Handabnahme 25.11.2026, Befund B-1).
@@ -735,6 +762,9 @@ describe('Preislisten', () => {
       await baue()
       fireEvent.click(screen.getByRole('button', { name: 'Ausgeblendete anzeigen' }))
       pruefeZeilenschalter(3)
+      for (const zeile of document.querySelectorAll('table.kompaktliste tbody tr')) {
+        expect(telefonrollen(zeile)).toEqual(['Bezeichnung', 'Gültigkeit unter', 'Aktionen'])
+      }
     })
 
     it('zeigt vor jedem wiederkehrenden Knopf sein Symbol', async () => {

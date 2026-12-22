@@ -26,8 +26,25 @@ export function pruefeZeilenschalter(anzahl: number): void {
     fireEvent.click(s)
     expect(zeile.dataset.offen).toBe('false')
   }
+  // Mehrere zugleich: Ein Tipp schliesst nie eine andere Zeile.
+  for (const s of schalter) fireEvent.click(s)
+  expect(schalter.map((s) => s.closest('tr')!.dataset.offen)).toEqual(schalter.map(() => 'true'))
+  for (const s of schalter) fireEvent.click(s)
+  // Ab 48rem gibt es keinen Pfeil.
+  expect(schalter.every((s) => s.classList.contains('md:hidden'))).toBe(true)
   for (const zeile of document.querySelectorAll('table.kompaktliste tbody tr')) {
     const zelle = zeile.querySelector('td[data-label="Aktionen"]')
     if (zelle !== null && zelle.childElementCount > 0) expect(zeile.querySelector('.aufklappen')).not.toBeNull()
   }
+}
+
+/**
+ * Was jede Zelle einer Zeile am Telefon ist, in der Sprache von index.css:
+ * „Aktiv unter benannt“ steht auch zugeklappt da, „Aktiv mehr“ erst offen.
+ */
+export function telefonrollen(zeile: Element | null | undefined): string[] {
+  expect(zeile?.closest('table.kompaktliste')).toBeTruthy()
+  return [...zeile!.querySelectorAll('td')].map((zelle) =>
+    [zelle.dataset.label, ...['wert', 'unter', 'benannt', 'mehr'].filter((k) => zelle.classList.contains(k))].join(' '),
+  )
 }

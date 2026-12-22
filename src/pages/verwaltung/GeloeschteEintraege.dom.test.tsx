@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../lib/errors'
 import type { GeloeschterEintrag } from '../../lib/loeschen'
 import type { Kassenclient } from '../../lib/supabase'
+import { telefonrollen } from '../../test/zeilenschalter'
 import { GeloeschteEintraege } from './GeloeschteEintraege'
 
 vi.mock('../../data/loeschen')
@@ -87,6 +88,19 @@ describe('GeloeschteEintraege', () => {
     expect(zweite.getByText('Inventur vom 01.12.2026')).toBeDefined()
     expect(zweite.getByText('Probelauf')).toBeDefined()
     expect(zweite.getByText('Bernd Boss')).toBeDefined()
+  })
+
+  it('zeigt am Telefon alles in einer kurzen Zeile, ohne Aufklappen (Spez 3.99)', async () => {
+    vi.mocked(ladeGeloeschteEintraege).mockResolvedValue(EINTRAEGE)
+    baue()
+
+    await waitFor(() => screen.getByRole('table'))
+    for (const zeile of screen.getAllByRole('row').slice(1)) {
+      expect(telefonrollen(zeile)).toEqual(['Gelöscht am', 'Eintrag unter', 'Von unter benannt'])
+      expect(zeile.hasAttribute('data-offen')).toBe(false)
+      // `display: grid` naehme den Zellen sonst ihre Rolle, siehe Bonliste.tsx.
+      for (const zelle of zeile.querySelectorAll('td')) expect(zelle.getAttribute('role')).toBe('cell')
+    }
   })
 
   it('sagt unter der Tabelle, dass nur die neuesten 100 Einträge gezeigt werden, wenn es 100 sind', async () => {

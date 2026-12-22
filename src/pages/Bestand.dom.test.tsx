@@ -15,6 +15,7 @@ import { AppError } from '../lib/errors'
 import { neueKennung } from '../lib/kennung'
 import type { Kassenclient } from '../lib/supabase'
 import { getraenkename } from '../test/getraenkename'
+import { telefonrollen } from '../test/zeilenschalter'
 
 /**
  * Geprueft wird die SEITE, nicht PostgREST: Das Datenmodul ist ersetzt und
@@ -825,6 +826,30 @@ describe('Bestellvorschlag (F-24)', () => {
     ])
     // Jede Menge in Einzelflaschen sagt "Stück"; die Kaesten stehen ohne.
     expect(screen.getByText('13 Stück')).toBeDefined()
+  })
+
+  it('zeigt am Telefon „Kaufen: 4“ oben rechts und alles Übrige ohne Aufklappen (Spez 3.99)', async () => {
+    const pils = {
+      artikelId: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', bestand: 13,
+      mindestbestand: 20, zielbestand: 100, gebindeGroesse: 24,
+      stammdatenGepflegt: true as const, bestellmengeGebinde: 4, glaeserJeFlasche: 1,
+    }
+    vi.mocked(ladeBestellvorschlag).mockResolvedValue([
+      pils,
+      { ...pils, artikelId: 'a2', bezeichnung: 'Goldkrone', gebindeGroesse: 1, glaeserJeFlasche: 16 },
+      { ...pils, artikelId: 'a3', bezeichnung: 'Saft', zielbestand: 0, stammdatenGepflegt: false, bestellmengeGebinde: null },
+    ])
+    await baueMitBestand([KAFFEE], 'verwalter')
+    fireEvent.click(screen.getByRole('button', { name: /einkaufsliste/i }))
+    await screen.findByText('Auffüllen auf fehlt')
+    const zeilen = screen.getAllByRole('row').slice(1)
+    const zahlen = ['Getränk', 'Bestand unter benannt', 'Nachbestellen ab (Stück) unter benannt', 'Auffüllen auf (Stück) unter benannt']
+    const kaesten = [...zahlen, 'Flaschen je Kasten oder Karton unter benannt', 'Kaufen (Kästen oder Kartons) wert']
+    expect(zeilen.map(telefonrollen)).toEqual([
+      kaesten, [...zahlen, 'Gläser je Flasche unter', 'Kaufen (Flaschen) wert'], kaesten,
+    ])
+    expect(zeilen.map((z) => z.querySelector<HTMLElement>('.wert')?.dataset.kurz)).toEqual(['Kaufen', 'Kaufen', undefined])
+    expect(zeilen.some((z) => z.hasAttribute('data-offen'))).toBe(false)
   })
 
   it('nennt fehlende Stammdaten beim Namen statt eine Zahl zu erfinden', async () => {

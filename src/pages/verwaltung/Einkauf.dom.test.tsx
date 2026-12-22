@@ -379,6 +379,49 @@ describe('Einkauf: Filter am Telefon (Spez 3.99)', () => {
     fireEvent.click(schalter)
     expect(schalter.getAttribute('aria-expanded')).toBe('true')
     expect(felder.classList.contains('hidden')).toBe(false)
+    // Ab 48rem stehen die Felder immer da, Satz und Schalter nie.
+    expect(schalter.parentElement?.classList.contains('md:hidden')).toBe(true)
+  })
+
+  it('nennt neben „Filter“, was die Liste zeigt, erst nach „Filtern“', async () => {
+    await baueMitListe()
+    const satz = () => screen.getByRole('button', { name: 'Filter' }).parentElement?.querySelector('p')?.textContent
+    const setze = (feld: RegExp, value: string) => fireEvent.change(screen.getByLabelText(feld), { target: { value } })
+    const filtern = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Filtern' }))
+      await waitFor(() => expect(screen.queryByText(/neu geladen/)).toBeNull())
+    }
+    const vorher = satz()
+    setze(/von/i, '2026-09-01')
+    setze(/bis/i, '2026-09-30')
+    setze(/geschäft/i, 'l1')
+    setze(/getränk/i, 'a1')
+    expect(satz()).toBe(vorher)
+    await filtern()
+    expect(satz()).toBe('01.09.2026 bis 30.09.2026 Getränke Müller Pils 0,5 l')
+
+    setze(/bis/i, '')
+    setze(/geschäft/i, '')
+    setze(/getränk/i, '')
+    await filtern()
+    expect(satz()).toBe('ab 01.09.2026')
+
+    setze(/von/i, '')
+    setze(/bis/i, '2026-09-30')
+    await filtern()
+    expect(satz()).toBe('bis 30.09.2026')
+
+    setze(/bis/i, '')
+    await filtern()
+    expect(satz()).toBe('Alle Einkäufe')
+  })
+
+  it('lässt bei 320 px die Spalte „Positionen“ in Kopf und Zeile zugleich weg', async () => {
+    await baueMitListe()
+    const spalten = [...screen.getByRole('table').querySelectorAll('tr')].map((zeile) =>
+      [...zeile.children].map((zelle) => zelle.classList.contains('max-[22.4rem]:hidden')),
+    )
+    expect(spalten).toEqual([[false, false, true, false], [false, false, true, false]])
   })
 })
 
@@ -393,6 +436,8 @@ describe('Einkauf: halbes Datum im Filter (Spez 3.55)', () => {
     const satz = screen.getByRole('alert')
     expect(satz.textContent).toBe('„Bis“ ist kein vollständiges Datum. Bitte Tag, Monat und ein vierstelliges Jahr eintragen.')
     expect(bis.getAttribute('aria-invalid')).toBe('true')
+    // Auch bei zugeklapptem Filter am Telefon (Spez 3.99).
+    expect(satz.parentElement?.classList.contains('hidden')).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Filtern' }))
     await act(async () => {})
     expect(vi.mocked(ladeLieferungen).mock.calls.length).toBe(aufrufe)

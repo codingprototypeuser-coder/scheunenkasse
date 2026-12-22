@@ -17,7 +17,7 @@ import type { Kategorie } from '../../data/kategorie'
 import { AppError, zuAppError } from '../../lib/errors'
 import { formatCent } from '../../lib/money'
 import type { Kassenclient } from '../../lib/supabase'
-import { pruefeZeilenschalter } from '../../test/zeilenschalter'
+import { pruefeZeilenschalter, telefonrollen } from '../../test/zeilenschalter'
 
 /**
  * Geprueft wird die SEITE, nicht PostgREST: Die beiden Datenmodule sind
@@ -3665,9 +3665,31 @@ describe('Artikel — Pfand am Getränk (Spezifikation 3.79)', () => {
     it('zeigt am Telefon je Zeile Name, Größe und Preis und klappt den Rest auf (Spez 3.99)', async () => {
       await baueMitListe(GETRAENKE)
       pruefeZeilenschalter(GETRAENKE.length)
-      const zellen = [...screen.getByRole('cell', { name: 'Cola' }).closest('tr')!.querySelectorAll('td')]
-      const zu = zellen.filter((z) => !z.classList.contains('mehr')).map((z) => z.dataset.label)
-      expect(zu).toEqual(['Bezeichnung', 'Größe', 'Normaler Preis', 'Aktionen'])
+      expect(telefonrollen(screen.getByRole('cell', { name: 'Cola' }).closest('tr'))).toEqual([
+        'Bezeichnung', 'Größe unter', 'Gruppe mehr', 'Normaler Preis wert', 'Einkaufspreis mehr',
+        'Nachbestellen ab (Stück) mehr', 'Aktiv mehr', 'Aktionen',
+      ])
+    })
+
+    it('zeigt „Aktiv: Nein“ am Telefon auch zugeklappt (Spez 3.99)', async () => {
+      await baueMitListe([RIESLING])
+      expect(telefonrollen(screen.getByRole('cell', { name: 'Riesling' }).closest('tr'))).toContain('Aktiv unter benannt')
+    })
+
+    it('stellt die Auswahlpunkte am Telefon in Schaltflächen und Größe neben Gruppe (Spez 3.99)', async () => {
+      baue()
+      await oeffneAnlegen()
+      const punkte = screen.getAllByRole('radio')
+      // Verkauft als 2, Pfand je Flasche und je Kasten mit allen Betraegen.
+      expect(punkte.length).toBeGreaterThan(6)
+      for (const punkt of punkte) {
+        const flaeche = punkt.closest('label')!
+        expect(flaeche.classList.contains('max-md:border')).toBe(true)
+        expect(flaeche.parentElement!.classList.contains('max-md:flex-row')).toBe(true)
+      }
+      const paar = screen.getByLabelText('Größe').closest('label')!.parentElement!
+      expect(paar.classList.contains('max-md:grid')).toBe(true)
+      expect(paar.contains(screen.getByRole('combobox', { name: 'Gruppe' }))).toBe(true)
     })
   })
 })
