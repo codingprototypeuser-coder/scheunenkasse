@@ -1738,13 +1738,33 @@ describe('Bestand: Fehlendes zuerst (Spezifikation 3.95)', () => {
   })
 
   it('sortiert neu, wenn die Liste nach einem Ladefehler zurueckkommt', async () => {
+    // Ueber den Bruch und nicht ueber „Neu laden“: Dessen gemerkter Wunsch
+    // sortierte sonst auch ohne das Verwerfen der alten Reihenfolge.
+    vi.mocked(trageBruchEin).mockResolvedValue({ bereitsGebucht: false } as never)
     await baueMitBestand([KAFFEE, PILS])
     vi.mocked(ladeBestand).mockRejectedValueOnce(new AppError('Keine Verbindung.', { klasse: 'netz' }))
-    neuLaden()
+    await trageBruchFuer('Kaffee')
     const erneut = await screen.findByRole('button', { name: 'Erneut versuchen' })
     vi.mocked(ladeBestand).mockResolvedValue([zeile(KAFFEE, -1), PILS])
     fireEvent.click(erneut)
     await waitFor(() => expect(gezeigteArtikel()).toEqual(['Kaffee', 'Pils 0,5 l']))
+  })
+
+  it('sortiert nach „Neu laden“ waehrend der ersten Ladung nach deren vorgemerkter Antwort', async () => {
+    let antworte: (z: BestandZeile[]) => void = () => {}
+    vi.mocked(ladeBestand).mockReturnValueOnce(new Promise((r) => (antworte = r)))
+    vi.mocked(ladeBestand).mockResolvedValue([zeile(KAFFEE, -1), PILS])
+    baue()
+    fireEvent.click(await screen.findByRole('button', { name: 'Neu laden' }))
+    await act(async () => antworte([KAFFEE, PILS]))
+    await waitFor(() => expect(gezeigteArtikel()).toEqual(['Kaffee', 'Pils 0,5 l']))
+  })
+
+  it('schreibt unter null im Bruch-Dialog dasselbe Minuszeichen wie in der Liste', async () => {
+    await baueMitBestand([ROTWEIN])
+    fireEvent.click(screen.getByRole('button', { name: 'Rotwein 0,2 l: Bruch eintragen' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.textContent).toContain('Gerade da: −1 Stück')
   })
 
   it('nennt an drei Filtern die Zahl ihrer Zeilen, live, und an der Einkaufsliste keine', async () => {

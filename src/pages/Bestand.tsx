@@ -309,7 +309,7 @@ function BruchDialog({
           </Hinweis>
         )}
 
-        <p>Gerade da: {zeile.menge} Stück</p>
+        <p>Gerade da: {mitMinus(zeile.menge)} Stück</p>
 
         <Ganzzahlfeld
           beschriftung="Wie viele Stück?"
@@ -469,7 +469,9 @@ export function Bestand({ client }: { client: Kassenclient }) {
     if (reihenfolge !== null) setReihenfolge(null)
   } else if (reihenfolge === null || (sortieren && !zustand.laedtNach)) {
     setReihenfolge(bestimmeReihenfolge(zustand.daten))
-    setSortieren(false)
+    // Kam der Tipp schon waehrend der ersten Ladung, steht seine eigene
+    // Antwort noch aus; erst sie loest den Wunsch ein.
+    if (!zustand.laedtNach) setSortieren(false)
   }
 
   // Welche Zeilen am Telefon aufgeklappt sind. In der Seite und nicht in der

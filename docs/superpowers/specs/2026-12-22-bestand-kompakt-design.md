@@ -88,7 +88,8 @@ anders, so wie es die Karten heute tun; eine zweite Liste entsteht nicht.
 - Offen bleibt offen, bis man die Seite verlässt, auch nach dem Bruch-Dialog,
   einem Filterwechsel und „Neu laden“.
 - Über der Liste steht am Telefon „Getränk antippen, um Bruch einzutragen.“ Der
-  Knopf ist zugeklappt nicht zu sehen, und der Pfeil allein verrät ihn nicht.
+  Knopf ist zugeklappt nicht zu sehen, und der Pfeil allein verrät ihn nicht. Steht der Hinweis aus
+  „Schnell“ da (Abschnitt 5), entfällt der Satz.
 
 ### 3. Fehlendes zuerst (alle Breiten)
 

@@ -540,6 +540,12 @@ input[type="month"]::-webkit-calendar-picker-indicator {
     padding: 0.5rem 0 0.75rem;
   }
 
+  /* Sonst deckte der offene Teil der Zeile darueber die Oberkante des
+     Fokusrahmens zu. */
+  .kartenliste.bestandsliste tr:focus-within {
+    z-index: 1;
+  }
+
   /* Der Balken: Der Strich steht immer an derselben Stelle, bei 40 %. */
   .bestandsliste .balken {
     position: relative;
