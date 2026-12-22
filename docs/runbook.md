@@ -2097,6 +2097,22 @@ reaktivieren, dauert knapp vier Minuten (am 16.09.2026 an dev gemessen: 209 und
 ein Admin **mit seinem 2FA-Geraet vor Ort** sein — das ist der Grund, warum das
 in der Checkliste steht und nicht erst im Notfall bedacht wird.
 
+**„Smoke nach Deploy“ ist rot, alle vier Tests mit Zeitüberschreitung.**
+Dann hat der GitHub-Runner den Server nicht erreicht. Das kam am 20.12. und
+zweimal am 22.12.2026 vor, Ursache offen. Beim dritten Mal ist belegt, dass der
+Server lief und von außen erreichbar war.
+
+1. `SCHEUNENKASSE_URL=https://kasse.opulo.de npm run e2e` am eigenen Rechner.
+   Auch rot: Der Server oder die App ist gestört.
+2. Lokal grün: im roten Lauf den Schritt „Verbindungsdaten bei Fehlschlag“
+   lesen, **vor** einer Wiederholung (danach nur noch unter „Attempt 1“). Er
+   nennt Zeit, Adresse des Runners, DNS, HTTPS und Port 80. Kommt schon bei TCP
+   keine Verbindung zustande, liegt es am Netzweg oder an einem Filter davor;
+   steht TCP und fehlt TLS oder die Antwort, eher am Proxy.
+3. Am Server nach Adresse und Uhrzeit suchen (UTC). Steht sie nirgends, kam
+   nichts an: mit beidem bei Hostinger nach einem Netzfilter fragen.
+4. Den Lauf wiederholen, meist genügt ein anderer Runner.
+
 **Ein Bon steht mit „Keine Antwort vom Server“ da.**
 Einen Puffer gibt es nicht (Spezifikation N-05, Ergänzung 3.13): Der Bon liegt
 nur im Bildschirm dieses Geräts. Die Seite nicht neu laden und nicht über den

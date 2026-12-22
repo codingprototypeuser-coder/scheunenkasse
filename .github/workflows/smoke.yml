@@ -26,7 +26,10 @@ concurrency:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 15 statt 10: Ist die Seite nicht erreichbar, braucht der Rauchtest mit
+    # allen Wiederholungen allein 7 Minuten. Gemessen am 22.12.2026: 9:48 min
+    # bis zum roten Ende, die Verbindungsdaten unten kaemen nicht mehr dran.
+    timeout-minutes: 15
     env:
       # Ueber env: gesetzt und von der Shell expandiert, NICHT per ${{ }} in ein
       # run-Skript interpoliert. Das ist die Hausregel gegen Secrets in
@@ -62,6 +65,36 @@ jobs:
 
       - name: Rauchtest
         run: npx playwright test
+
+      # Dreimal (20.12. und zweimal am 22.12.2026) bekam ein einzelner Runner
+      # minutenlang keine Antwort, und der naechste Runner kam durch. Beim
+      # dritten Mal lief der Server nachweislich. Diese Angaben trennen die Faelle: Mit Adresse und
+      # Uhrzeit laesst sich am Server und bei Hostinger nachsehen (Runbook,
+      # Abschnitt 4). Nur Auskunft: Der Schritt aendert am Ergebnis nichts.
+      # Kein traceroute: Gemessen am 22.12.2026 blieb es auf dem Runner bis zum
+      # Ziel leer, obwohl der Server antwortete, und saehe nach Ausfall aus.
+      - name: Verbindungsdaten bei Fehlschlag
+        if: failure()
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          set +e
+          host="${SCHEUNENKASSE_URL#*://}"
+          host="${host%%[:/]*}"
+          echo "Zeit (UTC):         $(date -u +'%Y-%m-%d %H:%M:%S')"
+          echo "Adresse des Runners: $(curl -4 -sS -m 10 https://api.ipify.org 2>&1)"
+          echo "Gegenprobe GitHub:   $(curl -4 -sS -m 10 -o /dev/null -w '%{http_code} in %{time_total}s' https://api.github.com/zen 2>&1)"
+          echo "::group::DNS"
+          getent ahosts "$host" || echo "keine Antwort"
+          echo "::endgroup::"
+          messwerte='Status %{http_code}, Ziel %{remote_ip}, DNS %{time_namelookup}s, TCP %{time_connect}s, TLS %{time_appconnect}s, erste Antwort %{time_starttransfer}s, Ende %{time_total}s\n'
+          echo "::group::HTTPS"
+          curl -4 -sS -v -m 20 -o /dev/null -w "$messwerte" --url "$SCHEUNENKASSE_URL" 2>&1
+          echo "::endgroup::"
+          echo "::group::HTTP, Port 80"
+          curl -4 -sS -m 20 -o /dev/null -w "$messwerte" --url "http://$host/" 2>&1
+          echo "::endgroup::"
+          exit 0
 
       # Auch die Spuren aus test-results/ mitnehmen: Der HTML-Bericht verweist
       # auf sie, und genau sie zeigen bei einem sporadischen Fehlschlag, was der
