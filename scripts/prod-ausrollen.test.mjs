@@ -1072,6 +1072,48 @@ test('Merge-Block aus dem SKILL.md: falscher Branch, Stand oder Zustand pusht ni
   assert.equal(fremd.fernMain(), startFremd)
 })
 
+/** Der Block aus Schritt 11, der den gemergten Branch auf GitHub loescht. */
+function loeschBlock() {
+  const b = codebloecke().find((x) => x.includes('git push origin --delete <branch>'))
+  assert.ok(b, 'der Loeschblock')
+  const zeilen = b.split('\n')
+  assert.equal(zeilen[0], "cd <hauptordner> && bash -euo pipefail <<'EOF'")
+  return `${zeilen.slice(1, zeilen.indexOf('EOF')).join('\n')}\n`.replaceAll('<branch>', 'feat/probe')
+}
+
+test('Loeschblock aus dem SKILL.md: loescht auf origin nur einen Branch, der in main steckt', () => {
+  const fernBranches = (h) => git(h.repo.fern, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n')
+
+  const gemergt = hauptordner()
+  assert.equal(fahreMerge(gemergt).status, 0)
+  const r1 = shell('bash', gemergt.repo, loeschBlock())
+  assert.equal(r1.status, 0, r1.text)
+  assert.equal(r1.letzte, 'ok feat/probe ist auf GitHub gelöscht')
+  assert.deepEqual(fernBranches(gemergt), ['main'])
+  assert.equal(gemergt.fernMain(), gemergt.sha, 'main bleibt, wie es war')
+
+  // Schon weg, von GitHub oder von Hand: kein Fehler.
+  const r2 = shell('bash', gemergt.repo, loeschBlock())
+  assert.equal(r2.status, 0, r2.text)
+  assert.equal(r2.letzte, 'ok feat/probe war auf GitHub schon gelöscht')
+
+  const offen = hauptordner()
+  const r3 = shell('bash', offen.repo, loeschBlock())
+  assert.equal(r3.status, 1, r3.text)
+  assert.equal(r3.letzte, 'ABBRUCH feat/probe steckt auf GitHub nicht ganz in main.')
+  assert.deepEqual(fernBranches(offen), ['feat/probe', 'main'])
+
+  // Nach dem Merge kam auf GitHub noch ein Commit dazu, den der Hauptordner nicht kennt.
+  const spaeter = hauptordner()
+  assert.equal(fahreMerge(spaeter).status, 0)
+  const baum = git(spaeter.repo.fern, 'rev-parse', 'feat/probe^{tree}')
+  const commit = git(spaeter.repo.fern, 'commit-tree', baum, '-p', 'feat/probe', '-m', 'nachzuegler')
+  git(spaeter.repo.fern, 'update-ref', 'refs/heads/feat/probe', commit)
+  const r4 = shell('bash', spaeter.repo, loeschBlock())
+  assert.equal(r4.status, 1, r4.text)
+  assert.deepEqual(fernBranches(spaeter), ['feat/probe', 'main'])
+})
+
 /** Ein Heredoc-Block aus dem SKILL.md (ohne Kopf und EOF), gefunden an einer seiner Zeilen. */
 function blockMit(zeile) {
   const b = codebloecke().find((x) => x.includes(`\n${zeile}`))

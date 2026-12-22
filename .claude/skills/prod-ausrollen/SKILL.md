@@ -323,6 +323,25 @@ Für „CI“ und „Smoke nach Deploy“ je `cd <hauptordner> && gh run watch <
 
 ### 11. Aufräumen und berichten
 
+Den gemergten Branch auf GitHub löschen; hat GitHub ihn nach dem Merge schon selbst entfernt, sagt der Block das und endet mit 0:
+
+```sh
+cd <hauptordner> && bash -euo pipefail <<'EOF'
+git fetch --prune origin
+if ! git show-ref --verify --quiet refs/remotes/origin/<branch>; then
+  echo "ok <branch> war auf GitHub schon gelöscht"
+elif git merge-base --is-ancestor refs/remotes/origin/<branch> origin/main; then
+  git push origin --delete <branch>
+  echo "ok <branch> ist auf GitHub gelöscht"
+else
+  echo "ABBRUCH <branch> steckt auf GitHub nicht ganz in main."
+  exit 1
+fi
+EOF
+```
+
+Bei `ABBRUCH` kam nach dem Merge noch etwas auf den Branch: nichts löschen, fragen. Danach:
+
 - `project-ref` zeigt `swgzdjwxedstqaednphx`. Rumpfdateien löschen; `ae_localdocs` nie ins Repository.
 - Worktree entfernen, wenn `<checkout>` nicht der Hauptordner ist. Vorher lesen:
 
