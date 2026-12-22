@@ -285,9 +285,11 @@ function VergleichSeite({ client }: { client: Kassenclient }) {
 
 function Zahl({ beschriftung, children }: { beschriftung: string; children: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 py-0.5">
-      <dt className="text-text-schwach">{beschriftung}</dt>
-      <dd className="whitespace-nowrap text-right">{children}</dd>
+    // Bleiben der Beschriftung keine 6rem, rutscht der Wert unter sie: Bei
+    // 200 % Schrift lief er sonst aus dem Bild (Spez 3.107).
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-0.5">
+      <dt className="min-w-0 flex-1 basis-24 hyphens-auto text-text-schwach">{beschriftung}</dt>
+      <dd className="ml-auto whitespace-nowrap text-right">{children}</dd>
     </div>
   )
 }

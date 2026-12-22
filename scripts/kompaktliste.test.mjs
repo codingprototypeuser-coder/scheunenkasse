@@ -140,3 +140,21 @@ test('Berichte: Name und Hauptwert in der ersten Zeile, alles Übrige läuft dar
   // Einen Bericht liest man: Nichts ist eingeklappt.
   for (const teil of ['.name', '.wert', '.unter', '.unter.benannt']) assert.equal(steht(`#bericht ${teil}`), true)
 })
+
+// Spez 3.107: Bei 200 % Schrift brach „5,70 €“ sonst Ziffer fuer Ziffer um.
+// jsdom kennt keine Container-Abfragen, deshalb aus der Quelle gelesen.
+test('ohne Platz steht der Wert unter dem Namen, gemessen am Platz der Liste in rem', () => {
+  const regeln = telefonregeln(QUELLE)
+  assert.match(regeln, /\.kartenliste\.kompaktliste:not\(\.berichtsliste\) \{\s*container-type: inline-size;/)
+  assert.match(
+    regeln,
+    /@container \(width < 14rem\) \{\s*\.kartenliste\.kompaktliste:not\(\.berichtsliste\) td\.wert \{\s*grid-area: 2 \/ 1;/,
+  )
+  // Dieselbe Regel fuer den Bestand; die Umsaetze brechen als Flexzeile um.
+  assert.match(regeln, /\.kartenliste\.bestandsliste \{\s*container-type: inline-size;/)
+  assert.match(
+    regeln,
+    /@container \(width < 14rem\) \{\s*\.kartenliste\.bestandsliste td:first-child \{\s*grid-area: 1 \/ 1 \/ 2 \/ 3;/,
+  )
+  assert.match(regeln, /\.umsatzliste td:first-child:not\(\.satz\) \{[^}]*flex: 1 1 5rem;/)
+})

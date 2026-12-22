@@ -1111,9 +1111,16 @@ describe('Bestand: Bruch eintragen', () => {
 
     const bestandAufrufe = vi.mocked(ladeBestand).mock.calls.length
     const listeAufrufe = vi.mocked(ladeBruchliste).mock.calls.length
+    const gerollt: Element[] = []
+    const spion = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      gerollt.push(this)
+    })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bruch eintragen' }))
 
-    expect(await screen.findByText('2 Stück Bier hell als Bruch eingetragen.')).toBeDefined()
+    const meldung = await screen.findByText('2 Stück Bier hell als Bruch eingetragen.')
+    // Spez 3.107: Die Bestaetigung steht ueber der Liste, der Knopf darin.
+    expect(gerollt.some((ziel) => ziel.contains(meldung))).toBe(true)
+    spion.mockRestore()
     expect(trageBruchEin).toHaveBeenCalledWith(CLIENT, 'kennung-1', 'a-bier-hell', 2, 'Kasten gekippt')
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => {

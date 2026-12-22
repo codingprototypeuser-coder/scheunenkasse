@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
@@ -7,6 +7,7 @@ import { Aufklappknopf } from '../components/Aufklappknopf'
 import { Dialog } from '../components/Dialog'
 import { Ganzzahlfeld } from '../components/Ganzzahlfeld'
 import { Hinweis } from '../components/Hinweis'
+import { holeInsBild } from '../components/insBild'
 import { Knopf } from '../components/Knopf'
 import { Zeilenaktionen } from '../components/Zeilenaktionen'
 import { Neuladensymbol } from '../components/Neuladensymbol'
@@ -378,6 +379,12 @@ export function Bestand({ client }: { client: Kassenclient }) {
   const bruchliste = useAsync(() => ladeBruchliste(client), [client])
   const [bruchZiel, setBruchZiel] = useState<BestandZeile | null>(null)
   const [bruchMeldung, setBruchMeldung] = useState<string | null>(null)
+  // Die Bestaetigung steht ueber der Liste; vom Knopf aus lag sie am Telefon
+  // 434 px ueber dem Bild (gemessen am 22.12.2026, Spez 3.107).
+  const bruchMeldungRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (bruchMeldung !== null) holeInsBild(bruchMeldungRef.current)
+  }, [bruchMeldung])
 
   // Schnellzugriff „Bruch eintragen“: Die Seite oeffnet keinen Dialog (welches
   // Getraenk, weiss nur der Mensch), sie zeigt einen Hinweis. Der Wunsch wird
@@ -641,9 +648,11 @@ export function Bestand({ client }: { client: Kassenclient }) {
       </div>
 
       {bruchMeldung !== null && (
-        <Hinweis titel="Bruch eingetragen" hoeflich>
-          <p>{bruchMeldung}</p>
-        </Hinweis>
+        <div ref={bruchMeldungRef} className="scroll-mt-4">
+          <Hinweis titel="Bruch eingetragen" hoeflich>
+            <p>{bruchMeldung}</p>
+          </Hinweis>
+        </div>
       )}
 
       {bruchHinweis && (

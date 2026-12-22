@@ -92,6 +92,10 @@ export function Inventur({ client }: { client: Kassenclient }) {
            Zeile bis 320 px. Ein Baum fuer alle Breiten, kein zweiter fuer
            das Telefon (index.css, `kartenliste`: sonst stuende jeder Text
            doppelt im DOM). */
+        // Bei sehr grosser Schrift rollt die Tabelle am Telefon fuer sich, wie
+        // die der Einkaeufe (Spez 3.101, 3.107). Das weiche Trennzeichen im
+        // Kopf: Bei 320 px lief sie sonst 13 px ueber (gemessen am 22.12.2026).
+        <div className="max-md:-mx-1 max-md:overflow-x-auto max-md:px-1">
         <table
           // Ruling R85, wie in Einkauf.tsx: Waehrend nachgeladen wird, ist
           // die Tabelle als beschaeftigt gemeldet.
@@ -102,7 +106,7 @@ export function Inventur({ client }: { client: Kassenclient }) {
             <tr className="border-b border-rand">
               <th scope="col" className="py-2 pr-2">Gezählt am</th>
               <th scope="col" className="py-2 pr-2">Person</th>
-              <th scope="col" className="py-2 text-right">Abweichungen</th>
+              <th scope="col" className="py-2 text-right">{'Abwei\u00ADchungen'}</th>
             </tr>
           </thead>
           <tbody>
@@ -126,6 +130,7 @@ export function Inventur({ client }: { client: Kassenclient }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   )

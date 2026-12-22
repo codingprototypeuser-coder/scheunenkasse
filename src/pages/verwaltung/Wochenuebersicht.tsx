@@ -225,7 +225,7 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
             Diese Woche
           </Knopf>
         </div>
-        <div role="group" aria-label="Zeitraum" className="flex flex-wrap items-end gap-3">
+        <div role="group" aria-label="Zeitraum" className="flex max-w-full flex-wrap items-end gap-3">
           <Tagesfeld
             beschriftung="Von"
             wert={von}

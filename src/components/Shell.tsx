@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { hatMindestensRolle } from '../auth/rollen'
@@ -241,6 +241,25 @@ export function Shell({ breit = false }: { breit?: boolean }) {
     else void navigate(gewaehlt.zu)
   }
 
+  const inhaltRef = useRef<HTMLElement>(null)
+  /**
+   * Der Sprung am Menue vorbei (Spez 3.107). Fokussierbar ist <main> nur fuer
+   * diesen einen Sprung: Mit dauerhaftem tabindex bekaeme es in Safari bei
+   * jedem Tipp auf einen Knopf den Fokus, und ein Dialog gaebe ihn beim
+   * Schliessen dorthin zurueck statt an den Knopf. Kein echter Sprung zur
+   * Adresse: Sie traegt auf der Hilfe schon die Karte.
+   */
+  function springeZumInhalt(ereignis: MouseEvent) {
+    ereignis.preventDefault()
+    const inhalt = inhaltRef.current
+    if (inhalt === null) return
+    // Ein offenes Menue laege sonst ueber dem Inhalt.
+    schliesseNavigation()
+    inhalt.tabIndex = -1
+    inhalt.addEventListener('blur', () => inhalt.removeAttribute('tabindex'), { once: true })
+    inhalt.focus()
+  }
+
   return (
     // Mit `breit` (Kasse): `min-h-full md:hoch:h-full` — ab Tablet-Breite
     // UND genug Hoehe (Variante `hoch`, index.css) fuellt die Kasse genau
@@ -254,6 +273,14 @@ export function Shell({ breit = false }: { breit?: boolean }) {
     // Bild — wie auf jeder Verwalterseite, die schon immer `min-h-full`
     // traegt.
     <div className={`flex flex-col ${breit ? 'min-h-full md:hoch:h-full' : 'min-h-full'}`}>
+      {/* Unsichtbar, bis die Tabtaste ihn erreicht: der erste Halt jeder Seite. */}
+      <a
+        href="#inhalt"
+        onClick={springeZumInhalt}
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-20 focus:inline-flex focus:min-h-touch focus:items-center focus:rounded-kachel focus:border focus:border-rand focus:bg-flaeche focus:px-4 focus:font-medium"
+      >
+        Zum Inhalt springen
+      </a>
       {/* Der Kopfbereich umschliesst Kopfzeile UND Feld: Er ist die Grenze,
           an der useAufklapper „innerhalb“ von „ausserhalb“ unterscheidet — fuer
           Escape wie fuer den Zeiger. Ein Escape auf einer Seite oder im
@@ -422,10 +449,12 @@ export function Shell({ breit = false }: { breit?: boolean }) {
           von Absaetzen und Bezeichnung-Wert-Listen haelt `.seiteninhalt` in
           index.css, nicht diese Zeile. */}
       <main
+        ref={inhaltRef}
+        id="inhalt"
         className={
           breit
-            ? 'flex flex-1 flex-col md:hoch:min-h-0 md:hoch:overflow-y-auto'
-            : 'seiteninhalt w-full flex-1 p-4'
+            ? 'flex flex-1 flex-col outline-none md:hoch:min-h-0 md:hoch:overflow-y-auto'
+            : 'seiteninhalt w-full flex-1 p-4 outline-none'
         }
       >
         {/* Dieselbe Pruefung fuer Links IN der Seite (Rueckweg, Spezifikation

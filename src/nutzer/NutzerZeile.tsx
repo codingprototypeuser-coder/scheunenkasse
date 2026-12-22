@@ -151,10 +151,10 @@ export function NutzerZeile({
           // inhaltsbestimmte Breite behalten.
           <>
           <span className="nur-zu md:hidden">{ROLLEN_TITEL[zeile.rolle]}</span>
-          <div className="nur-offen relative inline-block">
+          <div className="nur-offen relative inline-block max-w-full">
             <select
               aria-label={`Rolle von ${zeile.anzeigename}`}
-              className="min-h-touch appearance-none rounded-kachel border border-feldrand bg-flaeche px-2 pr-8"
+              className="min-h-touch max-w-full appearance-none rounded-kachel border border-feldrand bg-flaeche px-2 pr-8"
               value={zeile.rolle}
               disabled={gesperrt}
               onChange={(e) => onRolle(e.target.value as Rolle)}
@@ -210,7 +210,7 @@ export function NutzerZeile({
               // Einzeilig: Die Spalte „Mails“ ist schmal und brach den Knopf
               // um. Bei 1025 px gemessen (Public Sans, 28.11.2026): Knopf
               // 156x44 statt 115x50, Tabelle 993 px wie ihr Behaelter.
-              className="whitespace-nowrap"
+              className="lg:whitespace-nowrap"
               aria-label={`${TESTMAIL}: ${zeile.anzeigename}`}
               disabled={gesperrt}
               onClick={onTestmail}

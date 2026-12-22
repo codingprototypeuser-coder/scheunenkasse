@@ -698,6 +698,40 @@ input[type="month"]::-webkit-calendar-picker-indicator {
     justify-content: flex-end;
     padding: 1.625rem 0 0;
   }
+
+  /* Ohne Platz fuer beide steht die Zahl unter dem Namen wie in `kompaktliste`
+     (Spez 3.107): Bei 200 % Schrift stand „Riesling“ Buchstabe fuer Buchstabe
+     untereinander. */
+  .kartenliste.bestandsliste {
+    container-type: inline-size;
+  }
+
+  @container (width < 14rem) {
+    .kartenliste.bestandsliste td:first-child {
+      grid-area: 1 / 1 / 2 / 3;
+    }
+
+    .kartenliste.bestandsliste td[data-label='Bestand'] {
+      grid-area: 2 / 1 / 3 / -1;
+      padding-top: 0;
+      text-align: left;
+    }
+
+    .kartenliste.bestandsliste td[data-label='Nachbestellen ab (Stück)'] {
+      grid-area: 3 / 1 / 4 / -1;
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+
+    .kartenliste.bestandsliste td[data-label='Gruppe'] {
+      grid-row: 4;
+      flex-wrap: wrap;
+    }
+
+    .kartenliste.bestandsliste td[data-label='Aktionen'] {
+      grid-row: 5;
+    }
+  }
 }
 
 /* DIE ZEILE MIT BALKEN DER SEITE „UMSAETZE“ (Spezifikation 3.96): wie bei
@@ -750,7 +784,9 @@ input[type="month"]::-webkit-calendar-picker-indicator {
   }
 
   .kartenliste.umsatzliste td:first-child:not(.satz) {
-    flex: 1 1 0;
+    /* 5rem statt 0: Bei 200 % Schrift rutscht der Wert unter den Namen, statt
+       ihn zu einer Spalte aus Buchstaben zu machen (Spez 3.107). */
+    flex: 1 1 5rem;
     border: 0;
     margin: 0;
     font-size: 1rem;
@@ -879,6 +915,8 @@ input[type="month"]::-webkit-calendar-picker-indicator {
   .kartenliste.kompaktliste td.wert {
     grid-area: 1 / 2;
     display: block;
+    /* Mindestens so breit wie sein laengstes Wort; ein Betrag bricht nie. */
+    min-width: min-content;
     font-weight: 600;
     text-align: right;
   }
@@ -943,6 +981,7 @@ input[type="month"]::-webkit-calendar-picker-indicator {
   .kartenliste.kompaktliste tr[data-offen='true'] td.wert:has(.nur-offen) {
     grid-area: auto / 1 / auto / -1;
     order: 1;
+    min-width: 0;
     font-size: var(--text-sm);
     font-weight: 400;
     text-align: left;
@@ -951,6 +990,7 @@ input[type="month"]::-webkit-calendar-picker-indicator {
   .kartenliste.kompaktliste tr[data-offen='true'] td.wert:has(.nur-offen)::before {
     position: static;
     clip-path: none;
+    white-space: normal;
   }
 
   .kartenliste.kompaktliste tr[data-offen='false'] :is(td.mehr, .nur-offen, td[data-label='Aktionen'] > :not(.aufklappen)),
@@ -994,6 +1034,22 @@ input[type="month"]::-webkit-calendar-picker-indicator {
     align-items: flex-start;
     justify-content: flex-end;
     padding: 0.75rem 0 0;
+  }
+
+  /* Haben Name und Wert nebeneinander keinen Platz (200 % Schrift am Telefon,
+     Spez 3.107), steht der Wert unter dem Namen. Vorher brach „5,70 €“ Ziffer
+     fuer Ziffer um. Das `rem` einer Container-Abfrage ist die wirkliche
+     Schriftgroesse der Seite, das einer Media-Abfrage nicht. Berichte brechen
+     schon selbst um. */
+  .kartenliste.kompaktliste:not(.berichtsliste) {
+    container-type: inline-size;
+  }
+
+  @container (width < 14rem) {
+    .kartenliste.kompaktliste:not(.berichtsliste) td.wert {
+      grid-area: 2 / 1;
+      text-align: left;
+    }
   }
 }
 

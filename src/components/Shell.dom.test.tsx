@@ -326,7 +326,7 @@ describe('Navigation der Shell', () => {
     baue({ ...ANNA, rolle: 'benutzer' })
 
     // Ohne die Schnellfelder: Sie stehen vor den Punkten, sind aber keine.
-    const beschriftungen = screen
+    const beschriftungen = within(screen.getByRole('navigation', { name: 'Hauptnavigation' }))
       .getAllByRole('link')
       .filter((punkt) => punkt.closest('ul[aria-labelledby]') === null)
       .map((punkt) => punkt.textContent)
@@ -1120,5 +1120,45 @@ describe('Block „Schnell“ in der Navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Lager' }))
     expect(klassen(schnell())).toContain('lg:hidden')
     expect(klassen(schnell())).not.toContain('lg:flex')
+  })
+})
+
+// Spez 3.107: Ohne den Sprung ging es mit der Tastatur auf jeder Seite erst
+// durch das ganze Menue.
+describe('Sprung zum Inhalt', () => {
+  it('ist der erste Halt der Seite und setzt den Fokus in den Inhalt', () => {
+    baue(ANNA, '/bestand')
+    const sprung = screen.getByRole('link', { name: 'Zum Inhalt springen' })
+    expect(document.querySelector('a, button')).toBe(sprung)
+
+    // false = preventDefault: Die Adresse bleibt, denn die Hilfe liest aus dem
+    // Anker ihre Karte. Am Hash selbst saehe man es nicht, jsdom folgt einem
+    // Anker erst nach dem Klick.
+    expect(fireEvent.click(sprung)).toBe(false)
+
+    const inhalt = screen.getByRole('main')
+    expect(document.activeElement).toBe(inhalt)
+  })
+
+  it('schliesst ein offenes Menue, das sonst ueber dem Inhalt laege', () => {
+    baue(ANNA, '/bestand')
+    const gruppe = within(screen.getByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Lager/ })
+    fireEvent.click(gruppe)
+    expect(gruppe.getAttribute('aria-expanded')).toBe('true')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Zum Inhalt springen' }))
+
+    expect(gruppe.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('laesst den Inhalt nur fuer den Sprung fokussierbar, sonst faenden Dialoge in Safari den Rueckweg nicht', () => {
+    baue(ANNA, '/bestand')
+    const inhalt = screen.getByRole('main')
+    expect(inhalt.hasAttribute('tabindex')).toBe(false)
+
+    fireEvent.click(screen.getByRole('link', { name: 'Zum Inhalt springen' }))
+    screen.getByRole('button', { name: 'Abmelden' }).focus()
+
+    expect(inhalt.hasAttribute('tabindex')).toBe(false)
   })
 })

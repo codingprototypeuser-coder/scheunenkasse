@@ -87,7 +87,7 @@ describe('Inventur (Liste)', () => {
     // `kartenliste` klappte die Tabelle unter 48rem in Karten (index.css).
     expect(tabelle.classList.contains('kartenliste')).toBe(false)
     expect(within(tabelle).getAllByRole('columnheader').map((k) => k.textContent)).toEqual([
-      'Gezählt am', 'Person', 'Abweichungen',
+      'Gezählt am', 'Person', 'Abwei\u00ADchungen',
     ])
     // Ohne Bemerkung steht unter dem Datum nichts, auch kein leeres Element.
     const [datumszelle] = within(tabelle).getAllByRole('cell')

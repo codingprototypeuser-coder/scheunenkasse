@@ -978,7 +978,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
         titel={deaktivierKandidat === null ? '' : `${deaktivierKandidat.anzeigename} deaktivieren?`}
         folge={
           <>
-            <p>Der nächste Schreibversuch wird abgewiesen.</p>
+            <p>Die Person kann danach nichts mehr buchen.</p>
             <p>Mit „Aktivieren“ lässt es sich zurücknehmen.</p>
           </>
         }

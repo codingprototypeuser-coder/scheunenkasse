@@ -20,9 +20,11 @@ import type { ReactNode } from 'react'
  * - `md:auto-cols-[1fr]` und NICHT `auto-cols-fr`: Tailwind setzt dort
  *   minmax(0, 1fr), die Spalten schrumpften auf 104 px und der Text lief
  *   ueber den Knopf hinaus.
- * - `[&>*]:whitespace-nowrap`: Ohne sie ginge die Mindestbreite bis auf das
+ * - `md:[&>*]:whitespace-nowrap`: Ohne sie ginge die Mindestbreite bis auf das
  *   laengste Wort herunter (Nutzer-Knoepfe 33 px, „Einschalten bis …“
- *   zweizeilig).
+ *   zweizeilig). Erst am Rechner: Am Telefon ist der Knopf so breit wie die
+ *   Karte, und bei 200 % Schrift ragte „Passwort zurücksetzen“ 89 px aus dem
+ *   Bild (gemessen am 22.12.2026 bei 390 px, Spezifikation 3.107).
  *
  * Ein Raster und nicht `flex-1`: dieselbe Abwaegung wie im Bonbereich der
  * Kasse (src/kasse/Bonbereich.tsx), wo `flex-1` zwei Pixel ungleich ausfiel.
@@ -52,12 +54,12 @@ export function Zeilenaktionen({ children, nurSymbole = false }: { children: Rea
   // Ausgeschriebene Klassen und kein `${schwelle}:`: Tailwind findet nur,
   // was woertlich in der Quelle steht.
   const rechner = nurSymbole
-    ? 'lg:inline-grid lg:w-max lg:auto-cols-max lg:grid-flow-col lg:gap-1 lg:[&>*]:w-touch lg:[&>*]:px-0'
+    ? 'lg:inline-grid lg:w-max lg:auto-cols-max lg:grid-flow-col lg:gap-1 lg:[&>*]:w-touch lg:[&>*]:px-0 lg:[&>*]:whitespace-nowrap'
     : nebeneinander
-      ? 'md:inline-grid md:w-max md:auto-cols-[1fr] md:grid-flow-col'
-      : 'md:inline-grid md:w-max md:grid-cols-1'
+      ? 'md:inline-grid md:w-max md:auto-cols-[1fr] md:grid-flow-col md:[&>*]:whitespace-nowrap'
+      : 'md:inline-grid md:w-max md:grid-cols-1 md:[&>*]:whitespace-nowrap'
   return (
-    <div className={`grid w-full gap-2 ${rechner} [&>*]:whitespace-nowrap`}>
+    <div className={`grid w-full gap-2 hyphens-auto ${rechner}`}>
       {children}
     </div>
   )

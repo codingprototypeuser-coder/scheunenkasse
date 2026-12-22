@@ -38,6 +38,8 @@ export function Vergleichskasse({ kasse }: { kasse: InventurVergleichKasse }) {
       {kasse.abrechnungen.length === 0 ? (
         <p>{KEINE_ABRECHNUNG_SATZ}</p>
       ) : (
+        // Rollt bei sehr grosser Schrift am Telefon fuer sich (Spez 3.107).
+        <div className="max-md:-mx-1 max-md:overflow-x-auto max-md:px-1">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-rand">
@@ -79,6 +81,7 @@ export function Vergleichskasse({ kasse }: { kasse: InventurVergleichKasse }) {
             </tr>
           </tfoot>
         </table>
+        </div>
       )}
     </section>
   )

@@ -31,9 +31,14 @@ describe('Zeilenaktionen', () => {
     expect(raster(2, true)).toContain('md:grid-flow-col')
   })
 
-  it('verhindert den Umbruch im Knopf und fordert am Rechner die volle Breite ein', () => {
+  it('verhindert den Umbruch im Knopf nur am Rechner und fordert dort die volle Breite ein', () => {
+    // Am Telefon muss ein langer Knopf umbrechen duerfen (Spez 3.107): Bei
+    // 200 % Schrift ragte er sonst aus dem Bild.
+    for (const [klassen, schwelle] of [[raster(2), 'md'], [raster(3), 'md'], [raster(3, false, true), 'lg']] as const) {
+      expect(klassen.split(/\s+/)).toContain(`${schwelle}:[&>*]:whitespace-nowrap`)
+      expect(klassen.split(/\s+/)).not.toContain('[&>*]:whitespace-nowrap')
+    }
     const klassen = raster(2)
-    expect(klassen).toContain('[&>*]:whitespace-nowrap')
     expect(klassen).toContain('md:w-max')
   })
 

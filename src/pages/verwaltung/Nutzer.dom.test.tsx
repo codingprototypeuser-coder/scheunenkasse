@@ -340,7 +340,7 @@ describe('Nutzer — Status', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Bernd deaktivieren' }))
     const dialog = screen.getByRole('dialog', { name: 'Bernd deaktivieren?' })
-    expect(within(dialog).getByText('Der nächste Schreibversuch wird abgewiesen.')).toBeDefined()
+    expect(within(dialog).getByText('Die Person kann danach nichts mehr buchen.')).toBeDefined()
     // Zuruecknehmbar, also ohne Endgueltig-Satz, aber mit dem Rueckweg (Spezifikation 3.7).
     expect(within(dialog).getByText('Mit „Aktivieren“ lässt es sich zurücknehmen.')).toBeDefined()
     expect(within(dialog).queryByText('Das lässt sich nicht rückgängig machen.')).toBeNull()

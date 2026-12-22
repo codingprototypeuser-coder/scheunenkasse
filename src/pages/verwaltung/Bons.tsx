@@ -520,12 +520,14 @@ export function Bons({ client }: { client: Kassenclient }): ReactElement {
         <Seitenzweck kennung="bons" />
       </div>
 
-      <div className="flex items-end gap-2">
+      {/* Bricht um, sobald dem Feld keine 8rem bleiben: Bei 320 px und 200 %
+          Schrift war es sonst 63 px breit (Spez 3.107). */}
+      <div className="flex flex-wrap items-end gap-2">
         {/* Die Beschriftung steht SICHTBAR — anders als im Suchfeld der Kasse.
             Dort traegt der Platzhalter „Artikel suchen" die Bedeutung; hier
             waere „Bonnummer" ohne Wort daneben ein Feld, in das man auch einen
             Namen tippen koennte. Das ist die Vorgabe der Verwaltungsmasken. */}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-32">
           <Ganzzahlfeld
             beschriftung={SUCHFELD_BESCHRIFTUNG}
             wert={suchtext}
