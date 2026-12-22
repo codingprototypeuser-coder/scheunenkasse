@@ -194,6 +194,8 @@ export function Einkauf({ client }: { client: Kassenclient }) {
   const [unlesbar, setUnlesbar] = useState({ von: false, bis: false })
   const [zuruecksetzung, setZuruecksetzung] = useState(0)
   const datumSatz = unlesbar.von ? unlesbarSatz('Von', 'date') : unlesbar.bis ? unlesbarSatz('Bis', 'date') : null
+  /** Ein unlesbares Datum haelt die Felder am Telefon offen. */
+  const filterSichtbar = filterOffen || datumSatz !== null
   const datumSatzId = useId()
 
   /*
@@ -309,11 +311,13 @@ export function Einkauf({ client }: { client: Kassenclient }) {
             <div className="flex items-center justify-between gap-3 md:hidden">
               <p className="min-w-0 text-sm text-text-schwach">{gezeigtSatz}</p>
               <Aufklappknopf
-                offen={filterOffen}
+                offen={filterSichtbar}
                 steuert={filterId}
-                symbol={<Pfeilsymbol offen={filterOffen} />}
+                symbol={<Pfeilsymbol offen={filterSichtbar} />}
                 className="-mr-3 inline-flex shrink-0"
-                onClick={() => setFilterOffen(!filterOffen)}
+                // Mit unlesbarem Datum bleibt er auf, auch wenn es danach stimmt:
+                // Sonst verschwaende das Feld mitten in der Eingabe.
+                onClick={() => setFilterOffen(datumSatz !== null || !filterOffen)}
               >
                 Filter
               </Aufklappknopf>
@@ -322,7 +326,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               id={filterId}
               role="group"
               aria-label="Einkauf filtern"
-              className={`flex-wrap items-end gap-3 max-md:pt-2 ${filterOffen || datumSatz !== null ? 'flex' : 'hidden md:flex'}`}
+              className={`flex-wrap items-end gap-3 max-md:pt-2 ${filterSichtbar ? 'flex' : 'hidden md:flex'}`}
             >
               <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-initial">
                 <span>Von</span>
@@ -546,7 +550,8 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               <tbody>
                 {lieferungen.map((zeile) => (
                   <tr key={zeile.id} className="border-b border-rand">
-                    <td className="whitespace-nowrap py-2 pr-2">
+                    {/* `max-md:py-3`: 44 px Hoehe fuer den Link (N-01). */}
+                    <td className="whitespace-nowrap py-2 pr-2 max-md:py-3">
                       <Link to={`/verwaltung/einkauf/${zeile.id}`} className="-my-3 inline-block py-3 underline">
                         {formatiereDatum(zeile.lieferdatum)}
                       </Link>

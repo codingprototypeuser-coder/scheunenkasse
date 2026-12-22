@@ -1574,6 +1574,9 @@ describe('Bestand: eingeschenkte Getraenke (Spezifikation 3.78)', () => {
     // Bier bleibt, wie es war: die nackte Zahl der Kaesten.
     expect(zelle('Pils 0,5 l', 'Flaschen je Kasten oder Karton').textContent).toBe('24')
     expect(zelle('Pils 0,5 l', 'Kaufen (Kästen oder Kartons)').textContent).toBe('4')
+    // Am Telefon ohne Spaltenkopf: „4“ allein koennte Flaschen heissen (3.99).
+    expect(zelle('Pils 0,5 l', 'Kaufen (Kästen oder Kartons)').dataset.einheit).toBe('Kästen oder Kartons')
+    expect(zelle('Goldkrone 0,7 l', 'Kaufen (Flaschen)').dataset.einheit).toBeUndefined()
   })
 
   it('beschriftet die Karte unter 48rem je Zeile passend und laesst die Spaltenkoepfe stehen', async () => {

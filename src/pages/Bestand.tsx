@@ -198,13 +198,8 @@ function markierung(zeile: BestandZeile): { wort: string; klasse: string; zahl: 
  * Bei ganzen Flaschen bleibt die nackte Zahl unter dem Kopf
  * „Kaufen (Kästen oder Kartons)“; bei eingeschenkten steht das Wort dabei,
  * damit niemand unter diesem Kopf zwei Kaesten liest, wo zwei Flaschen
- * gemeint sind. Der Kopf bleibt fuer alle Zeilen derselbe; nur die
- * Kartenbeschriftung unter 48rem (data-label der Zelle) wechselt bei
- * eingeschenkten Getraenken auf „Kaufen (Flaschen)“, siehe die Tabelle.
- *
- * Als Zeichenkette und nicht als Zahl plus Element: Unter 48rem ist jede
- * Zelle eine Flex-Zeile (index.css, .kartenliste td), und ein zweites Kind
- * stuende dort als eigenes Flex-Element abgerueckt.
+ * gemeint sind. Unter 48rem gibt es keinen Kopf; dort traegt die Zelle die
+ * Einheit selbst (`data-einheit`, Spez 3.99).
  */
 function einkaufseinheit(menge: number, glaeserJeFlasche: number): string | number {
   if (glaeserJeFlasche <= 1) return menge
@@ -931,8 +926,13 @@ export function Bestand({ client }: { client: Kassenclient }) {
                           role="cell"
                           data-label={zeile.glaeserJeFlasche > 1 ? 'Kaufen (Flaschen)' : 'Kaufen (Kästen oder Kartons)'}
                           // Am Telefon oben rechts und gross genug fuer den Laden
-                          // (Spez 3.99): „Kaufen: 4“.
+                          // (Spez 3.99): „Kaufen: 4“, darunter klein die Einheit.
                           data-kurz={zeile.bestellmengeGebinde === null ? undefined : 'Kaufen'}
+                          data-einheit={
+                            zeile.bestellmengeGebinde === null || zeile.glaeserJeFlasche > 1
+                              ? undefined
+                              : zeile.bestellmengeGebinde === 1 ? 'Kasten oder Karton' : 'Kästen oder Kartons'
+                          }
                           className="wert py-2"
                         >
                           {/* `null` HEISST "NICHT BERECHENBAR" UND WIRD BEIM

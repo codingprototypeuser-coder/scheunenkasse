@@ -47,8 +47,8 @@ export function GeloeschteEintraege({ client }: { client: Kassenclient }) {
       )}
 
       {liste.length > 0 && (
-        // Drucktabelle-Regel: nie `kartenliste`; drei schmale Spalten, die
-        // Begruendung steht klein unter dem Eintrag.
+        // Unter 48rem kurze Zeilen ohne Aufklappen (Spez 3.99), darueber drei
+        // Spalten; die Begruendung steht klein unter dem Eintrag.
         <table
           aria-busy={zustand.laedtNach || undefined}
           role="table"

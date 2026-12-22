@@ -397,4 +397,23 @@ describe('Einkauf: halbes Datum im Filter (Spez 3.55)', () => {
     await act(async () => {})
     expect(vi.mocked(ladeLieferungen).mock.calls.length).toBe(aufrufe)
   })
+
+  it('hält den Filter am Telefon offen, auch wenn das Datum danach stimmt (Spez 3.99)', async () => {
+    await baueMitListe()
+    const schalter = screen.getByRole('button', { name: 'Filter' })
+    const felder = document.getElementById(schalter.getAttribute('aria-controls')!)!
+    fireEvent.click(schalter)
+    const bis = screen.getByLabelText('Bis')
+    const gueltigkeit = { badInput: true }
+    Object.defineProperty(bis, 'validity', { value: gueltigkeit, configurable: true })
+    fireEvent.change(bis, { target: { value: '' } })
+    fireEvent.blur(bis)
+    fireEvent.click(schalter)
+    expect(schalter.getAttribute('aria-expanded')).toBe('true')
+    gueltigkeit.badInput = false
+    fireEvent.change(bis, { target: { value: '2026-11-30' } })
+    fireEvent.blur(bis)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(felder.classList.contains('hidden')).toBe(false)
+  })
 })

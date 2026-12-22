@@ -1537,12 +1537,12 @@ export function Artikel({ client }: { client: Kassenclient }) {
                   <Betrag cent={zustand.daten.einkaufspreise.get(a.id) ?? null} />
                 </td>
                 <td role="cell" id={`getraenk-${a.id}-ab`} data-label="Nachbestellen ab (Stück)" className="mehr py-2">{a.mindestbestand}</td>
-                <td role="cell" data-label="Aktiv" className={`${a.aktiv ? 'mehr' : 'unter benannt'} py-2`}>{a.aktiv ? 'Ja' : 'Nein'}</td>
+                <td role="cell" id={`getraenk-${a.id}-aktiv`} data-label="Aktiv" className={`${a.aktiv ? 'mehr' : 'unter benannt'} py-2`}>{a.aktiv ? 'Ja' : 'Nein'}</td>
                 <td role="cell" id={`getraenk-${a.id}-aktionen`} data-label="Aktionen" className="py-2">
                   <Zeilenschalter
                     name={`${artikelName(a.bezeichnung, a.groesse)}: Einzelheiten`}
                     offen={offen.has(a.id)}
-                    steuert={['gruppe', 'einkauf', 'ab', 'aktionen'].map((teil) => `getraenk-${a.id}-${teil}`).join(' ')}
+                    steuert={['gruppe', 'einkauf', 'ab', 'aktiv', 'aktionen'].map((teil) => `getraenk-${a.id}-${teil}`).join(' ')}
                     onClick={() => klappe(a.id)}
                   />
                   {/* Der Name im aria-label, weil sonst jede Zeile denselben

@@ -707,8 +707,9 @@ input[type="month"]::-webkit-calendar-picker-indicator {
    am Telefon sind:
 
    (erste Zelle)  der Name, oben links
-   .wert          der eine Wert, der zaehlt, oben rechts, ohne Beschriftung
-   .unter         eine kleine Zeile darunter, ohne Beschriftung
+   .wert          der eine Wert, der zaehlt, oben rechts; seine Beschriftung
+                  hoert nur der Screenreader
+   .unter         eine kleine Zeile darunter, ebenso
    .unter.benannt dieselbe Zeile mit ihrer Beschriftung davor
    .mehr          erst nach dem Aufklappen, mit Beschriftung
    .nur-offen     ein Teil einer Zelle, der erst dann dasteht
@@ -716,13 +717,16 @@ input[type="month"]::-webkit-calendar-picker-indicator {
    Aktionen       erst nach dem Aufklappen (N-16: volle Breite, untereinander)
 
    Eine Zeile ohne `data-offen` hat nichts zum Aufklappen und zeigt alles. Der
-   Schalter ist <Zeilenschalter>. Wie `bestandsliste` hinter dem Kartenblock
-   und mit hoeherer Spezifitaet. */
+   Schalter ist <Zeilenschalter>. Der Block steht hinter dem Kartenblock und
+   ist spezifischer. `kartenliste-lg` unten ist gleich spezifisch und kommt
+   spaeter; wo es dieselbe Zelle trifft, steht hier `tr` mit im Selektor. */
 @media (width < 48rem) {
   .kartenliste.kompaktliste tr {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* 5rem fuer den Namen: Mit 0 schob ihn der Wert bei grosser Schrift zu
+       einer Spalte aus einzelnen Buchstaben zusammen. */
+    grid-template-columns: minmax(5rem, 1fr) auto;
     column-gap: 0.75rem;
     border: 0;
     border-bottom: 1px solid var(--color-rand);
@@ -734,18 +738,19 @@ input[type="month"]::-webkit-calendar-picker-indicator {
   /* Eine Spalte fuer den Pfeil in jeder Zeile, auch ohne Schalter: Die Werte
      stehen sonst nicht untereinander. */
   .kartenliste.kompaktliste:has(.aufklappen) tr {
-    grid-template-columns: minmax(0, 1fr) auto 1.25rem;
+    grid-template-columns: minmax(5rem, 1fr) auto 1.25rem;
   }
 
-  .kartenliste.kompaktliste td {
+  .kartenliste.kompaktliste tr td {
     grid-column: 1 / -1;
     padding: 0;
-    /* Ein langes Wort liefe sonst ueber den Rand, wie in `bestandsliste`. */
+    /* Ein langes Wort liefe sonst ueber den Rand. `break-word` und nicht
+       `anywhere`: Das trennte auch „bestätigt“ und die Zahl 24. */
     min-width: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
-  .kartenliste.kompaktliste td:first-child {
+  .kartenliste.kompaktliste tr td:first-child {
     grid-area: 1 / 1;
     border: 0;
     margin: 0;
@@ -760,9 +765,9 @@ input[type="month"]::-webkit-calendar-picker-indicator {
     text-align: right;
   }
 
+  /* Fliesstext statt Flex: So bricht die Zeile an Leerzeichen um. */
   .kartenliste.kompaktliste td:is(.unter, .mehr) {
-    justify-content: flex-start;
-    gap: 0.35em;
+    display: block;
     font-size: var(--text-sm);
   }
 
@@ -770,12 +775,18 @@ input[type="month"]::-webkit-calendar-picker-indicator {
     color: var(--color-text-schwach);
   }
 
-  .kartenliste.kompaktliste td:is(.wert, .unter:not(.benannt))::before {
-    content: none;
+  .kartenliste.kompaktliste td:is(.wert, .unter, .mehr)::before {
+    content: attr(data-label) ': ';
   }
 
-  .kartenliste.kompaktliste td:is(.unter.benannt, .mehr)::before {
-    content: attr(data-label) ':';
+  /* Fuer das Auge sagt der Wert selbst, was er ist (wie in `umsatzliste`). */
+  .kartenliste.kompaktliste td:is(.wert:not([data-kurz]), .unter:not(.benannt))::before {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   /* Ein Wert, der ohne Wort nichts sagt, bringt ein kurzes mit. */
@@ -789,6 +800,14 @@ input[type="month"]::-webkit-calendar-picker-indicator {
     font-size: var(--text-bon);
   }
 
+  /* „4“ allein koennte auch vier Flaschen heissen. */
+  .kartenliste.kompaktliste td.wert[data-einheit]::after {
+    content: attr(data-einheit);
+    display: block;
+    font-weight: 400;
+    font-size: var(--text-sm);
+  }
+
   .kartenliste.kompaktliste td:empty {
     display: none;
   }
@@ -799,6 +818,21 @@ input[type="month"]::-webkit-calendar-picker-indicator {
 
   .kartenliste.kompaktliste td[data-label='Aktionen'] {
     order: 2;
+  }
+
+  /* Ein Feld neben dem Namen liesse ihm bei grosser Schrift keinen Platz:
+     Offen steht es als eigene Zeile darunter, mit Beschriftung. */
+  .kartenliste.kompaktliste tr[data-offen='true'] td.wert:has(.nur-offen) {
+    grid-area: auto / 1 / auto / -1;
+    order: 1;
+    font-size: var(--text-sm);
+    font-weight: 400;
+    text-align: left;
+  }
+
+  .kartenliste.kompaktliste tr[data-offen='true'] td.wert:has(.nur-offen)::before {
+    position: static;
+    clip-path: none;
   }
 
   .kartenliste.kompaktliste tr[data-offen='false'] :is(td.mehr, .nur-offen, td[data-label='Aktionen'] > :not(.aufklappen)),
@@ -817,6 +851,13 @@ input[type="month"]::-webkit-calendar-picker-indicator {
 
   .kartenliste.kompaktliste td[data-label='Aktionen'] > :not(.aufklappen) {
     padding-top: 0.5rem;
+  }
+
+  /* Offen laesst sich auch die kleine Zeile markieren und kopieren, etwa die
+     Telefonnummer eines Geschaefts. */
+  .kartenliste.kompaktliste tr[data-offen='true'] td.unter {
+    position: relative;
+    z-index: 1;
   }
 
   /* Ein Link als Name bleibt selbst antippbar, 44 px hoch ohne mehr Platz. */

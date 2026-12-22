@@ -273,7 +273,7 @@ export const GLOSSAR: { begriff: string; erklaerung: ReactNode }[] = [
         eingeschenkten Getränk Gläser. Beispiel: Nachbestellen ab 24,
         Auffüllen auf 72, noch 10 da, also fehlen 62 Flaschen. Bei 24
         Flaschen je Kasten oder Karton nennt die
-        Einkaufsliste bei „Kaufen (Kästen oder Kartons)“ aufgerundet 3.
+        Einkaufsliste bei „Kaufen“ aufgerundet 3 Kästen oder Kartons.
         Früher: Zielbestand.
       </>
     ),
@@ -756,7 +756,7 @@ export const HILFE = {
       <ol>
         <li>„Neu“, „Bezeichnung“ eintragen, „Zeitfenster“, „Wiederholt sich“ oder „Nur beim Einschalten“ wählen.</li>
         <li>„Speichern“. Danach öffnet sich gleich „Festpreise: …“: alle Preise eintragen, unten ein „Speichern“.</li>
-        <li>In der Zeile „Einschalten bis …“, „Gilt bis“ setzen, „Einschalten“.</li>
+        <li>In der Zeile (am Handy erst antippen) „Einschalten bis …“, „Gilt bis“ setzen, „Einschalten“.</li>
         <li>„Jetzt beenden“ bei „Gerade gelten Festpreise: …“ beendet laufende Festpreise.</li>
       </ol>
     ),

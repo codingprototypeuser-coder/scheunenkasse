@@ -627,7 +627,7 @@ describe('HILFE beantwortet die offenen Fragen der Nutzerrückmeldung', () => {
     expect(text).toContain('Nachbestellen ab 24')
     expect(text).toContain('Auffüllen auf 72')
     expect(text).toContain('62 Flaschen')
-    expect(text).toContain('„Kaufen (Kästen oder Kartons)“ aufgerundet 3')
+    expect(text).toContain('„Kaufen“ aufgerundet 3 Kästen oder Kartons')
   })
 
   it('sagt bei der Inventur, wann gezählt wird', () => {

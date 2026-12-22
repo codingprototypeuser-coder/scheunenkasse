@@ -28,6 +28,6 @@ export function pruefeZeilenschalter(anzahl: number): void {
   }
   for (const zeile of document.querySelectorAll('table.kompaktliste tbody tr')) {
     const zelle = zeile.querySelector('td[data-label="Aktionen"]')
-    if (zelle !== null && zelle.childElementCount > 0) expect(zelle.querySelector('.aufklappen')).not.toBeNull()
+    if (zelle !== null && zelle.childElementCount > 0) expect(zeile.querySelector('.aufklappen')).not.toBeNull()
   }
 }

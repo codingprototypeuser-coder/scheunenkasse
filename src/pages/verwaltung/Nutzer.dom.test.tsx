@@ -1647,6 +1647,13 @@ describe('Nutzer — kompakte Zeile am Telefon (Spez 3.99)', () => {
     pruefeZeilenschalter(screen.getAllByRole('row').length - 1)
   })
 
+  it('sagt die Rolle auch dem Screenreader und klappt vor allen Feldern auf', async () => {
+    await baue()
+    const zeile = screen.getByRole('row', { name: /Bernd/ })
+    expect(zeile.querySelector('.nur-zu')?.closest('[aria-hidden]')).toBeNull()
+    expect(zeile.querySelector('button, select, input')?.classList.contains('aufklappen')).toBe(true)
+  })
+
   it('zeigt die Rolle zugeklappt nur als Wort, damit ein Tipp sie nicht ändert', async () => {
     await baue()
     const auswahl = within(screen.getByRole('row', { name: /Bernd/ })).getByRole('combobox')

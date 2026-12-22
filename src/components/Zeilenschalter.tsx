@@ -8,6 +8,7 @@ import { Pfeilsymbol } from './Pfeilsymbol'
  *
  * Er steht als erstes Kind in der Zelle „Aktionen“ und nicht in der Namens-
  * zelle: Sonst hiesse diese fuer einen Screenreader „Pils Pils: Einzelheiten“.
+ * Ausnahme ist NutzerZeile, wo vor „Aktionen“ schon Felder stehen.
  */
 export function Zeilenschalter({
   name,

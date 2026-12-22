@@ -101,6 +101,15 @@ export function NutzerZeile({
     <tr role="row" aria-label={zeile.anzeigename} data-offen={offen} className={`border-b border-rand ${gedaempft}`}>
       <td role="cell" data-label="Anzeigename" className="py-2">
         <MitUmbruchstellen text={zeile.anzeigename} />
+        {/* Hier und nicht in „Aktionen“: Vor jener Zelle stehen „Rolle“ und
+            „Mails“ mit eigenen Feldern, und die Tabulatortaste soll nach dem
+            Aufklappen zu ihnen vorwaerts gehen. */}
+        <Zeilenschalter
+          name={`${zeile.anzeigename}: Einzelheiten`}
+          offen={offen}
+          steuert={['email', 'rolle', 'status', 'anmeldung', 'mails', 'aktionen'].map((teil) => `konto-${zeile.id}-${teil}`).join(' ')}
+          onClick={() => setOffen(!offen)}
+        />
       </td>
       {/* "keine Angabe" statt einer leeren Zelle: leer laesst offen, ob
           nichts hinterlegt ist oder etwas fehlt.
@@ -128,9 +137,9 @@ export function NutzerZeile({
           </>
         )}
       </td>
-      {/* Am Telefon oben rechts (Spez 3.99): zu als Wort, offen als Feld,
-          damit ein Tipp auf die Zeile keine Rolle aendert. */}
-      <td role="cell" data-label="Rolle" className="wert py-2">
+      {/* Am Telefon zu als Wort oben rechts (Spez 3.99), offen als Feld
+          darunter, damit ein Tipp auf die Zeile keine Rolle aendert. */}
+      <td role="cell" id={`konto-${zeile.id}-rolle`} data-label="Rolle" className="wert py-2">
         {ohneHandlung ? (
           ROLLEN_TITEL[zeile.rolle]
         ) : (
@@ -141,7 +150,7 @@ export function NutzerZeile({
           // Flex-Spalte, die den Wert stretcht, das Feld soll seine
           // inhaltsbestimmte Breite behalten.
           <>
-          <span aria-hidden="true" className="nur-zu md:hidden">{ROLLEN_TITEL[zeile.rolle]}</span>
+          <span className="nur-zu md:hidden">{ROLLEN_TITEL[zeile.rolle]}</span>
           <div className="nur-offen relative inline-block">
             <select
               aria-label={`Rolle von ${zeile.anzeigename}`}
@@ -212,16 +221,10 @@ export function NutzerZeile({
         </div>
       </td>
       <td role="cell" id={`konto-${zeile.id}-aktionen`} data-label="Aktionen" className="py-2">
-        <Zeilenschalter
-          name={`${zeile.anzeigename}: Einzelheiten`}
-          offen={offen}
-          steuert={['email', 'status', 'anmeldung', 'mails', 'aktionen'].map((teil) => `konto-${zeile.id}-${teil}`).join(' ')}
-          onClick={() => setOffen(!offen)}
-        />
         {/* Am Rechner schmal wie die Symbolknoepfe: Sonst zoege der Satz die
             Spalte in jeder Zeile auf seine volle Laenge. */}
         {zeile.istIch && (
-          <span className="text-text-schwach lg:block lg:max-w-40">Das eigene Konto ändert ein anderer Admin.</span>
+          <span className="block text-text-schwach lg:max-w-40">Das eigene Konto ändert ein anderer Admin.</span>
         )}
         {!ohneHandlung && (
           // Am Rechner nur Symbole nebeneinander, unter 64rem (Karten, seit
