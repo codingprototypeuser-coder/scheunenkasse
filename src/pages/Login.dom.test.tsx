@@ -487,6 +487,8 @@ describe('Passwort vergessen (Spez 3.101)', () => {
     baue()
     const weg = screen.getByRole('link', { name: 'Neues Passwort per Mail' })
     expect(document.querySelector('form')?.nextElementSibling?.contains(weg)).toBe(true)
+    // 20 px Zeile und zweimal 12 px Polster: 44 px zum Antippen.
+    expect([...weg.classList]).toEqual(expect.arrayContaining(['inline-block', 'py-3', '-my-3']))
   })
 })
 

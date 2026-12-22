@@ -627,6 +627,18 @@ describe('Menü am Handy', () => {
     ).toBeTruthy()
   })
 
+  // jsdom rechnet kein Layout; gemessen sind 320 und 390 px bei 24 und 32 px
+  // Schrift in Chromium und WebKit.
+  it('laesst „Abmelden“ bei grosser Schrift nach rechts unter den Namen rutschen (Spez 3.101)', () => {
+    baue(ANNA)
+    const name = screen.getByRole('heading', { level: 1 })
+    expect(name.closest('header')?.classList.contains('max-sm:flex-wrap')).toBe(true)
+    expect(screen.getByRole('button', { name: /Abmelden/ }).parentElement?.classList.contains('ml-auto')).toBe(true)
+    // Passt nicht einmal der Name in die Zeile, bricht er um.
+    expect([...name.classList]).toEqual(expect.arrayContaining(['min-w-0', 'wrap-anywhere']))
+    expect(name.parentElement?.classList.contains('min-w-0')).toBe(true)
+  })
+
   it('behaelt den Namen „Menü", wenn der Text unter sm weicht', () => {
     // Messung vom 18.09.2026: Bei 360 px brauchte die Kopfzeile 371,4 px und
     // lief 11,4 px ueber. Ohne den Text sind es 344 px. Der Name bleibt

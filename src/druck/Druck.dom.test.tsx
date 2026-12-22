@@ -40,6 +40,21 @@ describe('Druckseite', () => {
     screen.getByRole('button', { name: 'Drucken' }).click()
     expect(print).toHaveBeenCalledTimes(1)
   })
+
+  it('rollt das Blatt am Telefon fuer sich und schneidet auf Papier nichts ab (Spez 3.101)', () => {
+    render(
+      <MemoryRouter>
+        <Druckseite titel="T" zurueck={{ zu: '/verwaltung/inventur', text: 'Zurück zur Inventur' }}>
+          <p>Inhalt</p>
+        </Druckseite>
+      </MemoryRouter>,
+    )
+    const blatt = screen.getByText('Inhalt').parentElement!
+    expect(blatt.classList.contains('max-md:overflow-x-auto')).toBe(true)
+    expect(blatt.classList.contains('print:overflow-visible')).toBe(true)
+    // Knopf und Rueckweg rollen nicht mit.
+    expect(blatt.contains(screen.getByRole('button', { name: 'Drucken' }))).toBe(false)
+  })
 })
 
 describe('Druckkopf', () => {

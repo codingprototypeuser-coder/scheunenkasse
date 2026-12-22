@@ -221,6 +221,16 @@ describe('Kacheln', () => {
     expect(pils.textContent).not.toContain('knapp')
   })
 
+  it('haelt den Preis in der Kachel links, auch mit Bestandsmarke, in der Trefferzeile rechts (Spez 3.101)', () => {
+    baue()
+    fireEvent.click(reiter('Alkoholfrei'))
+    const spalte = (name: RegExp) => within(screen.getByRole('button', { name })).getByText(/€/).parentElement!
+    expect(spalte(/^Cola/).textContent).toContain('Bestand 3')
+    expect(spalte(/^Cola/).classList.contains('items-start')).toBe(true)
+    fireEvent.change(screen.getByLabelText('Getränk suchen'), { target: { value: 'cola' } })
+    expect(spalte(/^Cola/).classList.contains('items-end')).toBe(true)
+  })
+
   it('sperrt bei gesperrt jede Kachel des Reiterfelds, auch die mit Preis', () => {
     const { onAntippen } = baue({ gesperrt: true })
     // Gemessen an Pils: Sekt ist schon wegen des fehlenden Preises gesperrt.

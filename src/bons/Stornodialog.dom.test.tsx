@@ -211,6 +211,10 @@ describe('Stornodialog', () => {
     const nein = screen.getByRole('button', { name: NEIN_KNOPF_NAME })
 
     expect(farbklasse(nein)).toBe(farbklasse(ja))
+    // Gleich breit untereinander (Spez 3.101): In einer Flex-Reihe war „Ja“
+    // am Telefon 79 px schmaler.
+    expect(nein.parentElement).toBe(ja.parentElement)
+    expect(ja.parentElement?.className).toMatch(/(^|\s)grid(\s|$)/)
   })
 
   it('ruft beim Tipp auf Ja beiBestaetigen(true)', () => {

@@ -260,8 +260,10 @@ export function Shell({ breit = false }: { breit?: boolean }) {
           Rueckfrage-Dialog trifft ihn nicht. */}
       <div ref={bereichRef} onKeyDown={beiTaste}>
         {/* `flex-wrap`: Bei grosser Schrift rutscht „Abmelden“ unter den Namen,
-            statt aus dem Bild zu laufen (Spez 3.101). */}
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-rand bg-flaeche-2 px-4 py-3 max-sm:gap-2">
+            statt aus dem Bild zu laufen (Spez 3.101). Nur unter sm: Darueber
+            bricht ein langer Anzeigename in seiner Spalte um. Das schmalere
+            Polster haelt die Zeile bei 320 px in normaler Schrift zusammen. */}
+        <header className="flex max-sm:flex-wrap max-[22.4rem]:px-2 items-center justify-between gap-4 border-b border-rand bg-flaeche-2 px-4 py-3 max-sm:gap-2">
           {/* LINKS und nicht rechts (Nutzerentscheidung vom 18.09.2026, kehrt
               R7 des Entwurfs um): Oben links ist die Stelle, an der Leute ein
               Menue suchen — Konvention schlaegt hier die Fokusordnung.

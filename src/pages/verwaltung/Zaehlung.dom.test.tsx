@@ -342,6 +342,13 @@ describe('Zaehlung — die vorbefuellte Liste', () => {
     expect(feld('Spezi 0,33 l').value).toBe('0')
   })
 
+  it('trennt einen langen Namen, statt bei großer Schrift das Feld aus dem Bild zu schieben (Spez 3.101)', async () => {
+    await baue()
+    const zeile = feld('Pils 0,5 l').labels![0]!
+    expect(zeile.classList.contains('min-w-0')).toBe(true)
+    expect([...zeile.firstElementChild!.classList]).toEqual(expect.arrayContaining(['min-w-0', 'hyphens-auto', 'break-words']))
+  })
+
   it('heisst „Nachzählen" und erklaert das Zaehlfeld EINMAL ueber der Liste, verbunden per aria-describedby', async () => {
     await baue()
 

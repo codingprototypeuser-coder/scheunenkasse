@@ -9,7 +9,7 @@ sein Wort.
 
 Gemessen am 22.12.2026 in dev auf allen Seiten, 390 und 320 px, Chromium:
 
-- „Mehr dazu in der Hilfe“ war auf 14 Seiten 18 px hoch.
+- „Mehr dazu in der Hilfe“ war auf 15 Seiten 18 px hoch.
 - Druckseiten liefen am Bildschirm um 106 bis 218 px über, sonst keine Seite.
 - „Passwort vergessen?“ stand auf der Anmeldeseite unter zwei Hinweiskästen.
 

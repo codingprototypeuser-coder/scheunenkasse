@@ -780,6 +780,17 @@ describe('Preislisten', () => {
       expect(symbol('Grillabend: Löschen')).toBe('loeschen')
     })
 
+    it('stellt die Art der Gültigkeit am Telefon in Schaltflächen (Spez 3.101)', async () => {
+      await baue()
+      fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
+      const punkte = within(screen.getByRole('radiogroup', { name: 'Art der Gültigkeit' })).getAllByRole('radio')
+      expect(punkte).toHaveLength(3)
+      for (const punkt of punkte) {
+        const klassen = [...punkt.closest('label')!.classList]
+        expect(klassen).toEqual(expect.arrayContaining(['min-h-touch', 'max-md:border', 'max-md:border-rand']))
+      }
+    })
+
     it('stellt im Formular Speichern vor Abbrechen, gleich breit', async () => {
       await baue()
       fireEvent.click(screen.getByRole('button', { name: 'Neu' }))

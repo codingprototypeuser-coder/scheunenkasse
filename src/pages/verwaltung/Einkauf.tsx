@@ -514,8 +514,9 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                sie 16 px ueber. Ein langer Geschaeftsname bricht um, Datum und
                Betrag nicht. Unter 22,4rem fehlt „Positionen“: Bei 320 px lief
                die Tabelle sonst 26 px ueber (Spez 3.99). */
-            // Bei sehr grosser Schrift rollt die Tabelle fuer sich (Spez 3.101).
-            <div className="overflow-x-auto">
+            // Bei sehr grosser Schrift rollt die Tabelle am Telefon fuer sich
+            // (Spez 3.101). Das Polster laesst dem Fokusrahmen links Platz.
+            <div className="max-md:-mx-1 max-md:overflow-x-auto max-md:px-1">
             <table
               // Ruling R85: Waehrend nachgeladen wird, ist die Tabelle als
               // beschaeftigt gemeldet — sie steht ja weiter da, und ohne diese

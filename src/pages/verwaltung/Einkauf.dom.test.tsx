@@ -423,6 +423,11 @@ describe('Einkauf: Filter am Telefon (Spez 3.99)', () => {
     )
     expect(spalten).toEqual([[false, false, true, false], [false, false, true, false]])
   })
+
+  it('rollt die Liste bei sehr großer Schrift für sich (Spez 3.101)', async () => {
+    await baueMitListe()
+    expect(screen.getByRole('table').parentElement?.classList.contains('max-md:overflow-x-auto')).toBe(true)
+  })
 })
 
 describe('Einkauf: halbes Datum im Filter (Spez 3.55)', () => {

@@ -635,7 +635,7 @@ function Summenblock({
   return (
     <div role="group" aria-label="Summe" aria-busy={laedtNach || undefined} className="aria-busy:opacity-50">
       <p className="text-text-schwach">Umsatz{zeitraumText}</p>
-      <p className="text-[2.5rem] leading-tight font-bold">
+      <p className="text-[min(2.5rem,11vw)] leading-tight font-bold">
         <Betrag cent={summe.umsatzCent} />
       </p>
       <div className="flex flex-wrap gap-x-6">

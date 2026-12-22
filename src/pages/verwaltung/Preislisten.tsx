@@ -920,17 +920,17 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               />
             </label>
             <div role="radiogroup" aria-label="Art der Gültigkeit" className="flex flex-wrap gap-4 max-md:gap-2">
-              <label className={`${WAHLFLAECHE} max-md:border-rand`}>
+              <label className={`${WAHLFLAECHE} max-md:border-rand md:min-h-0 md:gap-1`}>
                 <input type="radio" name="art" className="accent-primaer" checked={entwurf.art === 'fenster'}
                   onChange={() => setEntwurf({ ...entwurf, art: 'fenster' })} />
                 <span>Zeitfenster</span>
               </label>
-              <label className={`${WAHLFLAECHE} max-md:border-rand`}>
+              <label className={`${WAHLFLAECHE} max-md:border-rand md:min-h-0 md:gap-1`}>
                 <input type="radio" name="art" className="accent-primaer" checked={entwurf.art === 'regel'}
                   onChange={() => setEntwurf({ ...entwurf, art: 'regel' })} />
                 <span>Wiederholt sich</span>
               </label>
-              <label className={`${WAHLFLAECHE} max-md:border-rand`}>
+              <label className={`${WAHLFLAECHE} max-md:border-rand md:min-h-0 md:gap-1`}>
                 <input type="radio" name="art" className="accent-primaer" checked={entwurf.art === 'manuell'}
                   onChange={() => setEntwurf({ ...entwurf, art: 'manuell' })} />
                 <span>Nur beim Einschalten</span>
