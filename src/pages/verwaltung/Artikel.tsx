@@ -1655,9 +1655,11 @@ export function Artikel({ client }: { client: Kassenclient }) {
               />
             </label>
 
-            {/* Groesse und Gruppe am Telefon nebeneinander (Spez 3.99). */}
-            <div className="flex flex-col gap-4 max-md:grid max-md:grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))]">
-            <label className="flex flex-col gap-1">
+            {/* Groesse und Gruppe am Telefon nebeneinander (Spez 3.99), die
+                Gruppe breiter: In der halben Breite war „bitte wählen“ bei
+                360 px abgeschnitten (3.104). Unter 360 px untereinander. */}
+            <div className="flex flex-col gap-4 max-md:flex-row max-md:flex-wrap">
+            <label className="flex min-w-0 flex-col gap-1 max-md:flex-[1_1_6rem]">
               <span>Größe</span>
               {/* Freitext und keine Zahl: "0,5 l", "Glas", "Flasche" — siehe
                   den Kommentar an der Spalte in 20260903010000_stammdaten.sql. */}
@@ -1669,7 +1671,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
               />
             </label>
 
-            <div className="flex flex-col gap-1">
+            <div className="flex min-w-0 flex-col gap-1 max-md:flex-[2_1_9rem]">
               <label className="flex flex-col gap-1">
                 <span>Gruppe</span>
                 {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari haelt

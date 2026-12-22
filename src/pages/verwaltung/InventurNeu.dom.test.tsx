@@ -75,6 +75,7 @@ describe('InventurNeu', () => {
     expect(bucheInventur).not.toHaveBeenCalled()
     const satz = screen.getByText('Bitte mindestens ein Getränk zählen.')
     expect(knopf.getAttribute('aria-describedby')?.split(' ')).toContain(satz.id)
+    expect(satz.compareDocumentPosition(knopf) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
 
     // Mit der ersten Zahl ist der Satz hinfaellig.
     fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: '46' } })

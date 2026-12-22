@@ -3749,7 +3749,7 @@ describe('Artikel — Pfand am Getränk (Spezifikation 3.79)', () => {
         expect(flaeche.parentElement!.classList.contains('max-md:flex-row')).toBe(true)
       }
       const paar = screen.getByLabelText('Größe').closest('label')!.parentElement!
-      expect(paar.classList.contains('max-md:grid')).toBe(true)
+      expect(paar.classList.contains('max-md:flex-row')).toBe(true)
       expect(paar.contains(screen.getByRole('combobox', { name: 'Gruppe' }))).toBe(true)
     })
   })

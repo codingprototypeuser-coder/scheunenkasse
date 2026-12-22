@@ -336,6 +336,13 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
 
       <div className="flex flex-col gap-2">
         <p className="text-sm text-text-schwach">Eine gebuchte Inventur lässt sich nicht mehr ändern.</p>
+        {/* Ueber dem Knopf (Spez 3.104): Darunter lag der Satz im
+            Android-Emulator nach dem Tipp unter der Bildkante. */}
+        {sperrgrund !== null && (
+          <p id={sperrgrundId} role="status" className="text-gefahr">
+            {sperrgrund}
+          </p>
+        )}
         <Knopf
           betonung="haupt"
           aria-busy={bucht}
@@ -346,11 +353,6 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
         >
           Inventur buchen
         </Knopf>
-        {sperrgrund !== null && (
-          <p id={sperrgrundId} role="status" className="text-gefahr">
-            {sperrgrund}
-          </p>
-        )}
       </div>
     </div>
   )
