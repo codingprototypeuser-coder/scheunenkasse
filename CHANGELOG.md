@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.16.7](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.6...v1.16.7) (2026-12-22)
+
+### Behoben
+
+* **loeschen:** show the time in the deletion log and drop an unused lookup ([efbcc66](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/efbcc660307cf5cc1d2f34a68f1e8b29eb2f8e59))
+
 ## [1.16.6](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.5...v1.16.6) (2026-12-22)
 
 ### Behoben

@@ -35,10 +35,15 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "In „Gelöschte Einträge“ steht bei Abrechnungen und Inventuren jetzt auch die Uhrzeit."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.16.7",
+      "datum": "2026-12-23",
+      "punkte": [
+        "In „Gelöschte Einträge“ steht bei Abrechnungen und Inventuren jetzt auch die Uhrzeit."
+      ]
+    },
     {
       "version": "1.16.6",
       "datum": "2026-12-22",
