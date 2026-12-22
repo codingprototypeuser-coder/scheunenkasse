@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.16.5](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.4...v1.16.5) (2026-12-22)
+
+### Behoben
+
+* **ui:** make field borders visible, narrow counting lists and show the day of cash entries ([af6953a](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/af6953adbd348f9108bc1ef4e540a1b7a49e8104))
+
 ## [1.16.4](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.3...v1.16.4) (2026-12-22)
 
 ### Behoben

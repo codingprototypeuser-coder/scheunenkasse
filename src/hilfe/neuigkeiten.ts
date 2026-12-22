@@ -35,13 +35,18 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Eingabefelder und Auswahllisten haben einen kräftigeren Rand und sind besser zu erkennen.",
-    "Am Rechner stehen beim Geldzählen, bei Inventur, „Nachzählen“ und Festpreisen Name und Feld näher zusammen.",
-    "In der Abrechnung steht bei jedem Geldeintrag auch der Tag.",
-    "Bei sehr großer Schrift ist „Scannen“ in „Einkauf erfassen“ ganz zu lesen."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.16.5",
+      "datum": "2026-12-22",
+      "punkte": [
+        "Eingabefelder und Auswahllisten haben einen kräftigeren Rand und sind besser zu erkennen.",
+        "Am Rechner stehen beim Geldzählen, bei Inventur, „Nachzählen“ und Festpreisen Name und Feld näher zusammen.",
+        "In der Abrechnung steht bei jedem Geldeintrag auch der Tag.",
+        "Bei sehr großer Schrift ist „Scannen“ in „Einkauf erfassen“ ganz zu lesen."
+      ]
+    },
     {
       "version": "1.16.4",
       "datum": "2026-12-22",
