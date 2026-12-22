@@ -44,7 +44,9 @@ export const NEUIGKEITEN: Neuigkeiten = {
     "Beim Nachzählen steht „Erwartet“ jetzt unter der Zeile, und „Wofür?“ hat am Handy größere Flächen zum Antippen.",
     "Bons, Getränke, Nutzer und die übrigen Listen sind am Handy viel kürzer. Ein Tipp auf die Zeile zeigt den Rest und die Knöpfe.",
     "„Eingeschaltet“ bei den Festpreisen zeigt zuerst die neuesten fünf Einträge.",
-    "Der Filter unter „Einkauf“ ist am Handy eingeklappt."
+    "Der Filter unter „Einkauf“ ist am Handy eingeklappt.",
+    "Monatsabrechnung, Wochenübersicht, Einkauf und Inventur sind am Handy halb so lang.",
+    "Im Bericht einer Inventur stehen Abweichungen jetzt zuerst."
   ],
   "versionen": [
     {

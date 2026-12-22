@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactElement, RefObject, SubmitEvent } from 'react'
 
+import { Aufklappknopf } from '../components/Aufklappknopf'
 import { Betrag } from '../components/Betrag'
 import { Dialog } from '../components/Dialog'
 import { istSchlichtesEnter, weiterMitEingabetaste } from '../components/eingabetaste'
@@ -413,6 +414,7 @@ export function Abschlussdetail({
   const korrekturId = useId()
   const standId = useId()
   const formularId = useId()
+  const [korrekturOffen, setKorrekturOffen] = useState(false)
 
   /** Der Anzeigename zu einer Kennung, oder null — ein fehlender Name ist kein Fehler. */
   function nameVon(id: string | null): string | null {
@@ -841,9 +843,22 @@ export function Abschlussdetail({
               Teil ist und die Zahlen davor gelesen sein wollen. */}
           {darfKorrigieren && (
             <section aria-labelledby={formularId} className="flex flex-col gap-3">
+              {/* Eingeklappt (Spez 3.100): Gelesen wird diese Ansicht oft,
+                  korrigiert selten, und am Telefon war das Formular so hoch
+                  wie der Rest. Nur versteckt und nicht ausgehaengt, damit
+                  Getipptes beim Zuklappen bleibt. */}
               <h3 id={formularId} className="font-semibold">
-                {KORREKTUR_EINTRAGEN}
+                <Aufklappknopf
+                  offen={korrekturOffen}
+                  steuert={`${formularId}-felder`}
+                  symbol={<Pfeilsymbol offen={korrekturOffen} />}
+                  className="-ml-3 inline-flex"
+                  onClick={() => setKorrekturOffen(!korrekturOffen)}
+                >
+                  {KORREKTUR_EINTRAGEN}
+                </Aufklappknopf>
               </h3>
+              <div id={`${formularId}-felder`} hidden={!korrekturOffen}>
               {/* DER IDEMPOTENZ-ANKER ALS IDENTITAET (N-04): Solange dieselbe
                   Kennung gilt, ist es derselbe Vorgang — und damit dasselbe
                   Formular. Zieht die Seite nach einem Erfolg eine neue
@@ -862,6 +877,7 @@ export function Abschlussdetail({
                   beiKorrigieren(gewaehltesFeld, wertCent, satz)
                 }}
               />
+              </div>
             </section>
           )}
 

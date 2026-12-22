@@ -2049,6 +2049,8 @@ describe('Verlauf (F-54)', () => {
 
   /** Fuellt das Korrekturformular im Dialog und schickt es ab. */
   function korrekturSenden(dialog: HTMLElement, betrag: string, satz: string) {
+    const schalter = within(dialog).getByRole('button', { name: 'Korrektur eintragen' })
+    if (schalter.getAttribute('aria-expanded') === 'false') fireEvent.click(schalter)
     const feld = within(dialog).getByLabelText(KORREKTUR_WERT_BESCHRIFTUNG)
     fireEvent.change(feld, { target: { value: betrag } })
     // Geldfeld parst beim VERLASSEN. Tragend ist das hier nicht (der Text

@@ -99,14 +99,6 @@ function InventurBericht({ client }: { client: Kassenclient }) {
             <Handlungssymbol name="ansehen" />
             Mit früherer Inventur vergleichen
           </Link>
-          <LoeschenAktion
-            client={client}
-            art="inventur"
-            id={bericht.id}
-            titel={`Inventur vom ${formatiereDatum(bericht.gezaehltAm)} löschen?`}
-            hinweis={`Die Inventur vom ${formatiereDatum(bericht.gezaehltAm)} ist gelöscht.`}
-            liste="/verwaltung/inventur"
-          />
         </div>
       </div>
 
@@ -125,6 +117,18 @@ function InventurBericht({ client }: { client: Kassenclient }) {
       ) : (
         <Berichtstabelle positionen={bericht.positionen} />
       )}
+
+      {/* Am Ende wie beim Einkauf (Spez 3.100). */}
+      <div className="empty:hidden">
+        <LoeschenAktion
+          client={client}
+          art="inventur"
+          id={bericht.id}
+          titel={`Inventur vom ${formatiereDatum(bericht.gezaehltAm)} löschen?`}
+          hinweis={`Die Inventur vom ${formatiereDatum(bericht.gezaehltAm)} ist gelöscht.`}
+          liste="/verwaltung/inventur"
+        />
+      </div>
     </div>
   )
 }

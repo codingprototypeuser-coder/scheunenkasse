@@ -227,7 +227,7 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
         <table
           aria-busy={zustand.laedtNach || undefined}
           role="table"
-          className="kartenliste w-full border-collapse text-left"
+          className="kartenliste kompaktliste berichtsliste w-full border-collapse text-left"
         >
           <thead>
             <tr role="row" className="border-b border-rand">
@@ -252,10 +252,10 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
                 <td role="cell" data-label="Monat" className="py-2" title={f.monat}>
                   {monatName(f.monat)}
                 </td>
-                <td role="cell" data-label="Stand" className="py-2">
-                  <Link to={`/verwaltung/monatsabschluss/${f.id}`} className="underline">Stand vom {formatiereZeitpunkt(f.erstelltAm)}</Link>
+                <td role="cell" data-label="Stand" className="unter py-2">
+                  <Link to={`/verwaltung/monatsabschluss/${f.id}`} className="-my-3 inline-block py-3 underline">Stand vom {formatiereZeitpunkt(f.erstelltAm)}</Link>
                 </td>
-                <td role="cell" data-label="Umsatz gesamt" className="py-2">
+                <td role="cell" data-label="Umsatz gesamt" data-kurz="Umsatz" className="wert py-2">
                   <Betrag cent={f.berichtDaten.umsatzGesamtCent} />
                 </td>
               </tr>

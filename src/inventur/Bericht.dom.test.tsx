@@ -33,6 +33,17 @@ describe('Berichtstabelle', () => {
     expect(zellen).toEqual(['Radler 0,5 l', 'Bier', '30 Stück', '27 Stück', '-3 Stück', 'unbekannt', 'unbekannt'])
   })
 
+  it('stellt am Bildschirm Abweichungen nach vorn und nicht Gezaehltes nach hinten, auf dem Blatt nicht (Spez 3.100)', () => {
+    const [pils, radler, wasser] = BERICHT.positionen
+    const positionen = [wasser!, pils!, radler!]
+    const namen = () => screen.getAllByRole('row').slice(1).map((z) => z.getAttribute('aria-label'))
+    const { unmount } = render(<Berichtstabelle positionen={positionen} />)
+    expect(namen()).toEqual(['Radler 0,5 l', 'Pils 0,5 l', 'Wasser'])
+    unmount()
+    render(<Berichtstabelle positionen={positionen} druck />)
+    expect(namen()).toEqual(['Wasser', 'Pils 0,5 l', 'Radler 0,5 l'])
+  })
+
   it('nennt die Spalten in einfachen Woertern', () => {
     render(<Berichtstabelle positionen={BERICHT.positionen} />)
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([

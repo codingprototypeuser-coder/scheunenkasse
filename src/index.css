@@ -879,6 +879,45 @@ input[type="month"]::-webkit-calendar-picker-indicator {
   }
 }
 
+/* BERICHTE (Spezifikation 3.100): dieselbe kompakte Zeile fuer Tabellen mit
+   vielen Zahlen. Name und Hauptwert stehen in der ersten Zeile, alles Uebrige
+   laeuft klein darunter weiter und bricht um, wo es muss. Das ::after ist der
+   Umbruch zwischen beiden. Nichts klappt auf: Einen Bericht liest man. */
+@media (width < 48rem) {
+  .kartenliste.kompaktliste.berichtsliste tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+  }
+
+  .kartenliste.kompaktliste.berichtsliste td {
+    flex: 0 1 auto;
+  }
+
+  .kartenliste.kompaktliste.berichtsliste td:first-child {
+    flex: 1 1 50%;
+  }
+
+  .kartenliste.kompaktliste.berichtsliste td.wert {
+    max-width: 60%;
+    font-size: 1rem;
+  }
+
+  .kartenliste.kompaktliste.berichtsliste tr::after {
+    content: '';
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .kartenliste.kompaktliste.berichtsliste td.unter {
+    order: 2;
+  }
+
+  .kartenliste.kompaktliste.berichtsliste tfoot tr {
+    border-top: 2px solid var(--color-rand);
+  }
+}
+
 /* KARTEN SCHON UNTER 64rem, fuer eine Tabelle, die erst ab `lg:` passt: die
    Nutzerverwaltung (Nutzer.tsx), seit ihre achte Spalte „Mails“ dazukam
    (Spezifikation 3.23). Gemessen am 28.11.2026 am gebauten CSS: Die Tabelle

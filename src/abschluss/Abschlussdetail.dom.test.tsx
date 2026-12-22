@@ -153,7 +153,15 @@ const vorgaben: ComponentProps<typeof Abschlussdetail> = {
 
 /** Rendert die Komponente in einen frischen Container. */
 function rendere(element: ReactElement) {
-  return render(element)
+  const ergebnis = render(element)
+  klappeKorrekturAuf()
+  return ergebnis
+}
+
+/** Das Korrekturformular ist seit Spez 3.100 eingeklappt. */
+function klappeKorrekturAuf() {
+  const schalter = screen.queryByRole('button', { name: 'Korrektur eintragen' })
+  if (schalter?.getAttribute('aria-expanded') === 'false') fireEvent.click(schalter)
 }
 
 /**
@@ -577,10 +585,21 @@ describe('Abschlussdetail', () => {
     )
 
     expect(screen.queryByRole('button', { name: KORREKTUR_SPEICHERN })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Korrektur eintragen' })).toBeNull()
 
     rerender(
       <Abschlussdetail {...vorgaben} zeile={ZEILE} detail={LEERES_DETAIL} darfKorrigieren />,
     )
+    // Zuerst eingeklappt (Spez 3.100); Zuklappen behaelt, was schon dasteht.
+    expect(screen.queryByRole('button', { name: KORREKTUR_SPEICHERN })).toBeNull()
+    const schalter = screen.getByRole('button', { name: 'Korrektur eintragen' })
+    const felder = document.getElementById(schalter.getAttribute('aria-controls')!)!
+    fireEvent.click(schalter)
+    fireEvent.change(felder.querySelector('textarea')!, { target: { value: 'Verzählt' } })
+    fireEvent.click(schalter)
+    expect(felder.hidden).toBe(true)
+    fireEvent.click(schalter)
+    expect(felder.querySelector('textarea')!.value).toBe('Verzählt')
 
     expect(screen.getByRole('button', { name: KORREKTUR_SPEICHERN })).toBeTruthy()
   })

@@ -24,9 +24,23 @@ import type { InventurBerichtZeile } from './typen'
 
 const KOPF = ['Getränk', 'Gruppe', 'Erwartet', 'Gezählt', 'Unterschied', 'Einkaufspreis je Flasche', 'Unterschied in Euro']
 
+function weichtAb(p: InventurBerichtZeile): boolean {
+  return p.gezaehlt && p.differenz !== null && p.differenz !== 0
+}
+
+/**
+ * Am Bildschirm stehen Abweichungen vorn und nicht Gezaehltes hinten (Spez
+ * 3.100), sonst in der Reihenfolge des Berichts. Das Blatt behaelt dessen
+ * Reihenfolge, damit es sich mit der Zaehlliste vergleichen laesst.
+ */
+function rang(p: InventurBerichtZeile): number {
+  return weichtAb(p) ? 0 : p.gezaehlt ? 1 : 2
+}
+
 export function Berichtstabelle({ positionen, druck = false }: { positionen: InventurBerichtZeile[]; druck?: boolean }) {
+  const zeilen = druck ? positionen : [...positionen].sort((a, b) => rang(a) - rang(b))
   return (
-    <table role="table" className={`${druck ? '' : 'kartenliste '}w-full border-collapse text-left`}>
+    <table role="table" className={`${druck ? '' : 'kartenliste kompaktliste berichtsliste '}w-full border-collapse text-left`}>
       <thead>
         <tr role="row" className="border-b border-rand">
           {KOPF.map((k) => (
@@ -37,8 +51,8 @@ export function Berichtstabelle({ positionen, druck = false }: { positionen: Inv
         </tr>
       </thead>
       <tbody>
-        {positionen.map((p) => {
-          const abweichung = p.gezaehlt && p.differenz !== null && p.differenz !== 0
+        {zeilen.map((p) => {
+          const abweichung = weichtAb(p)
           return (
             <tr
               key={p.artikelId}
@@ -47,21 +61,21 @@ export function Berichtstabelle({ positionen, druck = false }: { positionen: Inv
               className={`border-b border-rand ${abweichung ? 'font-semibold border-l-4 border-text' : ''}`}
             >
               <td role="cell" data-label="Getränk" className="py-2"><Getraenkename bezeichnung={p.bezeichnung} groesse={p.groesse} /></td>
-              <td role="cell" data-label="Gruppe" className="py-2">{p.kategorieName}</td>
+              <td role="cell" data-label="Gruppe" className="unter py-2">{p.kategorieName}</td>
               {p.gezaehlt ? (
                 <>
-                  <td role="cell" data-label="Erwartet" className="py-2 font-zahl tabular-nums">{p.sollMenge} Stück</td>
-                  <td role="cell" data-label="Gezählt" className="py-2 font-zahl tabular-nums">{p.istMenge} Stück</td>
-                  <td role="cell" data-label="Unterschied" className="py-2 font-zahl tabular-nums">{p.differenz} Stück</td>
-                  <td role="cell" data-label="Einkaufspreis je Flasche" className="py-2">
+                  <td role="cell" data-label="Erwartet" className="unter benannt py-2 font-zahl tabular-nums">{p.sollMenge} Stück</td>
+                  <td role="cell" data-label="Gezählt" className="unter benannt py-2 font-zahl tabular-nums">{p.istMenge} Stück</td>
+                  <td role="cell" data-label="Unterschied" data-kurz="Unterschied" className="wert py-2 font-zahl tabular-nums">{p.differenz} Stück</td>
+                  <td role="cell" data-label="Einkaufspreis je Flasche" className="unter benannt py-2">
                     <Betrag cent={p.einkaufspreisCent} unbekannt="unbekannt" />
                   </td>
-                  <td role="cell" data-label="Unterschied in Euro" className="py-2">
+                  <td role="cell" data-label="Unterschied in Euro" className="unter benannt py-2">
                     <Betrag cent={p.differenzCent} unbekannt="unbekannt" />
                   </td>
                 </>
               ) : (
-                <td role="cell" data-label="Zählung" colSpan={5} className="py-2 text-text-schwach">
+                <td role="cell" data-label="Zählung" colSpan={5} className="wert py-2 font-normal text-text-schwach">
                   nicht gezählt
                 </td>
               )}

@@ -291,7 +291,7 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
             </h3>
             {daten.abende.length === 0 && !zustand.laedtNach && <p>In diesem Zeitraum wurde nicht abgerechnet.</p>}
             {daten.abende.length > 0 && (
-              <table aria-busy={zustand.laedtNach || undefined} role="table" className="kartenliste w-full border-collapse text-left">
+              <table aria-busy={zustand.laedtNach || undefined} role="table" className="kartenliste kompaktliste berichtsliste w-full border-collapse text-left">
                 <AbrechnungenKopf />
                 <tbody>
                   {daten.abende.map((abend) => (
@@ -300,22 +300,22 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                         {formatiereTagMitWochentag(abend.abendtag)}
                         {abend.korrigiert && <span className="ml-2 font-normal text-text-schwach">korrigiert</span>}
                       </td>
-                      <td role="cell" data-label="Wofür?" className="py-2">
+                      <td role="cell" data-label="Wofür?" className="unter py-2">
                         {anlassMitNotiz(abend.anlassArt, abend.anlassNotiz)}
                       </td>
-                      <td role="cell" data-label="Gezählt von" className="py-2">
+                      <td role="cell" data-label="Gezählt von" className="unter benannt py-2">
                         {abend.gezaehltVon}
                       </td>
-                      <td role="cell" data-label="Erwartet" className="py-2">
+                      <td role="cell" data-label="Erwartet" className="unter benannt py-2">
                         <Betrag cent={abend.sollCent} />
                       </td>
-                      <td role="cell" data-label="Gezählt" className="py-2">
+                      <td role="cell" data-label="Gezählt" data-kurz="Gezählt" className="wert py-2">
                         <Betrag cent={abend.istCent} />
                       </td>
-                      <td role="cell" data-label="Unterschied" className="py-2">
+                      <td role="cell" data-label="Unterschied" className="unter benannt py-2">
                         <Betrag cent={abend.differenzCent} />
                       </td>
-                      <td role="cell" data-label="In den Tresor" className="py-2">
+                      <td role="cell" data-label="In den Tresor" className="unter benannt py-2">
                         <Betrag cent={abend.uebergabeCent} />
                       </td>
                     </tr>
@@ -328,16 +328,16 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                     <td role="cell" colSpan={3} className="py-2">
                       Summe
                     </td>
-                    <td role="cell" data-label="Erwartet" className="py-2">
+                    <td role="cell" data-label="Erwartet" className="unter benannt py-2">
                       <Betrag cent={daten.abendSummen.sollCent} />
                     </td>
-                    <td role="cell" data-label="Gezählt" className="py-2">
+                    <td role="cell" data-label="Gezählt" data-kurz="Gezählt" className="wert py-2">
                       <Betrag cent={daten.abendSummen.istCent} />
                     </td>
-                    <td role="cell" data-label="Unterschied" className="py-2">
+                    <td role="cell" data-label="Unterschied" className="unter benannt py-2">
                       <Betrag cent={daten.abendSummen.differenzCent} />
                     </td>
-                    <td role="cell" data-label="In den Tresor" className="py-2">
+                    <td role="cell" data-label="In den Tresor" className="unter benannt py-2">
                       <Betrag cent={daten.abendSummen.uebergabeCent} />
                     </td>
                   </tr>
@@ -377,7 +377,7 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
             )}
             {daten.einkaeufe.length > 0 && (
               <>
-                <table aria-busy={zustand.laedtNach || undefined} role="table" className="kartenliste w-full border-collapse text-left">
+                <table aria-busy={zustand.laedtNach || undefined} role="table" className="kartenliste kompaktliste berichtsliste w-full border-collapse text-left">
                   <EinkaeufeKopf />
                   <tbody>
                     {daten.einkaeufe.map((einkauf) => (
@@ -392,22 +392,22 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                             und lief 16 px ueber. Mit Trennung im Namen sind es
                             668 px. Unter 48rem steht der Name in der Karte
                             neben seiner Beschriftung und braucht keine. */}
-                        <td role="cell" data-label="Geschäft" className="py-2 md:hyphens-auto">
+                        <td role="cell" data-label="Geschäft" className="unter py-2 md:hyphens-auto">
                           {einkauf.lieferant}
                         </td>
-                        <td role="cell" data-label="Warenwert" className="py-2">
+                        <td role="cell" data-label="Warenwert" className="unter benannt py-2">
                           <Betrag cent={einkauf.summeCent} />
                         </td>
-                        <td role="cell" data-label="Pfand" className="py-2">
+                        <td role="cell" data-label="Pfand" className="unter benannt py-2">
                           <EinkaufPfand einkauf={einkauf} />
                         </td>
-                        <td role="cell" data-label="Leergut" className="py-2">
+                        <td role="cell" data-label="Leergut" className="unter benannt py-2">
                           <EinkaufLeergut einkauf={einkauf} />
                         </td>
-                        <td role="cell" data-label="Bezahlt" className="py-2">
+                        <td role="cell" data-label="Bezahlt" data-kurz="Bezahlt" className="wert py-2">
                           <EinkaufBezahlt einkauf={einkauf} />
                         </td>
-                        <td role="cell" data-label="Bezahlt aus" className="py-2">
+                        <td role="cell" data-label="Bezahlt aus" className="unter benannt py-2">
                           <EinkaufBezahltAus einkauf={einkauf} />
                         </td>
                       </tr>
@@ -423,16 +423,16 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                       <td role="cell" colSpan={2} className="py-2">
                         Summe
                       </td>
-                      <td role="cell" data-label="Warenwert" className="py-2">
+                      <td role="cell" data-label="Warenwert" className="unter benannt py-2">
                         <EinkaufSummeWarenwert summen={daten.einkaeufeSummen} />
                       </td>
-                      <td role="cell" data-label="Pfand" className="py-2">
+                      <td role="cell" data-label="Pfand" className="unter benannt py-2">
                         <EinkaufSummePfand summen={daten.einkaeufeSummen} />
                       </td>
-                      <td role="cell" data-label="Leergut" className="py-2">
+                      <td role="cell" data-label="Leergut" className="unter benannt py-2">
                         <EinkaufSummeLeergut summen={daten.einkaeufeSummen} />
                       </td>
-                      <td role="cell" data-label="Bezahlt" className="py-2">
+                      <td role="cell" data-label="Bezahlt" data-kurz="Bezahlt" className="wert py-2">
                         <EinkaufSummeBezahlt summen={daten.einkaeufeSummen} />
                       </td>
                       {/* „Bezahlt aus“ hat keine Summe. Die Zelle haelt nur die

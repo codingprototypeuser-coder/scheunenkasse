@@ -77,16 +77,6 @@ function EinkaufBelegAnsicht({ client }: { client: Kassenclient }) {
             Erfasst von {beleg.person} am {formatiereZeitpunkt(beleg.erfasstAm)}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <LoeschenAktion
-            client={client}
-            art="einkauf"
-            id={beleg.id}
-            titel={`Einkauf vom ${formatiereDatum(beleg.lieferdatum)} löschen?`}
-            hinweis={`Der Einkauf vom ${formatiereDatum(beleg.lieferdatum)} ist gelöscht.`}
-            liste="/verwaltung/einkauf"
-          />
-        </div>
       </div>
 
       <Betraege beleg={beleg} />
@@ -100,6 +90,18 @@ function EinkaufBelegAnsicht({ client }: { client: Kassenclient }) {
       ) : (
         <Positionen beleg={beleg} />
       )}
+
+      {/* Am Ende (Spez 3.100): Wer einen Einkauf ansieht, will selten loeschen. */}
+      <div className="empty:hidden">
+        <LoeschenAktion
+          client={client}
+          art="einkauf"
+          id={beleg.id}
+          titel={`Einkauf vom ${formatiereDatum(beleg.lieferdatum)} löschen?`}
+          hinweis={`Der Einkauf vom ${formatiereDatum(beleg.lieferdatum)} ist gelöscht.`}
+          liste="/verwaltung/einkauf"
+        />
+      </div>
     </div>
   )
 }
@@ -176,7 +178,7 @@ function Betraege({ beleg }: { beleg: EinkaufBeleg }) {
  */
 function Positionen({ beleg }: { beleg: EinkaufBeleg }) {
   return (
-    <table role="table" className="kartenliste w-full border-collapse text-left">
+    <table role="table" className="kartenliste kompaktliste berichtsliste w-full border-collapse text-left">
       <thead>
         <tr role="row" className="border-b border-rand">
           <th scope="col" role="columnheader" className="min-w-32 py-2">Getränk</th>
@@ -207,25 +209,25 @@ function Positionen({ beleg }: { beleg: EinkaufBeleg }) {
                 </span>
               )}
             </td>
-            <td role="cell" data-label="Anzahl" className="py-2">
+            <td role="cell" data-label="Anzahl" className="unter benannt py-2">
               {p.anzahlGebinde}
             </td>
-            <td role="cell" data-label="Flaschen je Einheit" className="py-2">
+            <td role="cell" data-label="Flaschen je Einheit" className="unter benannt py-2">
               {p.gebindeGroesse}
             </td>
-            <td role="cell" data-label="Preis je Einheit" className="whitespace-nowrap py-2">
+            <td role="cell" data-label="Preis je Einheit" className="unter benannt whitespace-nowrap py-2">
               <Betrag cent={p.preisJeGebindeCent} />
             </td>
-            <td role="cell" data-label="Preis je Flasche" className="whitespace-nowrap py-2">
+            <td role="cell" data-label="Preis je Flasche" className="unter benannt whitespace-nowrap py-2">
               <Betrag cent={p.preisJeFlascheCent} />
             </td>
-            <td role="cell" data-label="Summe" className="whitespace-nowrap py-2">
+            <td role="cell" data-label="Summe" className="wert whitespace-nowrap py-2">
               <Betrag cent={p.anzahlGebinde * p.preisJeGebindeCent} />
             </td>
-            <td role="cell" data-label="Pfand" className="whitespace-nowrap py-2">
+            <td role="cell" data-label="Pfand" className="unter benannt whitespace-nowrap py-2">
               {p.pfandCent === null ? 'nicht eingetragen' : <Betrag cent={p.pfandCent} />}
             </td>
-            <td role="cell" data-label="Nummer vom Kassenzettel" className="py-2">
+            <td role="cell" data-label="Nummer vom Kassenzettel" className={`${p.artikelnummern.length === 0 ? 'max-md:hidden!' : 'unter benannt'} py-2`}>
               {p.artikelnummern.length === 0 ? 'keine' : p.artikelnummern.join(', ')}
             </td>
           </tr>
