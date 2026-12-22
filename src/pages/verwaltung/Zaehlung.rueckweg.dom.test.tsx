@@ -99,6 +99,19 @@ describe('Nachzählen: Rueckfrage vor dem Verlassen (3.104)', () => {
     expect(rueckfrage()).not.toBeNull()
   })
 
+  it('fragt auch am Weg zu den Getraenken, wenn die Liste beim Neuladen leer wird', async () => {
+    vi.mocked(korrigiereBestand).mockRejectedValue(new AppError('Keine Verbindung.', { klasse: 'netz' }))
+    await baue()
+    fireEvent.change(screen.getByLabelText('Pils 0,5 l'), { target: { value: '7' } })
+    fireEvent.change(screen.getByLabelText(KOMMENTAR_LABEL), { target: { value: 'Lieferung' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Nachzählen buchen' }))
+    await screen.findByText('Keine Verbindung.')
+    vi.mocked(ladeBestand).mockResolvedValue([])
+    fireEvent.click(screen.getByRole('button', { name: 'Liste neu laden' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'Zu den Getränken' }))
+    expect(rueckfrage()).not.toBeNull()
+  })
+
   it('nennt waehrend des Buchens den Buchungssatz', async () => {
     vi.mocked(korrigiereBestand).mockReturnValue(new Promise(() => {}))
     await baue()
@@ -115,7 +128,7 @@ describe('Nachzählen: Rueckfrage vor dem Verlassen (3.104)', () => {
 describe('Nachzählen: Die Antwort steht ueber dem Knopf und wird ins Bild geholt (3.104)', () => {
   it.each(['Erfolg', 'Fehler'])('%s', async (art) => {
     if (art === 'Erfolg') {
-      vi.mocked(korrigiereBestand).mockResolvedValue({ bereitsGebucht: false, anzahlZeilen: 1 } as never)
+      vi.mocked(korrigiereBestand).mockResolvedValue({ bereitsGebucht: false, gebucht: 1 })
     } else {
       vi.mocked(korrigiereBestand).mockRejectedValue(new AppError('Keine Verbindung.', { klasse: 'netz' }))
     }
@@ -133,7 +146,7 @@ describe('Nachzählen: Die Antwort steht ueber dem Knopf und wird ins Bild gehol
 
       await waitFor(() => expect(gerollt.length).toBeGreaterThan(0))
       const meldung = gerollt.at(-1)!
-      expect(meldung.textContent).toMatch(art === 'Erfolg' ? /korrigiert/ : /Keine Verbindung\./)
+      expect(meldung.textContent).toMatch(art === 'Erfolg' ? /1 Zeile korrigiert\./ : /Keine Verbindung\./)
       expect(meldung.compareDocumentPosition(knopf) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
       expect(document.activeElement).toBe(knopf)
     } finally {

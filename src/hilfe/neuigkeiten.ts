@@ -38,10 +38,14 @@ export const NEUIGKEITEN: Neuigkeiten = {
   "unveroeffentlicht": [
     "In Dialogen steht „Abbrechen“ jetzt immer links.",
     "Nach dem Buchen einer Inventur oder eines Nachzählens steht die Antwort direkt über dem Knopf.",
+    "Eine Inventur ohne eine einzige Zahl lässt sich nicht mehr buchen.",
     "Beim Nachzählen fragt die Kasse nach, bevor ungebuchte Eingaben verloren gehen.",
     "Ein neues Getränk bekommt seine Gruppe jetzt immer per Auswahl, vorgewählt ist keine mehr.",
     "Bleibt „Speichern“ bei Festpreisen oder einem neuen Konto grau, steht jetzt dabei, was noch fehlt.",
-    "Abrechnungen über mehrere Tage zeigen jetzt Anfang und Ende mit Datum."
+    "Abrechnungen über mehrere Tage zeigen jetzt Anfang und Ende mit Datum.",
+    "Beim Löschen eines Einkaufs stehen „Warenwert“ und „Bezahlt aus“ getrennt da.",
+    "Die Monatsabrechnung sagt am Feld „Begründung“, wie lang der Text sein muss.",
+    "Hinweise und Suchfelder sind durch dunklere Schrift besser lesbar."
   ],
   "versionen": [
     {

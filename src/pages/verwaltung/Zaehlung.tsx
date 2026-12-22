@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react'
-import { Link } from 'react-router'
 import { weiterMitEingabetaste } from '../../components/eingabetaste'
+import { GeschuetzterLink } from '../../components/GeschuetzterLink'
 import { Hinweis } from '../../components/Hinweis'
 import { holeInsBild } from '../../components/insBild'
 import { Knopf } from '../../components/Knopf'
@@ -670,12 +670,12 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
           // ueberhaupt sieht, darf auch Artikel anlegen. Dort erreicht die
           // Ansicht auch eine Tresenkraft, fuer die der Weg ins Leere fuehrte.
           aktionen={
-            <Link
-              to="/verwaltung/artikel"
+            <GeschuetzterLink
+              zu="/verwaltung/artikel"
               className="flex min-h-touch items-center rounded-kachel bg-primaer px-4 font-medium text-primaer-text"
             >
               Zu den Getränken
-            </Link>
+            </GeschuetzterLink>
           }
         >
           <p>
