@@ -566,7 +566,8 @@ describe('Rückweg zur Seite, von der der Sprung kam (Spezifikation 3.43)', () =
     expect(karte('inventur').contains(inKarte)).toBe(true)
     expect(kopfzeile('inventur').contains(inKarte)).toBe(false)
     const rumpf = karte('inventur').querySelector('summary + div')
-    expect(rumpf?.firstElementChild).toBe(inKarte)
+    // Eine Ebene tiefer: Der Rueckweg bringt seinen Behaelter mit (Rueckweg.tsx).
+    expect(rumpf?.firstElementChild?.firstElementChild).toBe(inKarte)
   })
 
   it('steht in keiner anderen Karte', () => {

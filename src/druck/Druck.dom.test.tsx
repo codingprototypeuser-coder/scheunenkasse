@@ -36,7 +36,11 @@ describe('Druckseite', () => {
     expect(document.querySelector('.druckseite')).not.toBeNull()
     const leiste = document.querySelector('.nur-bildschirm')
     expect(leiste?.textContent).toContain('Drucken')
-    expect(screen.getByRole('link', { name: 'Zurück zur Inventur' }).getAttribute('href')).toBe('/verwaltung/inventur')
+    const rueckweg = screen.getByRole('link', { name: 'Zurück zur Inventur' })
+    expect(rueckweg.getAttribute('href')).toBe('/verwaltung/inventur')
+    // Bricht um wie der Rueckweg der Detailseiten (Spez 3.109).
+    expect([...rueckweg.querySelector('span')!.classList]).toEqual(['min-w-0', 'wrap-anywhere', '@max-[14rem]:hyphens-auto'])
+    expect(leiste!.classList.contains('@container')).toBe(true)
     screen.getByRole('button', { name: 'Drucken' }).click()
     expect(print).toHaveBeenCalledTimes(1)
   })

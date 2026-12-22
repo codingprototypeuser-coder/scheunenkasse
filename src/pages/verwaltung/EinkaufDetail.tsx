@@ -70,7 +70,7 @@ function EinkaufBelegAnsicht({ client }: { client: Kassenclient }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-xl font-semibold tracking-tight">Einkauf vom {formatiereDatum(beleg.lieferdatum)}</h2>
           <p>Geschäft: {beleg.geschaeft}</p>
           <p className="text-text-schwach">
@@ -116,42 +116,46 @@ function Betraege({ beleg }: { beleg: EinkaufBeleg }) {
   const pfandBekannt = beleg.pfandCent !== null && !beleg.pfandUnvollstaendig
   const bezahltBekannt = pfandBekannt && beleg.leergutCent !== null
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-      <dt>Warenwert</dt>
-      <dd>
-        <Betrag cent={beleg.wareCent} />
-      </dd>
+    // Schmaler als 14rem steht der Wert unter seinem Begriff, wie in den
+    // Listen (Spez 3.107, 3.109). Bei 200 % Schrift ragte er aus dem Bild.
+    <div className="@container">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 @max-[14rem]:grid-cols-1 @max-[14rem]:gap-y-0 @max-[14rem]:[&>dd]:pb-2">
+        <dt>Warenwert</dt>
+        <dd>
+          <Betrag cent={beleg.wareCent} />
+        </dd>
 
-      <dt>Pfand</dt>
-      <dd>
-        {beleg.pfandCent === null ? (
-          'nicht eingetragen'
-        ) : (
-          <>
-            <Betrag cent={beleg.pfandCent} />
-            {beleg.pfandUnvollstaendig && ', an einigen Positionen nicht eingetragen'}
-          </>
-        )}
-      </dd>
+        <dt>Pfand</dt>
+        <dd>
+          {beleg.pfandCent === null ? (
+            'nicht eingetragen'
+          ) : (
+            <>
+              <Betrag cent={beleg.pfandCent} />
+              {beleg.pfandUnvollstaendig && ', an einigen Positionen nicht eingetragen'}
+            </>
+          )}
+        </dd>
 
-      <dt>Leergut zurück</dt>
-      <dd>{beleg.leergutCent === null ? 'nicht eingetragen' : <Betrag cent={beleg.leergutCent} />}</dd>
+        <dt>Leergut zurück</dt>
+        <dd>{beleg.leergutCent === null ? 'nicht eingetragen' : <Betrag cent={beleg.leergutCent} />}</dd>
 
-      <dt>Bezahlt</dt>
-      <dd>
-        {bezahltBekannt ? (
-          <Betrag cent={beleg.wareCent + (beleg.pfandCent ?? 0) - (beleg.leergutCent ?? 0)} />
-        ) : (
-          'lässt sich nicht ausrechnen, weil Pfand oder Leergut nicht eingetragen ist'
-        )}
-      </dd>
+        <dt>Bezahlt</dt>
+        <dd>
+          {bezahltBekannt ? (
+            <Betrag cent={beleg.wareCent + (beleg.pfandCent ?? 0) - (beleg.leergutCent ?? 0)} />
+          ) : (
+            'lässt sich nicht ausrechnen, weil Pfand oder Leergut nicht eingetragen ist'
+          )}
+        </dd>
 
-      {/* Spez 3.79: woher das Geld kam. Einkaeufe von vor 3.79 tragen keine
-          Angabe, und die laesst sich nicht nachtragen (der Einkauf ist
-          unveraenderlich). */}
-      <dt>Bezahlt aus</dt>
-      <dd>{beleg.bezahltAus === null ? 'nicht eingetragen' : BEZAHLQUELLE_NAME[beleg.bezahltAus]}</dd>
-    </dl>
+        {/* Spez 3.79: woher das Geld kam. Einkaeufe von vor 3.79 tragen keine
+            Angabe, und die laesst sich nicht nachtragen (der Einkauf ist
+            unveraenderlich). */}
+        <dt>Bezahlt aus</dt>
+        <dd>{beleg.bezahltAus === null ? 'nicht eingetragen' : BEZAHLQUELLE_NAME[beleg.bezahltAus]}</dd>
+      </dl>
+    </div>
   )
 }
 
@@ -175,6 +179,8 @@ function Betraege({ beleg }: { beleg: EinkaufBeleg }) {
  * der Getraenkespalte und `whitespace-nowrap` an den Betraegen halten das,
  * auch mit vier Betraegen zu 1.234,56 € und einem langen Namen, ohne dass die
  * Tabelle ueberlaeuft.
+ * Darunter gilt `nowrap` nur fuer die Summe: In den kleinen Zeilen hielte es
+ * auch die Beschriftung am Betrag fest (Spez 3.109).
  */
 function Positionen({ beleg }: { beleg: EinkaufBeleg }) {
   return (
@@ -215,16 +221,16 @@ function Positionen({ beleg }: { beleg: EinkaufBeleg }) {
             <td role="cell" data-label="Flaschen je Einheit" className="zahl unter benannt py-2">
               {p.gebindeGroesse}
             </td>
-            <td role="cell" data-label="Preis je Einheit" className="zahl unter benannt whitespace-nowrap py-2">
+            <td role="cell" data-label="Preis je Einheit" className="zahl unter benannt md:whitespace-nowrap py-2">
               <Betrag cent={p.preisJeGebindeCent} />
             </td>
-            <td role="cell" data-label="Preis je Flasche" className="zahl unter benannt whitespace-nowrap py-2">
+            <td role="cell" data-label="Preis je Flasche" className="zahl unter benannt md:whitespace-nowrap py-2">
               <Betrag cent={p.preisJeFlascheCent} />
             </td>
             <td role="cell" data-label="Summe" className="zahl wert whitespace-nowrap py-2">
               <Betrag cent={p.anzahlGebinde * p.preisJeGebindeCent} />
             </td>
-            <td role="cell" data-label="Pfand" className="zahl unter benannt whitespace-nowrap py-2">
+            <td role="cell" data-label="Pfand" className="zahl unter benannt md:whitespace-nowrap py-2">
               {p.pfandCent === null ? 'nicht eingetragen' : <Betrag cent={p.pfandCent} />}
             </td>
             <td role="cell" data-label="Nummer vom Kassenzettel" className={`${p.artikelnummern.length === 0 ? 'max-md:hidden!' : 'unter benannt'} py-2`}>

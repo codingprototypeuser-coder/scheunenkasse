@@ -16,12 +16,19 @@ import { Handlungssymbol } from './Handlungssymbol'
  *
  * Er achtet die Navigationssperre (3.29): Haelt die Seite ungebuchte
  * Eingaben fest, fragt die Shell vor dem Verlassen zurueck.
+ *
+ * Der Text steht in einem eigenen Element, damit er schmaler werden darf als
+ * sein laengstes Wort: „Monatsabrechnungen“ ragte bei 200 % Schrift aus dem
+ * Bild (Spez 3.109). Getrennt wird erst unter 14rem; darueber passt jedes Wort
+ * in eine Zeile, und `hyphens` trennte trotzdem.
  */
 export function Rueckweg({ zu, text }: { zu: string; text: string }) {
   return (
-    <GeschuetzterLink zu={zu} className="inline-flex min-h-touch items-center gap-2 self-start underline">
-      <Handlungssymbol name="zurueck" />
-      {text}
-    </GeschuetzterLink>
+    <div className="@container">
+      <GeschuetzterLink zu={zu} className="flex min-h-touch w-fit items-center gap-2 underline">
+        <Handlungssymbol name="zurueck" />
+        <span className="min-w-0 wrap-anywhere @max-[14rem]:hyphens-auto">{text}</span>
+      </GeschuetzterLink>
+    </div>
   )
 }

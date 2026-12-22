@@ -622,6 +622,16 @@ describe('MonatsabschlussDetail: Teilen', () => {
     const link = await screen.findByRole('link', { name: 'Zurück zu den Monatsabrechnungen' })
     expect(link.getAttribute('href')).toBe('/verwaltung/monatsabschluss')
     expect(link.querySelector('svg')?.getAttribute('data-symbol')).toBe('zurueck')
+    // Spez 3.109: Das lange Wort ragte bei 200 % Schrift aus dem Bild.
+    expect([...link.querySelector('span')!.classList]).toEqual(['min-w-0', 'wrap-anywhere', '@max-[14rem]:hyphens-auto'])
+    expect(link.parentElement!.classList.contains('@container')).toBe(true)
+  })
+
+  it('laesst die Ueberschrift bei grosser Schrift umbrechen (Spez 3.109)', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(abschluss({ id: 'm1' }))
+    baue('m1')
+    const kopf = await screen.findByRole('heading', { name: /^Monatsabrechnung .*, Stand vom / })
+    expect(kopf.parentElement!.classList.contains('min-w-0')).toBe(true)
   })
 })
 

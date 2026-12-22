@@ -236,7 +236,7 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           {/* Ruling R60: „Monatsabschluss August 2026, Fassung 1“ — der
               Monatsname, nicht die Datenbankkennung. */}
           <h2 className="text-xl font-semibold tracking-tight">

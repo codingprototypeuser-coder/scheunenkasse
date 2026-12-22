@@ -213,6 +213,21 @@ describe('EinkaufDetail', () => {
     expect(text(dt.nextElementSibling as HTMLElement)).toBe(erwartet)
   })
 
+  // jsdom rechnet kein Layout; gemessen ist es im Browser (Spez 3.109).
+  it('laesst bei grosser Schrift alles umbrechen, was sonst aus dem Bild ragt', async () => {
+    vi.mocked(ladeEinkaufBeleg).mockResolvedValue(BELEG)
+    baue()
+    const kopf = await screen.findByRole('heading', { name: 'Einkauf vom 28.11.2026' })
+    expect(kopf.parentElement!.classList.contains('min-w-0')).toBe(true)
+    const liste = screen.getByText('Warenwert').closest('dl')!
+    expect(liste.classList.contains('@max-[14rem]:grid-cols-1')).toBe(true)
+    // Ohne den Behaelter griffe die Abfrage nie.
+    expect(liste.parentElement!.classList.contains('@container')).toBe(true)
+    const zellen = [...screen.getByRole('table').querySelectorAll('td.unter')]
+    expect(zellen.length).toBeGreaterThan(0)
+    for (const td of zellen) expect(td.classList.contains('whitespace-nowrap')).toBe(false)
+  })
+
   it('sagt „gibt es nicht“ fuer eine unbekannte Kennung', async () => {
     vi.mocked(ladeEinkaufBeleg).mockResolvedValue(null)
     baue('fremd')

@@ -32,13 +32,14 @@ export function Druckseite({
 
   return (
     <div className="druckseite mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
-      <div className="nur-bildschirm flex flex-wrap items-center gap-3">
+      <div className="nur-bildschirm @container flex flex-wrap items-center gap-3">
         <Knopf betonung="haupt" symbol="drucken" onClick={() => window.print()}>
           Drucken
         </Knopf>
         <Link to={zurueck.zu} className="inline-flex min-h-touch items-center gap-2 px-2 underline">
           <Handlungssymbol name="zurueck" />
-          {zurueck.text}
+          {/* Trennung wie in Rueckweg.tsx (Spez 3.109). */}
+          <span className="min-w-0 wrap-anywhere @max-[14rem]:hyphens-auto">{zurueck.text}</span>
         </Link>
         <span className="text-sm text-text-schwach">Für eine PDF-Datei im Druckdialog „Als PDF speichern“ wählen.</span>
       </div>
