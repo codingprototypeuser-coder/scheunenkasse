@@ -95,6 +95,36 @@ describe('Loeschdialog', () => {
     expect(screen.getByRole('button', { name: 'Schließen' })).toBeDefined()
   })
 
+  it('gibt den Fokus an „Abbrechen“, wenn „Schließen“ mit der Uebersicht verschwindet (Spez 3.104)', () => {
+    const teil = {
+      offen: true,
+      titel: 'Einkauf löschen?',
+      ladefehler: null,
+      laeuft: false,
+      fehler: null,
+      beiErneutLaden: vi.fn(),
+      beiLoeschen: vi.fn(),
+      beiSchliessen: vi.fn(),
+    }
+    const { rerender } = render(<MitBegruendung {...teil} laedt uebersicht={null} />)
+    screen.getByRole('button', { name: 'Schließen' }).focus()
+    rerender(<MitBegruendung {...teil} laedt={false} uebersicht={uebersicht()} />)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Abbrechen' }))
+
+    // Wer schon tippt, behaelt sein Feld.
+    const feld = screen.getByRole('textbox')
+    feld.focus()
+    rerender(<MitBegruendung {...teil} laedt uebersicht={uebersicht()} />)
+    rerender(<MitBegruendung {...teil} laedt={false} uebersicht={uebersicht({ stand: 'y' })} />)
+    expect(document.activeElement).toBe(feld)
+  })
+
+  it('nennt Warenwert und Zahlquelle getrennt (Spez 3.104)', () => {
+    zeige({ uebersicht: uebersicht({ bezahltAus: 'tresor', betragCent: 1234 }) })
+    expect(screen.getByText(/^Warenwert:/).textContent?.replace(/\s/g, ' ')).toBe('Warenwert: 12,34 €')
+    expect(screen.getByText(/^Bezahlt aus:/).textContent).toBe('Bezahlt aus: Tresor')
+  })
+
   it('nennt bei einer Sperre jeden Satz und bietet kein Löschen an', () => {
     const satz =
       'Pils 0,5 wurde am 18.12.2026 um 19:30 neu gezählt. Zuerst die Inventur vom 18.12.2026, 19:30 löschen.'

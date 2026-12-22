@@ -67,9 +67,11 @@
   --color-erfolg:         oklch(0.52 0.110 148);
 
   /* Abgeleitet aus dem Rand des Sonderpreis-Kastens (Canvas 0.78 0.120 70),
-     leicht abgedunkelt: `warnung` traegt in Hinweis.tsx auch TEXT und braucht
-     dafuer Kontrast gegen die helle Flaeche. */
-  --color-warnung:        oklch(0.62 0.130 68);
+     abgedunkelt: `warnung` traegt in Hinweis.tsx auch TEXT und braucht dafuer
+     4,5:1. Bis 3.103 stand hier oklch(0.62 0.130 68) mit 3,4:1 auf `grund`;
+     jetzt 4,8:1 auf `grund`, 4,9:1 auf `flaeche-2`, 5,1:1 auf `flaeche`
+     (gerechnet, src/index.css.test.ts misst es nach). */
+  --color-warnung:        oklch(0.54 0.115 65);
 
   /* Abgeleitet, und die Ableitung hat zwei Bedingungen. F-35: `gefahr` wirkt
      SCHAERFER als `mindestbestand` (Bestand.dom.test.tsx sichert die Zuordnung
@@ -285,6 +287,16 @@ input[type="date"],
 input[type="datetime-local"],
 input[type="month"] {
   position: relative;
+}
+
+/* PLATZHALTER sind an den zwei Suchfeldern („Getränk suchen“, „Hilfe
+   durchsuchen“) die einzige sichtbare Beschriftung und brauchen 4,5:1.
+   Tailwinds Vorgabe mischt die Textfarbe zur Haelfte mit Transparenz und kam
+   auf 3,1:1; so sind es 5,4:1 auf `flaeche` (Spezifikation 3.104). */
+@layer base {
+  ::placeholder {
+    color: var(--color-text-schwach);
+  }
 }
 input[type="date"]::-webkit-calendar-picker-indicator,
 input[type="datetime-local"]::-webkit-calendar-picker-indicator,

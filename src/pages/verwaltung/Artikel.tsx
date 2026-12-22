@@ -9,6 +9,7 @@ import { Geldfeld } from '../../components/Geldfeld'
 import { GELD_SATZ, leseGeldfeld } from '../../components/geldwert'
 import type { Geldwert } from '../../components/geldwert'
 import { Hinweis } from '../../components/Hinweis'
+import { setzeFokusInsBild } from '../../components/insBild'
 import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Rueckfrage } from '../../components/Rueckfrage'
@@ -381,6 +382,10 @@ const PFAND_KASTEN_CENT = [0, 150] as const
  * Zeilenlaenge im JSX.
  */
 const PFAND_OFFEN_SATZ = 'Noch nicht eingetragen.'
+
+/** Beim Anlegen ist keine Gruppe vorgewaehlt (Spez 3.104). */
+const GRUPPE_SATZ = 'Bitte eine Gruppe wählen.'
+const KEINE_AKTIVE_GRUPPE_SATZ = 'Es gibt keine aktive Gruppe. Unter „Gruppen“ lässt sich eine anlegen.'
 const PFAND_KARTON_SATZ = 'Ein Karton oder eine Steige hat kein Pfand.'
 const PFAND_HALB_SATZ =
   'Bitte bei „Pfand je Flasche“ und bei „Pfand je Kasten oder Karton“ je eine Angabe wählen.'
@@ -529,6 +534,9 @@ export function Artikel({ client }: { client: Kassenclient }) {
    * formularfehlerZuruecksetzen.
    */
   const [pfandFehler, setPfandFehler] = useState<string | null>(null)
+  const [gruppeFehler, setGruppeFehler] = useState<string | null>(null)
+  const gruppeRef = useRef<HTMLSelectElement>(null)
+  const gruppeSatzId = useId()
   /** Kennungen fuer aria-describedby an den beiden Pfandgruppen. */
   const pfandOffenId = useId()
   const pfandKartonId = useId()
@@ -650,6 +658,10 @@ export function Artikel({ client }: { client: Kassenclient }) {
    */
   const kannAnlegen = zustand.phase === 'bereit' && !ohneKategorie
 
+  // Beim Anlegen nur aktive Gruppen; beim Bearbeiten alle, siehe das Feld.
+  const waehlbareGruppen = entwurf?.original === null ? kategorien.filter((k) => k.aktiv) : kategorien
+  const ohneAktiveGruppe = waehlbareGruppen.length === 0
+
   /**
    * Laeuft gerade etwas, das ein zweites Formular nicht vertraegt? Ruling
    * R63/R72: Solange das stimmt, tragen "Neu" und alle Bearbeiten-Knoepfe
@@ -726,6 +738,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
     setMindestFehler(null)
     setZielFehler(null)
     setPfandFehler(null)
+    setGruppeFehler(null)
   }
 
   /**
@@ -752,14 +765,6 @@ export function Artikel({ client }: { client: Kassenclient }) {
     // aufgeht, sieht die Liste von vorhin.
     if (arbeitet) return
 
-    const ersteKategorie = kategorien[0]
-    // Unerreichbar, solange beide Knoepfe an kannAnlegen haengen — die
-    // Wache steht trotzdem, weil sie die Vorbelegung von kategorieId liefert
-    // und der Typpruefer sonst `string | undefined` saehe. Ein stiller
-    // Rueckweg ist sie damit NICHT: Der Knopf, der hierher fuehrt, ist in
-    // genau diesem Fall gesperrt.
-    if (ersteKategorie === undefined) return
-
     fehlerZuruecksetzen()
     oeffnungRef.current += 1
     setEntwurf({
@@ -767,7 +772,10 @@ export function Artikel({ client }: { client: Kassenclient }) {
       original: null,
       bezeichnung: '',
       groesse: '',
-      kategorieId: ersteKategorie.id,
+      // Keine Vorauswahl (Spez 3.104), wie in GetraenkNeuDialog.tsx: Die
+      // erste Gruppe der Liste war oft die falsche und manchmal eine
+      // ausgeblendete; das Getraenk fehlte dann ohne Meldung an der Kasse.
+      kategorieId: '',
       // Die Vorgaben der Tabelle (20260903010000_stammdaten.sql:102-106),
       // damit ein unangetastetes Formular dasselbe schreibt wie ein insert
       // ohne diese Spalten.
@@ -1181,7 +1189,13 @@ export function Artikel({ client }: { client: Kassenclient }) {
     setMindestFehler(mindest.ok ? null : mindest.satz)
     setZielFehler(ziel.ok ? null : ziel.satz)
     setPfandFehler(pfand.ok ? null : pfand.satz)
+    const gruppeFehlt = entwurf.kategorieId === ''
+    setGruppeFehler(gruppeFehlt ? GRUPPE_SATZ : null)
+    // Das Feld liegt weit ueber dem Knopf; ohne den Sprung waere der Satz
+    // dort nicht zu sehen.
+    if (gruppeFehlt) setzeFokusInsBild(gruppeRef.current)
     if (
+      gruppeFehlt ||
       !preis.ok ||
       !einstand.ok ||
       !gebinde.ok ||
@@ -1655,44 +1669,64 @@ export function Artikel({ client }: { client: Kassenclient }) {
               />
             </label>
 
-            <label className="flex flex-col gap-1">
-              <span>Gruppe</span>
-              {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari haelt
-                  sich bei select sonst an eine eigene, kleinere Hoehe als
-                  `min-h-touch` (gemessen an Einkauf.tsx, 19.09.2026). */}
-              <div className="relative">
-                <select
-                  className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
-                  value={entwurf.kategorieId}
-                  onChange={(e) => setEntwurf({ ...entwurf, kategorieId: e.target.value })}
-                >
-                  {/* ALLE Kategorien, auch inaktive: Ein Artikel kann in einer
-                      stillgelegten Kategorie stehen, und ein Filter liesse
-                      seine eigene Kategorie beim Bearbeiten aus der Auswahl
-                      fallen — das Feld zeigte dann stumm eine andere.
+            <div className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1">
+                <span>Gruppe</span>
+                {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari haelt
+                    sich bei select sonst an eine eigene, kleinere Hoehe als
+                    `min-h-touch` (gemessen an Einkauf.tsx, 19.09.2026). */}
+                <div className="relative">
+                  <select
+                    // scroll-mt: Beim Sprung hierher bleibt „Gruppe“ darueber im Bild.
+                    className="min-h-touch w-full scroll-mt-12 appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
+                    ref={gruppeRef}
+                    aria-invalid={gruppeFehler !== null || undefined}
+                    aria-describedby={gruppeFehler !== null || ohneAktiveGruppe ? gruppeSatzId : undefined}
+                    value={entwurf.kategorieId}
+                    onChange={(e) => {
+                      setGruppeFehler(null)
+                      setEntwurf({ ...entwurf, kategorieId: e.target.value })
+                    }}
+                  >
+                    {entwurf.original === null && <option value="">bitte wählen</option>}
+                    {/* Beim Anlegen nur aktive Gruppen (Spez 3.104). Beim
+                        Bearbeiten ALLE, auch inaktive: Ein Artikel kann in einer
+                        stillgelegten Kategorie stehen, und ein Filter liesse
+                        seine eigene Kategorie beim Bearbeiten aus der Auswahl
+                        fallen — das Feld zeigte dann stumm eine andere.
 
-                      Leer steht die Liste nie: Waehrend eines Nachladevorgangs
-                      behaelt useAsync die alten Daten (Ruling R61), nach einem
-                      Ladefehler springt letzteKategorien ein (siehe dort).
-                      EIN Fall bleibt trotzdem: Hat ein zweites Geraet die
-                      Kategorie dieses Entwurfs inzwischen geloescht, fehlt sie
-                      nach dem Reload, und das Feld zeigt stumm die erste. Das
-                      faengt die Datenbank ab — artikel_kategorie_id_fkey
-                      antwortet mit 23503, und speichereArtikel uebersetzt das
-                      in den Satz, der genau dazu auffordert: "Diese Kategorie
-                      gibt es nicht mehr. Bitte die Liste neu laden und eine
-                      andere waehlen." */}
-                  {kategorien.map((k) => (
-                    <option key={k.id} value={k.id}>
-                      {k.bezeichnung}
-                    </option>
-                  ))}
-                </select>
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-                  <Pfeilsymbol offen={false} />
-                </span>
-              </div>
-            </label>
+                        Leer steht die Liste nie: Waehrend eines Nachladevorgangs
+                        behaelt useAsync die alten Daten (Ruling R61), nach einem
+                        Ladefehler springt letzteKategorien ein (siehe dort).
+                        EIN Fall bleibt trotzdem: Hat ein zweites Geraet die
+                        Kategorie dieses Entwurfs inzwischen geloescht, fehlt sie
+                        nach dem Reload, und das Feld zeigt stumm die erste. Das
+                        faengt die Datenbank ab — artikel_kategorie_id_fkey
+                        antwortet mit 23503, und speichereArtikel uebersetzt das
+                        in den Satz, der genau dazu auffordert: "Diese Kategorie
+                        gibt es nicht mehr. Bitte die Liste neu laden und eine
+                        andere waehlen." */}
+                    {waehlbareGruppen.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.bezeichnung}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                    <Pfeilsymbol offen={false} />
+                  </span>
+                </div>
+              </label>
+              {(gruppeFehler !== null || ohneAktiveGruppe) && (
+                <p
+                  id={gruppeSatzId}
+                  role={gruppeFehler !== null ? 'alert' : undefined}
+                  className={`text-sm ${gruppeFehler !== null ? 'text-gefahr' : 'text-text-schwach'}`}
+                >
+                  {ohneAktiveGruppe ? KEINE_AKTIVE_GRUPPE_SATZ : gruppeFehler}
+                </p>
+              )}
+            </div>
             </div>
 
             {/* Spez 3.78: ganze Flasche oder eingeschenkt. Gebaut wie die
@@ -1999,13 +2033,24 @@ export function Artikel({ client }: { client: Kassenclient }) {
               />
             )}
 
-            {/* Gleich breite Rasterspalten (Spezifikation 3.7). Mit „Löschen“
-                drei Spalten ab sm, am Telefon Speichern/Abbrechen als Paar
-                und „Löschen“ darunter in voller Breite, abgesetzt vom
-                Hauptweg. Rot ist erst der Knopf in der Rueckfrage. */}
-            <div
-              className={`grid grid-cols-2 gap-2 ${entwurf.original !== null ? 'sm:grid-cols-3' : ''}`}
-            >
+            {/* Gleich breite Rasterspalten (Spezifikation 3.7), „Abbrechen“ links
+                und „Speichern“ rechts wie in jedem Dialog (3.104). „Löschen“
+                steht darunter in voller Breite, abgesetzt vom Hauptweg; bis
+                3.103 war es am Rechner eine dritte Spalte rechts von
+                „Abbrechen“. Rot ist erst der Knopf in der Rueckfrage. */}
+            <div className="grid grid-cols-2 gap-2">
+              {/* type="button": ohne das schickt ein Knopf im <form> ab.
+                  disabled waehrend eines Schreibvorgangs — die zweite
+                  Haelfte derselben Zusage wie das Veto am Dialog unten
+                  (`schliessbar`). */}
+              <Knopf
+                type="button"
+                symbol="abbrechen"
+                disabled={beschaeftigt}
+                onClick={formularZuruecksetzen}
+              >
+                Abbrechen
+              </Knopf>
               <Knopf
                 type="submit"
                 betonung="haupt"
@@ -2019,22 +2064,11 @@ export function Artikel({ client }: { client: Kassenclient }) {
                   glaeserFehler !== null ||
                   mindestFehler !== null ||
                   zielFehler !== null ||
-                  pfandFehler !== null
+                  pfandFehler !== null ||
+                  gruppeFehler !== null
                 }
               >
                 Speichern
-              </Knopf>
-              {/* type="button": ohne das schickt ein Knopf im <form> ab.
-                  disabled waehrend eines Schreibvorgangs — die zweite
-                  Haelfte derselben Zusage wie das Veto am Dialog unten
-                  (`schliessbar`). */}
-              <Knopf
-                type="button"
-                symbol="abbrechen"
-                disabled={beschaeftigt}
-                onClick={formularZuruecksetzen}
-              >
-                Abbrechen
               </Knopf>
               {entwurf.original !== null && (
                 <Knopf
@@ -2043,7 +2077,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
                   symbol="loeschen"
                   disabled={beschaeftigt}
                   onClick={frageVorLoeschen}
-                  className="col-span-2 sm:col-span-1"
+                  className="col-span-2"
                 >
                   Löschen
                 </Knopf>

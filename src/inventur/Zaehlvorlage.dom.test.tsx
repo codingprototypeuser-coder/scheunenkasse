@@ -57,10 +57,17 @@ describe('Zaehlvorlage', () => {
     const zeile = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
     expect(within(zeile).getByText('Erwartet: 48 Stück')).toBeDefined()
 
-    fireEvent.click(within(zeile).getByRole('button', { name: 'Stimmt' }))
+    fireEvent.click(within(zeile).getByRole('button', { name: 'Pils 0,5 l: Stimmt' }))
 
     expect((within(zeile).getByRole('textbox') as HTMLInputElement).value).toBe('48')
     expect(screen.getByRole('status').textContent).toBe('1 von 2 gezählt · keine Abweichung')
+  })
+
+  it('erklaert den Haken ueber der Liste (Spez 3.104)', () => {
+    render(<Harness />)
+    const satz = screen.getByText('Stimmt die erwartete Zahl, genügt ein Tipp auf den Haken.')
+    const liste = screen.getByRole('list', { name: 'Zählung' })
+    expect(satz.compareDocumentPosition(liste) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
   })
 
   it('klebt den Stand deckend ueber die Liste und haelt die Felder davon frei (3.98)', () => {
@@ -76,7 +83,7 @@ describe('Zaehlvorlage', () => {
   it('haelt Feld und Haken zusammen und laesst sie bei grosser Schrift unter den Namen rutschen (3.103)', () => {
     render(<Harness />)
     const zeile = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
-    const eingabe = within(zeile).getByRole('button', { name: 'Stimmt' }).parentElement!
+    const eingabe = within(zeile).getByRole('button', { name: 'Pils 0,5 l: Stimmt' }).parentElement!
     const reihe = eingabe.parentElement!
     expect(reihe.classList.contains('flex-wrap')).toBe(true)
     expect(reihe.children).toHaveLength(2)
@@ -89,7 +96,7 @@ describe('Zaehlvorlage', () => {
     expect(within(name!).getByText('Erwartet: 48 Stück')).toBeDefined()
     expect(within(name!).getByText('Bier')).toBeDefined()
     expect(within(feld!).getByRole('textbox')).toBeDefined()
-    expect(haken!.getAttribute('aria-label')).toBe('Stimmt')
+    expect(haken!.getAttribute('aria-label')).toBe('Pils 0,5 l: Stimmt')
   })
 
   it('zaehlt eine getippte Abweichung und markiert eine unlesbare Eingabe', () => {
@@ -116,7 +123,7 @@ describe('Zaehlvorlage', () => {
   it('sperrt Felder und Knoepfe waehrend des Buchens', () => {
     render(<Harness gesperrt />)
     expect(screen.getAllByRole('textbox').every((f) => (f as HTMLInputElement).disabled)).toBe(true)
-    expect(screen.getAllByRole('button', { name: 'Stimmt' }).every((k) => (k as HTMLButtonElement).disabled)).toBe(true)
+    expect(screen.getAllByRole('button', { name: /: Stimmt$/ }).every((k) => (k as HTMLButtonElement).disabled)).toBe(true)
   })
 
   it('sperrt „Stimmt" bei negativem Soll, laesst es bei positivem Soll aktiv (M6)', () => {
@@ -128,8 +135,8 @@ describe('Zaehlvorlage', () => {
 
     const pils = screen.getByRole('listitem', { name: 'Pils 0,5 l' })
     const radler = screen.getByRole('listitem', { name: 'Radler 0,5 l' })
-    expect((within(pils).getByRole('button', { name: 'Stimmt' }) as HTMLButtonElement).disabled).toBe(true)
-    expect((within(radler).getByRole('button', { name: 'Stimmt' }) as HTMLButtonElement).disabled).toBe(false)
+    expect((within(pils).getByRole('button', { name: 'Pils 0,5 l: Stimmt' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(radler).getByRole('button', { name: 'Radler 0,5 l: Stimmt' }) as HTMLButtonElement).disabled).toBe(false)
   })
 })
 

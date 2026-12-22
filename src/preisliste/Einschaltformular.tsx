@@ -94,6 +94,9 @@ export function Einschaltformular({
         )}
       </div>
       <div className="grid grid-cols-2 gap-2">
+        <Knopf type="button" symbol="abbrechen" className={knopfKlasse} disabled={laeuft} onClick={onAbbrechen}>
+          Abbrechen
+        </Knopf>
         <Knopf
           type="button"
           betonung="haupt"
@@ -103,9 +106,6 @@ export function Einschaltformular({
           onClick={onEinschalten}
         >
           Einschalten
-        </Knopf>
-        <Knopf type="button" symbol="abbrechen" className={knopfKlasse} disabled={laeuft} onClick={onAbbrechen}>
-          Abbrechen
         </Knopf>
       </div>
     </div>

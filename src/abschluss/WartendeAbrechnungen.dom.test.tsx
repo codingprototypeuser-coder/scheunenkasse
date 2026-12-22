@@ -163,7 +163,7 @@ describe('WartendeAbrechnungen', () => {
     // In Berliner Zeit, wie in „Frühere Abrechnungen“.
     expect(text(zeilen[0])).toContain('20.11.2026, 17:00 bis 23:30')
     expect(text(zeilen[0])).toContain('Gezählt 39,50 €')
-    expect(text(zeilen[1])).toContain('21.11.2026, 18:00 bis 00:15')
+    expect(text(zeilen[1])).toContain('21.11.2026, 18:00 bis 22.11.2026, 00:15')
     expect(text(zeilen[1])).toContain('Gezählt 120,00 €')
 
     const knopf = within(zeilen[1] as HTMLElement).getByRole('button', { name: DETAIL_OEFFNEN })

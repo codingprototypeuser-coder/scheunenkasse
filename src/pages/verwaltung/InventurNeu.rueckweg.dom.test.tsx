@@ -171,10 +171,8 @@ describe('Neue Inventur: Rueckweg mit Rueckfrage (3.29)', () => {
     expect(screen.queryByText(/Beim Verlassen sind sie weg/)).toBeNull()
   })
 
-  it('sperrt waehrend des Buchens auch ohne eingetragene Menge', async () => {
-    // Leer buchen ist moeglich (zaehlungenAus liefert []); dann traegt allein
-    // `bucht` die Sperre, bis der Server antwortet.
-    vi.mocked(bucheInventur).mockReturnValue(new Promise(() => {}))
+  it('bucht eine leere Maske nicht und laesst danach ohne Rueckfrage gehen', async () => {
+    // Bis 3.103 ging die leere Inventur an die Datenbank (SK060).
     await baue()
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
@@ -182,8 +180,9 @@ describe('Neue Inventur: Rueckweg mit Rueckfrage (3.29)', () => {
 
     fireEvent.click(rueckweg())
 
-    expect(screen.getByRole('dialog', { name: 'Seite verlassen?' })).toBeDefined()
-    expect(standort()).toBe('/verwaltung/inventur/neu')
+    expect(bucheInventur).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await screen.findByText('Liste der Inventuren')).toBeDefined()
   })
 
   it('sperrt nicht, wenn nur die Spanne des Vergleichs gewaehlt ist', async () => {

@@ -350,14 +350,14 @@ function BruchDialog({
 
         <p className="text-sm text-text-schwach">Ein eingetragener Bruch lässt sich nicht löschen.</p>
 
-        {/* Zwei gleiche Rasterspalten (Spezifikation 3.7); ein Formular,
-            darum bleibt der Absendeknopf vorn. */}
+        {/* Zwei gleiche Rasterspalten (Spezifikation 3.7), „Abbrechen“ links
+            wie in jedem Dialog (3.104). */}
         <div className="grid grid-cols-2 gap-2">
-          <Knopf type="submit" betonung="haupt" symbol="bruch" disabled={!darfBuchen || bucht}>
-            Bruch eintragen
-          </Knopf>
           <Knopf type="button" symbol="abbrechen" disabled={bucht} onClick={schliessen}>
             Abbrechen
+          </Knopf>
+          <Knopf type="submit" betonung="haupt" symbol="bruch" disabled={!darfBuchen || bucht}>
+            Bruch eintragen
           </Knopf>
         </div>
       </form>

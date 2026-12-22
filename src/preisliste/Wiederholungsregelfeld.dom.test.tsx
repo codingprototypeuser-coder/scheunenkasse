@@ -29,6 +29,20 @@ describe('Wiederholungsregelfeld', () => {
     expect(onRegel).toHaveBeenLastCalledWith(null)
   })
 
+  it('sagt, was der Regel noch fehlt, bis sie vollstaendig ist (Spez 3.104)', () => {
+    render(<Wiederholungsregelfeld regel={null} onRegel={vi.fn()} />)
+    const gruppe = screen.getAllByRole('group')[0]!
+    const grund = () => document.getElementById(gruppe.getAttribute('aria-describedby') ?? '')?.textContent ?? null
+
+    expect(grund()).toBe('Bitte mindestens einen Wochentag wählen. Bitte „Beginn“ und „Dauer in Minuten“ eintragen.')
+    fireEvent.click(screen.getByLabelText(/freitag/i))
+    expect(grund()).toBe('Bitte „Beginn“ und „Dauer in Minuten“ eintragen.')
+    fireEvent.change(screen.getByLabelText(/beginn/i), { target: { value: '18:00' } })
+    expect(grund()).toBe('Bitte „Dauer in Minuten“ eintragen.')
+    fireEvent.change(screen.getByLabelText(/dauer in minuten/i), { target: { value: '420' } })
+    expect(grund()).toBeNull()
+  })
+
   it('erlaubt mehrere Wochentage', () => {
     const onRegel = vi.fn()
     render(<Wiederholungsregelfeld regel={null} onRegel={onRegel} />)

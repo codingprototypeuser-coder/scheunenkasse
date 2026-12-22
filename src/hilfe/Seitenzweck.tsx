@@ -1,4 +1,4 @@
-import { Link } from 'react-router'
+import { GeschuetzterLink } from '../components/GeschuetzterLink'
 import { HILFE, type Hilfekennung } from './inhalt'
 
 /**
@@ -19,6 +19,9 @@ import { HILFE, type Hilfekennung } from './inhalt'
  * Navigation nach (src/pages/Hilfe.tsx). Die Kennung der Karte ist die des
  * Menuepunkts, deshalb dient dieselbe fuer beides.
  *
+ * EIN GeschuetzterLink (Spez 3.104): „Nachzählen“ traegt diesen Block und haelt
+ * Eingaben fest. Auf Seiten ohne Sperre ist er ein gewoehnlicher Link.
+ *
  * Anlass: Am 28.11.2026 buchte ein Verwalter innerhalb von 17 Minuten erst
  * ein Nachzaehlen und dann zwei Inventuren derselben Getraenke. Wofuer welche
  * Seite da ist, stand nur in der Hilfe.
@@ -28,9 +31,9 @@ export function Seitenzweck({ kennung }: { kennung: Hilfekennung }) {
     <div className="flex flex-col gap-1 text-text-schwach">
       {HILFE[kennung].wozu}
       <p>
-        <Link to={`/hilfe?von=${kennung}#${kennung}`} className="-my-2.5 inline-block py-2.5 underline">
+        <GeschuetzterLink zu={`/hilfe?von=${kennung}#${kennung}`} className="-my-2.5 inline-block py-2.5 underline">
           Mehr dazu in der Hilfe
-        </Link>
+        </GeschuetzterLink>
       </p>
     </div>
   )

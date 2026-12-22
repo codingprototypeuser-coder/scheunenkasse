@@ -164,10 +164,17 @@ async function oeffneBearbeiten(name: string) {
   await warteAufFormular()
 }
 
-/** Oeffnet das leere Formular und wartet darauf. */
-async function oeffneAnlegen() {
+/**
+ * Oeffnet das leere Formular, wartet darauf und waehlt die Gruppe „Bier“: Seit
+ * Spez 3.104 ist keine vorgewaehlt, und ohne Gruppe speichert nichts. Die
+ * Faelle zur Gruppe selbst uebergeben null.
+ */
+async function oeffneAnlegen(gruppe: string | null = 'k-bier') {
   fireEvent.click(await screen.findByRole('button', { name: 'Getränk anlegen' }))
   await warteAufFormular()
+  if (gruppe !== null) {
+    fireEvent.change(screen.getByLabelText('Gruppe'), { target: { value: gruppe } })
+  }
 }
 
 /**
@@ -1102,6 +1109,59 @@ describe('Artikel — Anlegen und Aendern', () => {
     expect(screen.queryByRole('button', { name: 'Löschen' })).toBeNull()
   })
 
+  it('waehlt beim Anlegen keine Gruppe vor und bietet nur aktive an (Spez 3.104)', async () => {
+    vi.mocked(ladeKategorien).mockResolvedValue([{ ...KAT_BIER, aktiv: false }, KAT_WEIN])
+    baue()
+    await oeffneAnlegen(null)
+
+    const auswahl = screen.getByLabelText('Gruppe') as HTMLSelectElement
+    expect(auswahl.value).toBe('')
+    expect([...auswahl.options].map((o) => o.textContent)).toEqual(['bitte wählen', 'Wein'])
+  })
+
+  it('speichert ohne Gruppe nicht, sagt es am Feld und springt dorthin', async () => {
+    baue()
+    await oeffneAnlegen(null)
+    fireEvent.change(screen.getByLabelText('Bezeichnung'), { target: { value: 'Pils' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    expect(speichereArtikel).not.toHaveBeenCalled()
+    const auswahl = screen.getByLabelText('Gruppe')
+    const satz = screen.getByText('Bitte eine Gruppe wählen.')
+    expect(auswahl.getAttribute('aria-describedby')).toBe(satz.id)
+    expect(auswahl.getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(auswahl)
+
+    fireEvent.change(auswahl, { target: { value: 'k-wein' } })
+    expect(screen.queryByText('Bitte eine Gruppe wählen.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(gespeicherteWerte()?.kategorieId).toBe('k-wein'))
+  })
+
+  it('sagt es, wenn es zum Anlegen keine aktive Gruppe gibt', async () => {
+    vi.mocked(ladeKategorien).mockResolvedValue([{ ...KAT_BIER, aktiv: false }])
+    baue()
+    await oeffneAnlegen(null)
+    expect(screen.getByText(/Es gibt keine aktive Gruppe\./)).toBeDefined()
+  })
+
+  it('zeigt beim Bearbeiten auch die ausgeschaltete Gruppe und keine leere Wahl', async () => {
+    vi.mocked(ladeKategorien).mockResolvedValue([{ ...KAT_BIER, aktiv: false }, KAT_WEIN])
+    await baueMitListe([PILS])
+    await oeffneBearbeiten('Pils 0,5 l')
+    const auswahl = screen.getByLabelText('Gruppe') as HTMLSelectElement
+    expect(auswahl.value).toBe('k-bier')
+    expect([...auswahl.options].map((o) => o.textContent)).toEqual(['Bier', 'Wein'])
+  })
+
+  it('stellt „Abbrechen“ links, „Speichern“ rechts und „Löschen“ darunter (Spez 3.104)', async () => {
+    await baueMitListe([PILS])
+    await oeffneBearbeiten('Pils 0,5 l')
+    const reihe = screen.getByRole('button', { name: 'Speichern' }).parentElement!
+    expect([...reihe.children].map((k) => k.textContent)).toEqual(['Abbrechen', 'Speichern', 'Löschen'])
+    expect(reihe.children[2]?.className).toContain('col-span-2')
+  })
+
   it('schliesst den Dialog, nachdem gespeichert wurde', async () => {
     baue()
     await oeffneAnlegen()
@@ -1467,6 +1527,7 @@ describe('Artikel — der Fokus nach dem Speichern (Befund N9, Ruling R61)', () 
     neu.focus()
     fireEvent.click(neu)
     fireEvent.change(await screen.findByLabelText('Bezeichnung'), { target: { value: 'Radler' } })
+    fireEvent.change(screen.getByLabelText('Gruppe'), { target: { value: 'k-bier' } })
 
     // Der zweite Ladevorgang haengt — genau der Augenblick, um den es geht.
     let loeseZweiten: (liste: Artikelsatz[]) => void = () => {}

@@ -129,6 +129,20 @@ const LEERER_ENTWURF: NutzerEntwurf = {
   email: null,
 }
 
+/**
+ * Was in „Neues Konto anlegen“ noch fehlt, als Satz ueber dem Knopf; null,
+ * wenn nichts fehlt (Spez 3.104, wie fensterGrund in Preislisten.tsx).
+ */
+function fehlendeAngaben(entwurf: NutzerEntwurf): string | null {
+  const namen = [
+    entwurf.anmeldename.trim() === '' ? '„Anmeldename“' : null,
+    entwurf.anzeigename.trim() === '' ? '„Anzeigename“' : null,
+    entwurf.email === null ? '„E-Mail-Adresse“' : null,
+  ].filter((name) => name !== null)
+  if (namen.length === 0) return null
+  return `Bitte ${new Intl.ListFormat('de-DE').format(namen)} eintragen.`
+}
+
 export function Nutzer({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeNutzer(client), [client])
   /**
@@ -207,6 +221,8 @@ export function Nutzer({ client }: { client: Kassenclient }) {
   )
   const anmeldenameHinweisId = useId()
   const anlegenEmailHinweisId = useId()
+  const anlegenGrundId = useId()
+  const anlegenGrund = anlegen === null ? null : fehlendeAngaben(anlegen)
 
   const ersetzt = ersatz.durchlauf === zustand.durchlaeufe ? ersatz.zeilen : {}
   const zeilen = zustand.phase === 'bereit' ? zustand.daten.map((z) => ersetzt[z.id] ?? z) : []
@@ -861,6 +877,8 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 <p className="text-text-schwach">Mit „Code anzeigen“ bleibt die Adresse unbestätigt.</p>
               </>
             )}
+            {/* „Fertig“ zuerst: Der erste Knopf bekommt den Fokus, und ein
+                Enter darf den Code nicht ungefragt zeigen. */}
             <div className="grid grid-cols-2 gap-2">
               <Knopf type="button" betonung="haupt" symbol="speichern" onClick={() => setUnterwegs(null)}>
                 Fertig
@@ -904,9 +922,9 @@ export function Nutzer({ client }: { client: Kassenclient }) {
               <Hinweis art="fehler" titel="Kein Rücksetzcode angekommen">
                 <p>
                   Die Rücksetzung wurde ausgelöst, aber es liegt kein Code vor. Oft ist das
-                  Stundenlimit für Rücksetzmails erreicht; dann bitte später noch einmal versuchen.
-                  Sonst prüfen, ob der Send-E-Mail-Hook für dieses Projekt geschaltet ist (Runbook
-                  1.1).
+                  Stundenlimit für Rücksetzmails erreicht; dann bitte in einer Stunde noch einmal
+                  versuchen. Kommt auch dann kein Code, bitte der Person Bescheid geben, die die App
+                  betreut.
                 </p>
               </Hinweis>
             ) : (
@@ -1068,16 +1086,8 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 />
               </label>
             </div>
-            {/* Gleich breit, Absenden zuerst: ein Formular, keine Rueckfrage (Spezifikation 3.7). */}
+            {/* Gleich breit (Spezifikation 3.7), „Abbrechen“ links wie in jedem Dialog (3.104). */}
             <div className="grid grid-cols-2 gap-2">
-              <Knopf
-                type="submit"
-                betonung="haupt"
-                symbol="speichern"
-                disabled={entwurf.anzeigename.trim() === '' || arbeitetId !== null}
-              >
-                Speichern
-              </Knopf>
               <Knopf
                 type="button"
                 symbol="abbrechen"
@@ -1088,6 +1098,14 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 }}
               >
                 Abbrechen
+              </Knopf>
+              <Knopf
+                type="submit"
+                betonung="haupt"
+                symbol="speichern"
+                disabled={entwurf.anzeigename.trim() === '' || arbeitetId !== null}
+              >
+                Speichern
               </Knopf>
             </div>
           </form>
@@ -1124,7 +1142,9 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 <input
                   autoCapitalize="none"
                   autoCorrect="off"
-                  aria-describedby={anmeldenameHinweisId}
+                  aria-describedby={
+                    anlegen.anmeldename.trim() === '' ? `${anmeldenameHinweisId} ${anlegenGrundId}` : anmeldenameHinweisId
+                  }
                   className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
                   value={anlegen.anmeldename}
                   onChange={(e) => setAnlegen({ ...anlegen, anmeldename: e.target.value })}
@@ -1139,6 +1159,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
               <span>Anzeigename</span>
               <input
                 className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                aria-describedby={anlegen.anzeigename.trim() === '' ? anlegenGrundId : undefined}
                 value={anlegen.anzeigename}
                 maxLength={80}
                 onChange={(e) => setAnlegen({ ...anlegen, anzeigename: e.target.value })}
@@ -1175,7 +1196,9 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                   autoCapitalize="none"
                   autoCorrect="off"
                   required
-                  aria-describedby={anlegenEmailHinweisId}
+                  aria-describedby={
+                    anlegen.email === null ? `${anlegenEmailHinweisId} ${anlegenGrundId}` : anlegenEmailHinweisId
+                  }
                   className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
                   value={anlegen.email ?? ''}
                   onChange={(e) =>
@@ -1187,22 +1210,18 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 Darüber kommt ein vergessenes Passwort zurück.
               </span>
             </div>
+            {/* Der Grund fuer den grauen Knopf (Spez 3.104). Kein role="alert":
+                Er steht schon beim Oeffnen da und ist kein Fehler. */}
+            {anlegenGrund !== null && (
+              <p id={anlegenGrundId} className="text-sm text-text-schwach">
+                {anlegenGrund}
+              </p>
+            )}
             {/* Startcode per Mail nur fuer Benutzer; Verwalter und Admins
-                bekommen ihn vorgelesen (Spezifikation 3.66). */}
-            <div className="grid grid-cols-2 gap-2">
-              <Knopf
-                type="submit"
-                betonung="haupt"
-                symbol="neu"
-                disabled={
-                  anlegen.anmeldename.trim() === '' ||
-                  anlegen.anzeigename.trim() === '' ||
-                  anlegen.email === null ||
-                  arbeitetId !== null
-                }
-              >
-                {anlegen.rolle === 'benutzer' ? 'Anlegen und Startcode schicken' : 'Anlegen und Code zeigen'}
-              </Knopf>
+                bekommen ihn vorgelesen (Spezifikation 3.66). Am Telefon
+                untereinander: In der halben Breite lief der lange Name des
+                Hauptknopfs ueber vier Zeilen. */}
+            <div className="grid gap-2 sm:grid-cols-2">
               <Knopf
                 type="button"
                 symbol="abbrechen"
@@ -1213,6 +1232,14 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 }}
               >
                 Abbrechen
+              </Knopf>
+              <Knopf
+                type="submit"
+                betonung="haupt"
+                symbol="neu"
+                disabled={anlegenGrund !== null || arbeitetId !== null}
+              >
+                {anlegen.rolle === 'benutzer' ? 'Anlegen und Startcode schicken' : 'Anlegen und Code zeigen'}
               </Knopf>
             </div>
           </form>

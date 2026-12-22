@@ -35,6 +35,9 @@ import type { InventurArtikel } from './typen'
 
 export const ZAEHL_ERKLAERUNG = 'Einzelne Flaschen zählen. 3 volle Kästen zu 24 und 5 lose sind 77.'
 
+/** Der gruene Haken allein liest sich wie „erledigt“ (Spez 3.104). */
+export const HAKEN_ERKLAERUNG = 'Stimmt die erwartete Zahl, genügt ein Tipp auf den Haken.'
+
 export const NEU_ZU_ZAEHLEN_SATZ = 'Der Bestand hat sich seit dem Zählen geändert. Bitte erneut zählen.'
 
 /**
@@ -74,6 +77,9 @@ export function Zaehlvorlage({
       <p id={erklaerungId} className="text-sm text-text-schwach">
         {ZAEHL_ERKLAERUNG}
       </p>
+      {/* Ein eigener Absatz und nicht Teil der Erklaerung oben: Die haengt an
+          jedem Feld und wuerde dort jedes Mal mitgelesen. */}
+      <p className="text-sm text-text-schwach">{HAKEN_ERKLAERUNG}</p>
 
       {/* Klebt oben (Spez 3.98) wie „Gezählt“ in der Abrechnung: Der Stand
           bleibt beim Tippen zu sehen, auch mit offener Tastatur.
@@ -151,10 +157,12 @@ export function Zaehlvorlage({
 
                       ICON STATT WORT (Nutzerentscheidung vom 19.09.2026, aus
                       demselben Anlass wie das schmalere Feld oben): "Stimmt"
-                      traegt seinen Namen jetzt nur noch im aria-label. */}
+                      traegt seinen Namen jetzt nur noch im aria-label, seit Spez
+                      3.104 mit dem Getraenk davor: Sonst stehen in der Knopfliste
+                      eines Screenreaders lauter gleiche „Stimmt“. */}
                   <Knopf
                     type="button"
-                    aria-label="Stimmt"
+                    aria-label={`${name}: Stimmt`}
                     disabled={gesperrt || z.sollMenge < 0}
                     onClick={() => onStimmt(z.artikelId)}
                     className="min-w-touch shrink-0"

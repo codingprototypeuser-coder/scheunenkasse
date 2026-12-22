@@ -64,6 +64,59 @@ describe('InventurNeu', () => {
     expect(screen.getByText('Bitte alle gefüllten Felder mit einer ganzen Zahl ab 0 füllen.')).toBeDefined()
   })
 
+  it('bucht ohne eine einzige Zahl nicht und sagt es am Knopf (Spez 3.104)', async () => {
+    baue()
+    await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
+    const knopf = screen.getByRole('button', { name: 'Inventur buchen' })
+    await act(async () => {
+      fireEvent.click(knopf)
+    })
+
+    expect(bucheInventur).not.toHaveBeenCalled()
+    const satz = screen.getByText('Bitte mindestens ein Getränk zählen.')
+    expect(knopf.getAttribute('aria-describedby')?.split(' ')).toContain(satz.id)
+
+    // Mit der ersten Zahl ist der Satz hinfaellig.
+    fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: '46' } })
+    expect(screen.queryByText('Bitte mindestens ein Getränk zählen.')).toBeNull()
+  })
+
+  it.each([
+    ['Erfolg', 'Gebucht'],
+    ['Fehler', 'Die Inventur wurde nicht gebucht'],
+  ])('holt die Antwort nach dem Buchen ins Bild, direkt ueber dem Knopf: %s (Spez 3.104)', async (art, titel) => {
+    if (art === 'Erfolg') {
+      vi.mocked(bucheInventur).mockResolvedValue({ bereitsGebucht: false, positionen: 1, bewegungen: 1 })
+    } else {
+      vi.mocked(bucheInventur).mockRejectedValue(new AppError('Keine Verbindung.', { klasse: 'netz' }))
+    }
+    const gerollt: Element[] = []
+    const spion = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      gerollt.push(this)
+    })
+    try {
+      baue()
+      await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
+      fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: '46' } })
+      const knopf = screen.getByRole('button', { name: 'Inventur buchen' })
+      knopf.focus()
+      await act(async () => {
+        fireEvent.click(knopf)
+      })
+
+      const meldung = await screen.findByText(titel)
+      expect(gerollt.some((ziel) => ziel.contains(meldung))).toBe(true)
+      // Hinter der Liste und vor dem Knopf; der Fokus bleibt, wo er war.
+      const liste = screen.getByRole('list', { name: 'Zählung' })
+      expect(liste.compareDocumentPosition(meldung) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+      const jetzt = screen.getByRole('button', { name: 'Inventur buchen' })
+      expect(meldung.compareDocumentPosition(jetzt) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+      expect(document.activeElement).toBe(jetzt)
+    } finally {
+      spion.mockRestore()
+    }
+  })
+
   it('nach SK061: zeigt den Satz, laedt den Soll nach, leert und markiert nur die geaenderten Zeilen, behaelt die Kennung', async () => {
     const satz = 'Bei Radler 0,5 l hat sich der Bestand seit dem Zählen geändert. Bitte dieses Getränk erneut zählen.'
     vi.mocked(bucheInventur).mockRejectedValueOnce(new AppError(satz, { klasse: 'dauerhaft', code: 'SK061' }))
@@ -282,6 +335,7 @@ describe('InventurNeu', () => {
     await waitFor(() => screen.getByRole('listitem', { name: 'Pils 0,5 l' }))
 
     fireEvent.click(screen.getByRole('radio', { name: 'einem Monat vorher' }))
+    fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: '46' } })
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Inventur buchen' }))
     })

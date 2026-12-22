@@ -1,4 +1,15 @@
 /**
+ * Holt ein Element ins Bild und laesst den Fokus, wo er ist (Spez 3.104): fuer
+ * eine Meldung direkt am Knopf, der sie ausgeloest hat. Zum Lesen von
+ * scrollTop siehe setzeFokusInsBild.
+ */
+export function holeInsBild(ziel: HTMLElement | null | undefined): void {
+  if (!ziel) return
+  void document.documentElement.scrollTop
+  ziel.scrollIntoView({ block: 'nearest' })
+}
+
+/**
  * Setzt den Fokus auf ein Element und holt es ins Bild (Spez 3.97).
  *
  * focus() allein genuegt in Safari nicht. Gemessen am 22.12.2026 (WebKit,

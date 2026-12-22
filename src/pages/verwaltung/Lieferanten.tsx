@@ -464,17 +464,9 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
             </label>
 
             {/* Zwei gleiche Rasterspalten wie im Bonbereich der Kasse
-                (Spezifikation 3.7). Speichern bleibt vorn: Das ist ein
-                Formular, keine Rueckfrage. */}
+                (Spezifikation 3.7), „Abbrechen“ links wie in jedem Dialog
+                (3.104). */}
             <div className="grid grid-cols-2 gap-2">
-              <Knopf
-                type="submit"
-                betonung="haupt"
-                symbol="speichern"
-                disabled={entwurf.name.trim() === '' || speichert}
-              >
-                Speichern
-              </Knopf>
               {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
               <Knopf
                 type="button"
@@ -486,6 +478,14 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
                 }}
               >
                 Abbrechen
+              </Knopf>
+              <Knopf
+                type="submit"
+                betonung="haupt"
+                symbol="speichern"
+                disabled={entwurf.name.trim() === '' || speichert}
+              >
+                Speichern
               </Knopf>
             </div>
           </form>

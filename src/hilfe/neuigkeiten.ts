@@ -35,7 +35,14 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "In Dialogen steht „Abbrechen“ jetzt immer links.",
+    "Nach dem Buchen einer Inventur oder eines Nachzählens steht die Antwort direkt über dem Knopf.",
+    "Beim Nachzählen fragt die Kasse nach, bevor ungebuchte Eingaben verloren gehen.",
+    "Ein neues Getränk bekommt seine Gruppe jetzt immer per Auswahl, vorgewählt ist keine mehr.",
+    "Bleibt „Speichern“ bei Festpreisen oder einem neuen Konto grau, steht jetzt dabei, was noch fehlt.",
+    "Abrechnungen über mehrere Tage zeigen jetzt Anfang und Ende mit Datum."
+  ],
   "versionen": [
     {
       "version": "1.16.2",

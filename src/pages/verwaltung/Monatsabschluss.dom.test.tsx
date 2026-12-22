@@ -139,9 +139,11 @@ describe('Monatsabschluss', () => {
     baue()
     await waitFor(() => screen.getByText(monatName(ANDERER_MONAT)))
 
-    expect(screen.queryByLabelText('Begründung')).toBeNull()
+    expect(screen.queryByLabelText('Begründung (Pflicht)')).toBeNull()
     fireEvent.change(screen.getByLabelText('Monat'), { target: { value: ANDERER_MONAT } })
-    expect(screen.getByLabelText('Begründung')).toBeDefined()
+    const feld = screen.getByLabelText('Begründung (Pflicht)')
+    expect(feld.getAttribute('aria-required')).toBe('true')
+    expect(feld.getAttribute('aria-describedby')).toBe(screen.getByText('Mindestens zehn Zeichen.').id)
   })
 
   it('sendet die eingegebene Begruendung mit dem Auftrag', async () => {
@@ -157,7 +159,7 @@ describe('Monatsabschluss', () => {
     await waitFor(() => screen.getByText(monatName(ANDERER_MONAT)))
 
     fireEvent.change(screen.getByLabelText('Monat'), { target: { value: ANDERER_MONAT } })
-    fireEvent.change(screen.getByLabelText('Begründung'), {
+    fireEvent.change(screen.getByLabelText('Begründung (Pflicht)'), {
       target: { value: 'Nachtrag nach Korrektur' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Neu erzeugen' }))

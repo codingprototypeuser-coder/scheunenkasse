@@ -1,8 +1,10 @@
-import { useEffect, useId, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { weiterMitEingabetaste } from '../../components/eingabetaste'
 import { Hinweis } from '../../components/Hinweis'
+import { holeInsBild } from '../../components/insBild'
 import { Knopf } from '../../components/Knopf'
+import { NavigationssperreKontext, SEITEN_RAHMEN } from '../../components/navigationssperreKontext'
 import { Warten } from '../../components/Warten'
 import { korrigiereBestand, ladeBestand } from '../../data/bestand'
 import type { BestandZeile, Bestandszaehlung } from '../../data/bestand'
@@ -80,6 +82,10 @@ const SATZ_KOMMENTAR = 'Bitte angeben, womit das Nachzählen zusammenhängt (min
  * nach einem Fehler, den es nicht gibt, und verleitete zum dritten Versuch.
  */
 const BEREITS_GEBUCHT = 'Dieses Nachzählen war bereits gebucht.'
+
+/** Die Saetze der Rueckfrage vor dem Verlassen (Spez 3.104), wie in InventurNeu.tsx. */
+const UNGEBUCHT_SATZ = 'Auf dieser Seite stehen Eingaben, die noch nicht gebucht sind. Beim Verlassen sind sie weg.'
+const BUCHT_SATZ = 'Das Nachzählen wird gerade gebucht. Beim Verlassen ist nicht zu sehen, ob es angekommen ist.'
 
 /**
  * Was in einem Mengenfeld steht, als Zahl — oder null, wenn dort keine
@@ -339,6 +345,29 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
   const unlesbar = zeilen.some((z) => z.wert === null)
   const grund = sperrgrund(unlesbar, abweichende.length, kommentar)
 
+  // Die Navigationssperre (Spez 3.104), Bauform wie in InventurNeu.tsx. Die
+  // Felder sind vorbefuellt, deshalb zaehlt die Abweichung und nicht, dass
+  // etwas dasteht. Nach einem Ladefehler gibt es keine Zeilen, die Eingaben
+  // leben aber weiter und kommen mit „Erneut versuchen“ zurueck.
+  const sperre = useContext(NavigationssperreKontext)
+  const setzeSperrsatz = sperre === null ? null : sperre.setzeSperrsatz
+  const etwasOffen =
+    kommentar.trim() !== '' ||
+    (zustand.phase === 'bereit' ? unlesbar || abweichende.length > 0 : Object.keys(eingaben).length > 0)
+  const sperrsatz = bucht ? BUCHT_SATZ : etwasOffen ? UNGEBUCHT_SATZ : null
+  useEffect(() => {
+    if (setzeSperrsatz === null || sperrsatz === null) return
+    setzeSperrsatz(sperrsatz, SEITEN_RAHMEN)
+    return () => {
+      setzeSperrsatz(null)
+    }
+  }, [setzeSperrsatz, sperrsatz])
+
+  const meldungRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (erfolg !== null || fehler !== null) holeInsBild(meldungRef.current)
+  }, [erfolg, fehler])
+
   /**
    * Ruling R38: Nach einem Fehler — und Ruling R43: schon waehrend des
    * laufenden Versuchs — bleibt die Kennung nur, solange die Eingaben
@@ -479,13 +508,15 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
     zustand.neuLaden()
   }
 
-  return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h2 className="text-xl font-semibold tracking-tight">Nachzählen</h2>
-        <Seitenzweck kennung="zaehlung" />
-      </div>
-
+  /**
+   * DIE ANTWORT STEHT UEBER DEM KNOPF (Spez 3.104), solange die Liste steht,
+   * und sonst oben. Oben auf der Seite lag sie am Telefon weit ausserhalb des
+   * Bildes. Der Fokus bleibt auf dem Knopf (Ruling R84), und scroll-mb haelt
+   * ihn unter der Meldung im Bild.
+   */
+  const listeSteht = zustand.phase === 'bereit' && zeilen.length > 0
+  const meldung = (erfolg !== null || fehler !== null) && (
+    <div ref={meldungRef} className="flex scroll-mt-4 scroll-mb-32 flex-col gap-4">
       {erfolg !== null && (
         // art="info", nicht "fehler": Auch "bereits gebucht" ist ein Erfolg.
         // `hoeflich` (Ruling R37) macht daraus ein role="status": angesagt,
@@ -563,6 +594,17 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
           <p>{fehler}</p>
         </Hinweis>
       )}
+    </div>
+  )
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight">Nachzählen</h2>
+        <Seitenzweck kennung="zaehlung" />
+      </div>
+
+      {!listeSteht && meldung}
 
       {zustand.phase === 'laedt' && <Warten text="Der Bestand wird geladen …" />}
 
@@ -801,6 +843,8 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
               }}
             />
           </label>
+
+          {meldung}
 
           <div className="flex flex-col gap-2">
             <p className="text-text-schwach">

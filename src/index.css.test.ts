@@ -57,3 +57,39 @@ describe('Lesebreite im Seiteninhalt (index.css)', () => {
     expect(regel?.[1]?.trim()).toBe('max-inline-size: 75ch;')
   })
 })
+
+// Spez 3.104: `warnung` ist in Hinweis.tsx auch Textfarbe, und die Platzhalter
+// der Suchfelder sind dort die einzige sichtbare Beschriftung. WCAG 1.4.3
+// verlangt 4,5:1; gerechnet wird aus den Tokens selbst.
+describe('Kontrast von Textfarben (index.css)', () => {
+  /** Relative Leuchtdichte einer oklch-Angabe (Matrizen: CSS Color 4). */
+  function leuchtdichte(token: string): number {
+    const treffer = css.match(new RegExp(`--color-${token}:\\s*oklch\\(([\\d.]+) ([\\d.]+) ([\\d.]+)\\)`))
+    if (treffer === null) throw new Error(`Kein oklch-Token ${token}`)
+    const [l, c, h] = treffer.slice(1).map(Number) as [number, number, number]
+    const a = c * Math.cos((h * Math.PI) / 180)
+    const b = c * Math.sin((h * Math.PI) / 180)
+    const L = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    const M = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    const S = (l - 0.0894841775 * a - 1.291485548 * b) ** 3
+    const klemme = (x: number) => Math.min(1, Math.max(0, x))
+    const rot = klemme(4.0767416621 * L - 3.3077115913 * M + 0.2309699292 * S)
+    const gruen = klemme(-1.2684380046 * L + 2.6097574011 * M - 0.3413193965 * S)
+    const blau = klemme(-0.0041960863 * L - 0.7034186147 * M + 1.707614701 * S)
+    return 0.2126 * rot + 0.7152 * gruen + 0.0722 * blau
+  }
+  function kontrast(vorn: string, hinten: string): number {
+    const [hell, dunkel] = [leuchtdichte(vorn), leuchtdichte(hinten)].sort((x, y) => y - x) as [number, number]
+    return (hell + 0.05) / (dunkel + 0.05)
+  }
+
+  it.each(['warnung', 'text-schwach'])('%s erreicht 4,5:1 auf allen drei Flaechen', (token) => {
+    for (const flaeche of ['grund', 'flaeche', 'flaeche-2']) {
+      expect(kontrast(token, flaeche), `${token} auf ${flaeche}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('gibt Platzhaltern die Farbe text-schwach', () => {
+    expect(css).toMatch(/::placeholder\s*\{\s*color:\s*var\(--color-text-schwach\);/)
+  })
+})

@@ -108,11 +108,12 @@ export function Inventur({ client }: { client: Kassenclient }) {
           <tbody>
             {liste.map((k) => (
               <tr key={k.id} className="border-b border-rand">
-                <td className="py-2 pr-2">
-                  {/* Das Datum bricht nie um, die Bemerkung darunter schon:
+                <td className="py-2 pr-2 max-md:py-3">
+                  {/* 44 px hoch antippbar (N-01, Spez 3.104), wie in Einkauf.tsx.
+                      Das Datum bricht nie um, die Bemerkung darunter schon:
                       Sie richtet sich nach der Breite des Datums und macht
                       die Spalte nicht breiter. */}
-                  <Link to={`/verwaltung/inventur/${k.id}`} className="whitespace-nowrap underline">
+                  <Link to={`/verwaltung/inventur/${k.id}`} className="-my-3 inline-block whitespace-nowrap py-3 underline">
                     {formatiereZeitpunkt(k.gezaehltAm)}
                   </Link>
                   {k.bemerkung && <span className="block text-xs text-text-schwach">{k.bemerkung}</span>}

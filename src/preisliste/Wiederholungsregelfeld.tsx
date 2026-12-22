@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { Ganzzahlfeld } from '../components/Ganzzahlfeld'
+import { WAHLFLAECHE } from '../components/wahlflaeche'
 import { GANZZAHL_SATZ, leseGanzzahl } from '../lib/ganzzahl'
 import type { Wiederholungsregel } from './typen'
 import { WOCHENTAGE } from './typen'
@@ -38,6 +39,21 @@ export function Wiederholungsregelfeld({
   const [startUnlesbar, setStartUnlesbar] = useState(false)
   const gruppenId = useId()
   const startFehlerId = useId()
+  const grundId = useId()
+
+  // Was der Regel noch fehlt (Spez 3.104, wie fensterGrund in
+  // Preislisten.tsx): Bis dahin blieb „Speichern“ grau, ohne dass dastand,
+  // warum. Ein unlesbarer Wert hat seinen eigenen Satz am Feld.
+  const leereFelder = [
+    start === '' && !startUnlesbar ? '„Beginn“' : null,
+    dauerText.trim() === '' ? '„Dauer in Minuten“' : null,
+  ].filter((name) => name !== null)
+  const grund = [
+    wochentage.length === 0 ? 'Bitte mindestens einen Wochentag wählen.' : null,
+    leereFelder.length > 0 ? `Bitte ${leereFelder.join(' und ')} eintragen.` : null,
+  ]
+    .filter((satz) => satz !== null)
+    .join(' ')
 
   function melde(naechsteWochentage: number[], naechsterStart: string, naechsterDauerText: string) {
     const dauer = leseGanzzahl(naechsterDauerText.trim())
@@ -62,20 +78,27 @@ export function Wiederholungsregelfeld({
   }
 
   return (
-    <fieldset className="flex flex-col gap-3">
+    <fieldset aria-describedby={grund === '' ? undefined : grundId} className="flex flex-col gap-3">
       <legend id={gruppenId} className="font-medium">
         Wiederholt sich
       </legend>
-      <div role="group" aria-labelledby={gruppenId} className="flex flex-wrap gap-3">
+      {/* Am Telefon gleich breite Spalten: zwei ab 360 px, darunter und bei
+          grosser Schrift eine. Frei umbrechend standen kurze und lange Namen
+          in jeder Reihe anders. */}
+      <div
+        role="group"
+        aria-labelledby={gruppenId}
+        className="flex flex-wrap gap-3 max-md:grid max-md:grid-cols-[repeat(auto-fit,minmax(8.25rem,1fr))] max-md:gap-2"
+      >
         {WOCHENTAGE.map((tag) => (
-          <label key={tag.wert} className="flex items-center gap-1">
+          <label key={tag.wert} className={`${WAHLFLAECHE} max-md:border-rand md:min-h-0 md:gap-1`}>
             <input
               type="checkbox"
               className="accent-primaer"
               checked={wochentage.includes(tag.wert)}
               onChange={() => schalte(tag.wert)}
             />
-            <span>{tag.name}</span>
+            <span className="whitespace-nowrap">{tag.name}</span>
           </label>
         ))}
       </div>
@@ -113,6 +136,11 @@ export function Wiederholungsregelfeld({
         onFehler={setDauerFehler}
         pruefe={pruefeDauer}
       />
+      {grund !== '' && (
+        <p id={grundId} className="text-sm text-text-schwach">
+          {grund}
+        </p>
+      )}
     </fieldset>
   )
 }

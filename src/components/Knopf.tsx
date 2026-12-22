@@ -47,7 +47,7 @@ export function Knopf({
   return (
     <button
       className={
-        `${anordnung}min-h-touch rounded-kachel px-4 font-medium ${farben} ` +
+        `${anordnung}min-h-touch rounded-kachel px-4 py-1 font-medium ${farben} ` +
         // ALLE DREI SPERRARTEN SEHEN GLEICH AUS. Ein Knopf, der einen Klick
         // nicht annimmt, muss das zeigen — egal, welcher der drei Wege ihn
         // gerade sperrt. `opacity` statt einer eigenen Farbe, damit die

@@ -1,6 +1,7 @@
 /**
- * Eine Wahl aus zwei bis vier Auswahlpunkten: am Telefon als Schaltflaechen
- * nebeneinander, ab 48rem wie bisher untereinander (Spez 3.97, 3.98).
+ * Eine Wahl aus wenigen Auswahlpunkten: am Telefon als Schaltflaechen
+ * nebeneinander, ab 48rem wie bisher untereinander (Spez 3.97, 3.98). Seit
+ * 3.104 auch fuer die sieben Wochentage einer Wiederholung (Kaestchen).
  *
  * Der Punkt bleibt sichtbar. Die Randfarbe setzt der Aufrufer
  * (`max-md:border-rand` oder `max-md:border-gefahr`): Zwei gleichrangige

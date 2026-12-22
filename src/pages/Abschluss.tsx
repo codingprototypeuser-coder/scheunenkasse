@@ -55,6 +55,7 @@ import {
   UEBERGABE_NEGATIV_SATZ,
 } from '../abschluss/saetze'
 import { istSumme, nurGezaehlte, STUECKELUNGEN } from '../abschluss/zaehlung'
+import { zeitraumText } from '../abschluss/zeitraum'
 import {
   STOERUNG_VERWEIS,
   VERSAND_STEHT_NACHFRAGE_MS,
@@ -81,7 +82,6 @@ import { CODE_KENNUNG_GELOESCHT } from '../lib/loeschen'
 import {
   alsEingabewert,
   formatiereDatum,
-  formatiereUhrzeit,
   formatiereZeitpunkt,
   geraetezeitJetzt,
 } from '../lib/datetime'
@@ -1693,7 +1693,11 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
           {/* Gleich breit in zwei Rasterspalten, wie jedes Knopfpaar (Spezifikation
               3.7, Begruendung in src/kasse/Bonbereich.tsx). Gilt fuer alle Fuesse
-              dieser Seite. */}
+              dieser Seite.
+
+              HIER BLEIBT „Abrechnen“ LINKS, anders als in den Dialogen (3.104):
+              Rechts laege es dort, wo der naechste Dialog „Ja, abrechnen“ zeigt,
+              und ein Doppeltipp duerfte nicht unwiderruflich buchen. */}
           <div className="grid grid-cols-2 gap-2">
             <Knopf
               betonung="haupt"
@@ -1868,8 +1872,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rand py-2"
               >
                 <span className="min-w-44">
-                  {formatiereDatum(zeile.zeitraumVon)}, {formatiereUhrzeit(zeile.zeitraumVon)} bis{' '}
-                  {formatiereUhrzeit(zeile.zeitraumBis)}
+                  {zeitraumText(zeile.zeitraumVon, zeile.zeitraumBis)}
                 </span>
                 <span className="text-text-schwach">
                   Erwartet <Betrag cent={zeile.sollCent} />
@@ -1971,9 +1974,6 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             />
 
             <div className="grid grid-cols-2 gap-2">
-              <Knopf type="submit" betonung="haupt" symbol="speichern" disabled={eroeffnet}>
-                Eintragen
-              </Knopf>
               {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
               <Knopf
                 symbol="abbrechen"
@@ -1985,6 +1985,9 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 }}
               >
                 Abbrechen
+              </Knopf>
+              <Knopf type="submit" betonung="haupt" symbol="speichern" disabled={eroeffnet}>
+                Eintragen
               </Knopf>
             </div>
           </form>
@@ -2147,6 +2150,17 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
             <DialogKnoepfe>
               <div className="grid grid-cols-2 gap-2">
+                <Knopf
+                  symbol="abbrechen"
+                  type="button"
+                  disabled={bucht}
+                  onClick={() => {
+                    setBargeldFehler(null)
+                    setEntwurf(null)
+                  }}
+                >
+                  Abbrechen
+                </Knopf>
                 {/* Ruling R84: Ohne Zweck gesperrt mit aria-disabled und NICHT mit
                     disabled. So bleibt der Knopf in der Tabreihenfolge, und sein
                     aria-describedby liest den Grund vor; mit disabled erreichte
@@ -2161,17 +2175,6 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                   aria-describedby={sperrgrund !== null ? sperrgrundId : undefined}
                 >
                   Buchen
-                </Knopf>
-                <Knopf
-                  symbol="abbrechen"
-                  type="button"
-                  disabled={bucht}
-                  onClick={() => {
-                    setBargeldFehler(null)
-                    setEntwurf(null)
-                  }}
-                >
-                  Abbrechen
                 </Knopf>
               </div>
             </DialogKnoepfe>
@@ -2278,6 +2281,17 @@ export function Abschluss({ client }: { client: Kassenclient }) {
 
             <DialogKnoepfe>
               <div className="grid grid-cols-2 gap-2">
+                <Knopf
+                  symbol="abbrechen"
+                  type="button"
+                  disabled={bucht}
+                  onClick={() => {
+                    setTresorFehler(null)
+                    setTresor(null)
+                  }}
+                >
+                  Abbrechen
+                </Knopf>
                 {/* Ruling R84: ohne Kommentar aria-disabled und NICHT disabled,
                     damit die Tastatur den Knopf erreicht und den Grund vorliest.
                     Die Wache steht deshalb auch in tresorBuchen. disabled bleibt
@@ -2290,17 +2304,6 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                   aria-describedby={tresorGrund !== null ? tresorSperrgrundId : undefined}
                 >
                   In den Tresor geben
-                </Knopf>
-                <Knopf
-                  symbol="abbrechen"
-                  type="button"
-                  disabled={bucht}
-                  onClick={() => {
-                    setTresorFehler(null)
-                    setTresor(null)
-                  }}
-                >
-                  Abbrechen
                 </Knopf>
               </div>
             </DialogKnoepfe>

@@ -791,12 +791,23 @@ describe('Preislisten', () => {
       }
     })
 
-    it('stellt im Formular Speichern vor Abbrechen, gleich breit', async () => {
+    it('stellt im Formular Abbrechen vor Speichern, gleich breit', async () => {
       await baue()
       fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
-      expect(knoepfeImDialog()).toEqual(['Speichern', 'Abbrechen'])
+      expect(knoepfeImDialog()).toEqual(['Abbrechen', 'Speichern'])
       const fuss = within(screen.getByRole('dialog')).getByRole('button', { name: 'Speichern' }).parentElement
       expect(fuss?.className).toContain('grid-cols-2')
+    })
+
+    it('sagt, dass die Bezeichnung fehlt, solange „Speichern“ deshalb grau ist (Spez 3.104)', async () => {
+      await baue()
+      fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
+      const dialog = within(screen.getByRole('dialog'))
+      const satz = dialog.getByText('Bitte eine Bezeichnung eintragen.')
+      const feld = dialog.getByLabelText('Bezeichnung')
+      expect(feld.getAttribute('aria-describedby')).toBe(satz.id)
+      fireEvent.change(feld, { target: { value: 'Sommer' } })
+      expect(dialog.queryByText('Bitte eine Bezeichnung eintragen.')).toBeNull()
     })
 
     it('fragt vor dem Löschen mit „Abbrechen“ zuerst, rot und endgültig', async () => {

@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import type { ReactElement } from 'react'
 import { Betrag } from './Betrag'
 import { Dialog } from './Dialog'
@@ -187,10 +187,18 @@ function Inhalt({
         </p>
       )}
       {u.art === 'einkauf' && u.betragCent !== null && (
-        <p className="text-sm">
-          Bezahlt aus: {u.bezahltAus === 'tresor' ? 'Tresor' : u.bezahltAus === 'kasse' ? 'Kasse' : 'nicht angegeben'},{' '}
-          <Betrag cent={u.betragCent} />
-        </p>
+        // Zwei Angaben und nicht eine (Spez 3.104): `betragCent` ist der
+        // Warenwert ohne Pfand und Leergut. Hinter „Bezahlt aus“ las er sich
+        // wie der bezahlte Betrag.
+        <div className="text-sm">
+          <p>
+            Warenwert: <Betrag cent={u.betragCent} />
+          </p>
+          <p>
+            Bezahlt aus:{' '}
+            {u.bezahltAus === 'tresor' ? 'Tresor' : u.bezahltAus === 'kasse' ? 'Kasse' : 'nicht eingetragen'}
+          </p>
+        </div>
       )}
       <div className="flex flex-col gap-2 text-sm">
         {u.art === 'abrechnung' && u.abrechnung !== null && u.abrechnung.tresorCent > 0 && (
@@ -274,6 +282,19 @@ export function Loeschdialog({
   beiLoeschen,
   beiSchliessen,
 }: LoeschdialogProps): ReactElement | null {
+  // Mit der Uebersicht verschwindet der Knopf „Schließen“ aus der Wartezeit,
+  // und mit ihm der Fokus, den showModal() ihm gegeben hatte: Er fiel auf
+  // <body>, hinter den Dialog. Ist er verloren, bekommt ihn der erste Knopf,
+  // also der, der nichts loescht. Steht er noch irgendwo (jemand tippt
+  // waehrend eines Neuladens), bleibt er dort. Nicht das Textfeld: Das
+  // klappte am Telefon ungefragt die Tastatur auf.
+  const inhaltRef = useRef<HTMLDivElement>(null)
+  const zustand = uebersicht !== null && ladefehler === null ? 'uebersicht' : laedt ? 'laedt' : 'fehler'
+  useEffect(() => {
+    if (!offen || document.activeElement !== document.body) return
+    inhaltRef.current?.querySelector('button')?.focus({ preventScroll: true })
+  }, [offen, zustand])
+
   if (!offen) return null
 
   let inhalt: ReactElement
@@ -293,10 +314,10 @@ export function Loeschdialog({
           <p>{ladefehler ?? 'Bitte erneut versuchen.'}</p>
         </Hinweis>
         <div className="grid grid-cols-2 gap-2">
-          <Knopf onClick={beiErneutLaden}>Erneut versuchen</Knopf>
           <Knopf symbol="abbrechen" onClick={beiSchliessen}>
             Schließen
           </Knopf>
+          <Knopf onClick={beiErneutLaden}>Erneut versuchen</Knopf>
         </div>
       </div>
     )
@@ -317,7 +338,7 @@ export function Loeschdialog({
 
   return (
     <Dialog offen={offen} titel={titel} schliessbar={!laeuft} tastaturfest onSchliessen={beiSchliessen}>
-      {inhalt}
+      <div ref={inhaltRef}>{inhalt}</div>
     </Dialog>
   )
 }

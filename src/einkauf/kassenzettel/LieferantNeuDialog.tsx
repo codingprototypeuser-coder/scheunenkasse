@@ -110,6 +110,9 @@ function Formular({
       {/* Zwei gleiche Rasterspalten (N-16). aria-disabled statt disabled:
           Der Knopf bleibt fokussierbar, die Wache steht in absenden(). */}
       <div className="grid grid-cols-2 gap-2">
+        <Knopf type="button" symbol="abbrechen" disabled={speichert} onClick={onAbbrechen}>
+          Abbrechen
+        </Knopf>
         <Knopf
           type="submit"
           betonung="haupt"
@@ -119,9 +122,6 @@ function Formular({
           aria-describedby={gesperrt ? grundId : undefined}
         >
           Anlegen
-        </Knopf>
-        <Knopf type="button" symbol="abbrechen" disabled={speichert} onClick={onAbbrechen}>
-          Abbrechen
         </Knopf>
       </div>
     </form>

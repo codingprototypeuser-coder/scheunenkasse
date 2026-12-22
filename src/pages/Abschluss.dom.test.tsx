@@ -3130,7 +3130,7 @@ describe('Symbole und gleich breite Füße (Spezifikation 3.7)', () => {
     await waitFor(() => expect(bucheAbschluss).toHaveBeenCalledTimes(1))
   })
 
-  it('Anfangsgeld: „Eintragen“ mit speichern zuerst, „Abbrechen“ daneben', async () => {
+  it('Anfangsgeld: „Abbrechen“ links, „Eintragen“ mit speichern rechts', async () => {
     await baueMitPeriode(OHNE_PERIODE)
     fireEvent.click(await screen.findByRole('button', { name: 'Anfangsgeld eintragen' }))
 
@@ -3139,8 +3139,8 @@ describe('Symbole und gleich breite Füße (Spezifikation 3.7)', () => {
     const eintragen = within(dialog).getByRole('button', { name: 'Eintragen' })
     const abbrechen = within(dialog).getByRole('button', { name: 'Abbrechen' })
     erwartePaar(eintragen, abbrechen)
-    // Formulardialog: der Absendeknopf bleibt vorn.
-    expect(knoepfe.indexOf(eintragen)).toBeLessThan(knoepfe.indexOf(abbrechen))
+    // Seit Spez 3.104 auch im Formulardialog.
+    expect(knoepfe.indexOf(abbrechen)).toBeLessThan(knoepfe.indexOf(eintragen))
     expect(symbolVon(eintragen)).toBe('speichern')
     expect(symbolVon(abbrechen)).toBe('abbrechen')
   })
@@ -3153,6 +3153,7 @@ describe('Symbole und gleich breite Füße (Spezifikation 3.7)', () => {
     const buchen = within(dialog).getByRole('button', { name: 'Buchen' })
     const abbrechen = within(dialog).getByRole('button', { name: 'Abbrechen' })
     erwartePaar(buchen, abbrechen)
+    expect(abbrechen.nextElementSibling).toBe(buchen)
     expect(symbolVon(buchen)).toBeNull()
     expect(symbolVon(abbrechen)).toBe('abbrechen')
   })
@@ -3165,6 +3166,7 @@ describe('Symbole und gleich breite Füße (Spezifikation 3.7)', () => {
     const geben = within(dialog).getByRole('button', { name: 'In den Tresor geben' })
     const abbrechen = within(dialog).getByRole('button', { name: 'Abbrechen' })
     erwartePaar(geben, abbrechen)
+    expect(abbrechen.nextElementSibling).toBe(geben)
     expect(symbolVon(geben)).toBeNull()
     expect(symbolVon(abbrechen)).toBe('abbrechen')
   })

@@ -5,7 +5,6 @@ import { Betrag } from '../components/Betrag'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
 import { Warten } from '../components/Warten'
-import { formatiereDatum, formatiereUhrzeit } from '../lib/datetime'
 import type { Zustand } from '../lib/useAsync'
 import {
   BESTAETIGUNG_WARTET,
@@ -15,6 +14,7 @@ import {
   wartendeAnzahlSatz,
 } from './saetze'
 import type { Abschlusszeile } from './typen'
+import { zeitraumText } from './zeitraum'
 
 /**
  * Der Abschnitt „Wartet auf Bestätigung“ auf der Seite „Abrechnung“
@@ -89,8 +89,7 @@ export function WartendeAbrechnungen({
               >
                 {/* Datum und Uhrzeiten wie in „Frühere Abrechnungen“. */}
                 <span className="min-w-44">
-                  {formatiereDatum(zeile.zeitraumVon)}, {formatiereUhrzeit(zeile.zeitraumVon)} bis{' '}
-                  {formatiereUhrzeit(zeile.zeitraumBis)}
+                  {zeitraumText(zeile.zeitraumVon, zeile.zeitraumBis)}
                 </span>
                 <span className="text-text-schwach">
                   Gezählt <Betrag cent={zeile.istCent} />

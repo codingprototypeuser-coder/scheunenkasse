@@ -1048,13 +1048,13 @@ describe('Bestand: Bruch eintragen', () => {
     expect(zeilenknopf.parentElement?.className).toMatch(/(^|\s)grid(\s|$)/)
     expect(zeilenknopf.closest('td')?.getAttribute('data-label')).toBe('Aktionen')
 
-    // Der Fuss des Formulars: zwei gleiche Spalten, der Absendeknopf vorn.
+    // Der Fuss des Formulars: zwei gleiche Spalten, „Abbrechen“ links (3.104).
     const dialog = await oeffneBruchdialog()
     const eintragen = within(dialog).getByRole('button', { name: 'Bruch eintragen' })
     const abbrechen = within(dialog).getByRole('button', { name: 'Abbrechen' })
     expect(eintragen.parentElement).toBe(abbrechen.parentElement)
     expect(eintragen.parentElement?.className).toMatch(/(^|\s)grid-cols-2(\s|$)/)
-    expect(eintragen.nextElementSibling).toBe(abbrechen)
+    expect(abbrechen.nextElementSibling).toBe(eintragen)
     expect(eintragen.querySelector('svg[data-symbol="bruch"]')).not.toBeNull()
     expect(abbrechen.querySelector('svg[data-symbol="abbrechen"]')).not.toBeNull()
   })

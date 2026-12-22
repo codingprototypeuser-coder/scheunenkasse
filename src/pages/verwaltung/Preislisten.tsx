@@ -244,6 +244,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
   const [ganzerVerlauf, setGanzerVerlauf] = useState(false)
   const [entwurf, setEntwurf] = useState<Entwurf | null>(null)
   const fensterGrundId = useId()
+  const bezeichnungGrundId = useId()
   const [speicherFehler, setSpeicherFehler] = useState<string | null>(null)
   const [speichert, setSpeichert] = useState(false)
 
@@ -911,14 +912,25 @@ export function Preislisten({ client }: { client: Kassenclient }) {
             {speicherFehler !== null && (
               <Hinweis art="fehler" titel="Die Festpreise wurden nicht gespeichert"><p>{speicherFehler}</p></Hinweis>
             )}
-            <label className="flex flex-col gap-1">
-              <span>Bezeichnung</span>
-              <input
-                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
-                value={entwurf.bezeichnung}
-                onChange={(e) => setEntwurf({ ...entwurf, bezeichnung: e.target.value })}
-              />
-            </label>
+            <div className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1">
+                <span>Bezeichnung</span>
+                <input
+                  className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                  aria-describedby={entwurf.bezeichnung.trim() === '' ? bezeichnungGrundId : undefined}
+                  value={entwurf.bezeichnung}
+                  onChange={(e) => setEntwurf({ ...entwurf, bezeichnung: e.target.value })}
+                />
+              </label>
+              {/* Ein Grund fuer den grauen Knopf (Spez 3.104). Kein
+                  role="alert", wie bei fensterGrund: Er steht schon beim
+                  Oeffnen da. */}
+              {entwurf.bezeichnung.trim() === '' && (
+                <p id={bezeichnungGrundId} className="text-sm text-text-schwach">
+                  Bitte eine Bezeichnung eintragen.
+                </p>
+              )}
+            </div>
             <div role="radiogroup" aria-label="Art der Gültigkeit" className="flex flex-wrap gap-4 max-md:gap-2">
               <label className={`${WAHLFLAECHE} max-md:border-rand md:min-h-0 md:gap-1`}>
                 <input type="radio" name="art" className="accent-primaer" checked={entwurf.art === 'fenster'}
@@ -986,14 +998,14 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               </p>
             )}
             {/* Gleich breit in zwei Rasterspalten wie im Bonbereich der Kasse
-                (Spezifikation 3.7); im Formular bleibt Speichern vorn. */}
+                (Spezifikation 3.7), „Abbrechen“ links wie in jedem Dialog (3.104). */}
             <div className="grid grid-cols-2 gap-2">
-              <Knopf type="submit" betonung="haupt" symbol="speichern" disabled={!entwurfVollstaendig(entwurf) || speichert}>
-                Speichern
-              </Knopf>
               {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
               <Knopf type="button" symbol="abbrechen" disabled={speichert} onClick={() => { setSpeicherFehler(null); setEntwurf(null) }}>
                 Abbrechen
+              </Knopf>
+              <Knopf type="submit" betonung="haupt" symbol="speichern" disabled={!entwurfVollstaendig(entwurf) || speichert}>
+                Speichern
               </Knopf>
             </div>
           </form>

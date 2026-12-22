@@ -661,15 +661,17 @@ describe('Nutzer — Passwort zuruecksetzen', () => {
     expect(ladeRuecksetzcode).toHaveBeenCalledTimes(1)
   })
 
-  it('nennt Stundenlimit und vergessenen Hook beim Namen, statt eine leere Flaeche zu zeigen', async () => {
+  it('nennt Stundenlimit und den naechsten Weg, ohne Technikworte (Spez 3.104)', async () => {
     vi.mocked(ladeRuecksetzcode).mockResolvedValue(KEIN_CODE)
     await baue()
     setzeZurueck('Bernd')
 
     await waitFor(() => expect(screen.getByText('Kein Rücksetzcode angekommen')).toBeTruthy())
-    const satz = screen.getByText(/Send-E-Mail-Hook/)
+    const satz = screen.getByText(/es liegt kein Code vor/)
     expect(satz.textContent).toMatch(/Stundenlimit für Rücksetzmails erreicht/)
-    expect(satz.textContent).toMatch(/später noch einmal versuchen/)
+    expect(satz.textContent).toMatch(/in einer Stunde noch einmal\s+versuchen/)
+    expect(satz.textContent).toMatch(/der Person Bescheid geben, die die App\s+betreut/)
+    expect(satz.textContent).not.toMatch(/Hook|Runbook/)
   })
 
   it('zeigt den Satz des Servers, wenn das Lesen abgewiesen wird', async () => {
@@ -767,6 +769,23 @@ describe('Anlegen (Etappe 15, F-02)', () => {
     // Leerzeichen allein sind keine Adresse.
     fireEvent.change(email, { target: { value: '   ' } })
     expect(knopf.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('sagt, welche Angaben fuer das neue Konto noch fehlen (Spez 3.104)', async () => {
+    render(<MemoryRouter><Nutzer client={CLIENT} /></MemoryRouter>)
+    await screen.findByText('Bernd')
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Neues Konto anlegen' }))
+
+    const satz = dialog.getByText('Bitte „Anmeldename“, „Anzeigename“ und „E-Mail-Adresse“ eintragen.')
+    for (const name of ['Anmeldename', 'Anzeigename', 'E-Mail-Adresse']) {
+      expect(dialog.getByLabelText(name).getAttribute('aria-describedby')?.split(' ')).toContain(satz.id)
+    }
+    fireEvent.change(dialog.getByLabelText('Anmeldename'), { target: { value: 'neu.tresen' } })
+    expect(satz.textContent).toBe('Bitte „Anzeigename“ und „E-Mail-Adresse“ eintragen.')
+    fireEvent.change(dialog.getByLabelText('Anzeigename'), { target: { value: 'Neu' } })
+    fireEvent.change(dialog.getByLabelText('E-Mail-Adresse'), { target: { value: 'neu@example.org' } })
+    expect(dialog.queryByText(/eintragen\.$/)).toBeNull()
   })
 
   it('nennt den Knopf nach der Rolle: Startcode per Mail nur bei Benutzern', async () => {

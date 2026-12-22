@@ -78,6 +78,7 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
   const [fehler, setFehler] = useState<string | null>(null)
   const grundId = useId()
   const formatId = useId()
+  const begruendungHinweisId = useId()
   // Spez 3.59: Firefox und Desktop-Safari kennen kein Monatsfeld und zeigen
   // ein Textfeld (das Element meldet dann type "text"). Dort steht das
   // erwartete Format dauerhaft unter dem Feld. Einmal beim ersten Rendern
@@ -309,15 +310,24 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
         )}
 
         {bestehtSchon && (
-          <label className="flex flex-col gap-1">
-            <span>Begründung</span>
-            <textarea
-              disabled={arbeitet}
-              className="rounded-kachel border border-rand bg-flaeche px-3 py-2"
-              value={begruendung}
-              onChange={(ereignis) => setBegruendung(ereignis.target.value)}
-            />
-          </label>
+          // Pflicht und Mindestlaenge stehen am Feld (Spez 3.104), wie im
+          // Korrekturformular; bis dahin nannte sie erst SK102.
+          <div className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1">
+              <span>Begründung (Pflicht)</span>
+              <textarea
+                aria-required="true"
+                aria-describedby={begruendungHinweisId}
+                disabled={arbeitet}
+                className="rounded-kachel border border-rand bg-flaeche px-3 py-2"
+                value={begruendung}
+                onChange={(ereignis) => setBegruendung(ereignis.target.value)}
+              />
+            </label>
+            <p id={begruendungHinweisId} className="text-sm text-text-schwach">
+              Mindestens zehn Zeichen.
+            </p>
+          </div>
         )}
 
         {arbeitet && (

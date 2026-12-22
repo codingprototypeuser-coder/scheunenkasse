@@ -1,6 +1,7 @@
-import { useContext, useEffect, useId, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { GeschuetzterLink } from '../../components/GeschuetzterLink'
 import { Hinweis } from '../../components/Hinweis'
+import { holeInsBild } from '../../components/insBild'
 import { Knopf } from '../../components/Knopf'
 import { NavigationssperreKontext, SEITEN_RAHMEN } from '../../components/navigationssperreKontext'
 import { Rueckweg } from '../../components/Rueckweg'
@@ -34,10 +35,13 @@ import { useAsync } from '../../lib/useAsync'
  *
  * Diese Maske ist KEINE Grenze: leere Liste, doppelter Artikel, veraenderter
  * Bestand prueft inventur_buchen. Gesperrt wird hier nur eine unlesbare
- * Eingabe, mit Satz und aria-describedby (Ruling R33).
+ * Eingabe und seit 3.104 eine Inventur ohne eine einzige Zahl, mit Satz und
+ * aria-describedby (Ruling R33). Die Antwort der Datenbank darauf (SK060)
+ * sagte „gespeichert“ unter der Ueberschrift „nicht gebucht“.
  */
 
 const SATZ_FELD = 'Bitte alle gefüllten Felder mit einer ganzen Zahl ab 0 füllen.'
+const SATZ_LEER = 'Bitte mindestens ein Getränk zählen.'
 const BEREITS_GEBUCHT = 'Diese Inventur war bereits gebucht.'
 
 /**
@@ -92,6 +96,10 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
   const [sollVorVeto, setSollVorVeto] = useState<Map<string, number> | null>(null)
   const [neuZuZaehlen, setNeuZuZaehlen] = useState<ReadonlySet<string>>(new Set())
   const sperrgrundId = useId()
+  const meldungRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (erfolg !== null || fehler !== null) holeInsBild(meldungRef.current)
+  }, [erfolg, fehler])
 
   const zeilen: InventurArtikel[] = zustand.phase === 'bereit' ? zustand.daten : []
 
@@ -172,6 +180,7 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
   }
 
   function eingabe(artikelId: string, text: string) {
+    setSperrgrund((grund) => (grund === SATZ_LEER ? null : grund))
     setEingaben((e) => ({ ...e, [artikelId]: text }))
     setNeuZuZaehlen((n) => {
       if (!n.has(artikelId)) return n
@@ -190,8 +199,8 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
   async function buchen() {
     if (bucht || zustand.laedtNach) return
     const zaehlungen = zaehlungenAus(zeilen, eingaben)
-    if (zaehlungen === null) {
-      setSperrgrund(SATZ_FELD)
+    if (zaehlungen === null || zaehlungen.length === 0) {
+      setSperrgrund(zaehlungen === null ? SATZ_FELD : SATZ_LEER)
       setErfolg(null)
       setFehler(null)
       return
@@ -244,33 +253,6 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
         </p>
       </div>
 
-      {erfolg !== null && (
-        <Hinweis art="info" hoeflich titel="Gebucht">
-          <p>{erfolg.satz}</p>
-          <p>
-            {/* Geschuetzt (3.29): Wer nach dem Buchen schon weiterzaehlt,
-                verliert sonst die neuen Zahlen ohne Rueckfrage. */}
-            <GeschuetzterLink zu={`/verwaltung/inventur/${erfolg.id}`} className="underline">
-              Zum Inventurbericht
-            </GeschuetzterLink>
-          </p>
-          <p>
-            <GeschuetzterLink
-              zu={`/verwaltung/inventur/vergleich?bis=${encodeURIComponent(erfolg.id)}&spanne=${erfolg.spanne}`}
-              className="underline"
-            >
-              Zum Vergleich
-            </GeschuetzterLink>
-          </p>
-        </Hinweis>
-      )}
-
-      {fehler !== null && (
-        <Hinweis art="fehler" titel="Die Inventur wurde nicht gebucht">
-          <p>{fehler}</p>
-        </Hinweis>
-      )}
-
       {zeilen.length === 0 && !zustand.laedtNach ? (
         <Hinweis art="info" titel="Keine aktiven Getränke">
           <p>Ohne aktive Getränke gibt es nichts zu zählen.</p>
@@ -317,7 +299,43 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
         ))}
       </fieldset>
 
+      {/* UEBER DEM KNOPF und nicht oben auf der Seite (Spez 3.104): Dort lag
+          die Antwort am Telefon rund 600 px ausserhalb des Bildes, und der Tipp
+          schien nichts zu bewirken. Der Fokus bleibt auf dem Knopf, und
+          scroll-mb haelt ihn unter der Meldung im Bild. */}
+      {(erfolg !== null || fehler !== null) && (
+        <div ref={meldungRef} className="flex scroll-mt-4 scroll-mb-32 flex-col gap-4">
+          {erfolg !== null && (
+            <Hinweis art="info" hoeflich titel="Gebucht">
+              <p>{erfolg.satz}</p>
+              <p>
+                {/* Geschuetzt (3.29): Wer nach dem Buchen schon weiterzaehlt,
+                    verliert sonst die neuen Zahlen ohne Rueckfrage. */}
+                <GeschuetzterLink zu={`/verwaltung/inventur/${erfolg.id}`} className="underline">
+                  Zum Inventurbericht
+                </GeschuetzterLink>
+              </p>
+              <p>
+                <GeschuetzterLink
+                  zu={`/verwaltung/inventur/vergleich?bis=${encodeURIComponent(erfolg.id)}&spanne=${erfolg.spanne}`}
+                  className="underline"
+                >
+                  Zum Vergleich
+                </GeschuetzterLink>
+              </p>
+            </Hinweis>
+          )}
+
+          {fehler !== null && (
+            <Hinweis art="fehler" titel="Die Inventur wurde nicht gebucht">
+              <p>{fehler}</p>
+            </Hinweis>
+          )}
+        </div>
+      )}
+
       <div className="flex flex-col gap-2">
+        <p className="text-sm text-text-schwach">Eine gebuchte Inventur lässt sich nicht mehr ändern.</p>
         <Knopf
           betonung="haupt"
           aria-busy={bucht}
