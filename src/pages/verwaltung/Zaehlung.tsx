@@ -727,8 +727,10 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                   <div className="flex items-center gap-3">
                     {/* Beschriftung je Zeile, sonst hat ein Screenreader
                         zwanzig namenlose Zahlenfelder. */}
-                    <label className="flex min-w-0 flex-1 items-center justify-between gap-3">
-                      <span className="min-w-0 hyphens-auto break-words"><Getraenkename bezeichnung={z.zeile.bezeichnung} groesse={z.zeile.groesse} /></span>
+                    <label className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+                      {/* Bei grosser Schrift rutscht das Feld darunter, wie in
+                          der Inventur (Zaehlvorlage.tsx, Spez 3.105). */}
+                      <span className="min-w-0 flex-1 basis-24 hyphens-auto wrap-anywhere"><Getraenkename bezeichnung={z.zeile.bezeichnung} groesse={z.zeile.groesse} /></span>
                       <input
                         // EIN TEXTFELD mit Ziffern-Tastatur (Ruling R99): Ein
                         // Zahlenfeld machte aus einer Zwischeneingabe wie "2."
@@ -776,7 +778,7 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                         // ebenfalls nur einen gesperrten Knopf und einen Satz
                         // ueber "alle Felder". Die Farbe traegt den Unterschied
                         // nicht allein — der Satz nennt ihn, hier steht nur, WO.
-                        className={`min-h-touch w-24 rounded-kachel border bg-flaeche px-3 text-right ${
+                        className={`ml-auto min-h-touch w-24 rounded-kachel border bg-flaeche px-3 text-right ${
                           z.wert === null ? 'border-gefahr' : 'border-rand'
                         }`}
                         value={z.text}

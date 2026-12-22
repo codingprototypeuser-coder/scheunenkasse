@@ -233,7 +233,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
     <div className="flex flex-col gap-6">
       <GeloeschtHinweis />
       <div>
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h2 className="text-xl font-semibold tracking-tight">Einkauf</h2>
           {/* DAUERHAFT und nicht nur im Leerzustand (Befund B24). Stuende der
               Weg zur Erfassungsmaske allein im Leerzustand, waere die

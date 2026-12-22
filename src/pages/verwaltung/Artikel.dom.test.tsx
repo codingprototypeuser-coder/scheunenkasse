@@ -1154,12 +1154,26 @@ describe('Artikel — Anlegen und Aendern', () => {
     expect([...auswahl.options].map((o) => o.textContent)).toEqual(['Bier', 'Wein'])
   })
 
-  it('stellt „Abbrechen“ links, „Speichern“ rechts und „Löschen“ darunter (Spez 3.104)', async () => {
+  it('haelt „Abbrechen“ und „Speichern“ in der klebenden Reihe, „Löschen“ davor im Formular (Spez 3.105)', async () => {
     await baueMitListe([PILS])
     await oeffneBearbeiten('Pils 0,5 l')
     const reihe = screen.getByRole('button', { name: 'Speichern' }).parentElement!
-    expect([...reihe.children].map((k) => k.textContent)).toEqual(['Abbrechen', 'Speichern', 'Löschen'])
-    expect(reihe.children[2]?.className).toContain('col-span-2')
+    expect([...reihe.children].map((k) => k.textContent)).toEqual(['Abbrechen', 'Speichern'])
+    const leiste = reihe.closest('[data-dialog-knoepfe]')!
+    expect(leiste).not.toBeNull()
+    const loeschen = screen.getByRole('button', { name: 'Löschen' })
+    expect(leiste.contains(loeschen)).toBe(false)
+    expect(loeschen.compareDocumentPosition(leiste) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('sagt ohne Bezeichnung, warum „Speichern“ grau ist, und verbindet den Satz mit dem Feld (Spez 3.105)', async () => {
+    await baueMitListe([PILS])
+    await oeffneBearbeiten('Pils 0,5 l')
+    const satz = 'Bitte eine Bezeichnung eintragen.'
+    expect(screen.queryByText(satz)).toBeNull()
+    const feld = screen.getByLabelText('Bezeichnung')
+    fireEvent.change(feld, { target: { value: ' ' } })
+    expect(feld.getAttribute('aria-describedby')).toBe(screen.getByText(satz).id)
   })
 
   it('schliesst den Dialog, nachdem gespeichert wurde', async () => {

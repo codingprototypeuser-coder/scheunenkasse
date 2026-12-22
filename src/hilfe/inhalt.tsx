@@ -79,15 +79,14 @@ export const EINSTIEG: ReactNode = (
     </p>
     <p>
       <strong>Als App auf dem Handy:</strong> Bietet der Browser es an, steht oben
-      in dieser Karte der Knopf „Als App installieren“, im Samsung-Browser
-      stattdessen der Weg über Chrome. Sonst auf Android: Ein älteres Symbol der
-      Scheunenkasse auf dem Startbildschirm vorher löschen. Dann die
-      Scheunenkasse in Chrome öffnen, im Menü oben rechts „Zum Startbildschirm
-      hinzufügen“ und danach „Installieren“, nicht „Verknüpfung erstellen“.
-      Steht beim Öffnen oben noch eine Adresszeile, ist es nur eine Verknüpfung:
-      Symbol löschen und noch einmal installieren. Im Samsung-Browser kommt beim
-      Installieren eine Warnung von Google, deshalb Chrome nehmen. Auf dem
-      iPhone in Safari „Teilen“, dann „Zum Home-Bildschirm“.
+      in dieser Karte der Knopf „Als App installieren“. Sonst auf Android: Ein
+      älteres Symbol der Scheunenkasse vorher löschen, die Scheunenkasse in
+      Chrome öffnen (im Samsung-Browser warnt Google beim Installieren), im
+      Menü oben rechts „Zum Startbildschirm hinzufügen“ und danach
+      „Installieren“, nicht „Verknüpfung erstellen“. Steht beim Öffnen oben eine
+      Adresszeile, ist es nur eine Verknüpfung: löschen und noch einmal
+      installieren. Auf dem iPhone in Safari „Teilen“, dann „Zum
+      Home-Bildschirm“.
     </p>
     <p>
       <strong>Schnell:</strong> Ganz oben im Menü stehen unter „Schnell“ die

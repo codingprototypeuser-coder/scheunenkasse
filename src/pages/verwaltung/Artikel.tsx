@@ -3,6 +3,7 @@ import type { ReactNode, SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { Betrag } from '../../components/Betrag'
 import { Dialog } from '../../components/Dialog'
+import { DialogKnoepfe } from '../../components/DialogKnoepfe'
 import { weiterMitEingabetaste } from '../../components/eingabetaste'
 import { Ganzzahlfeld } from '../../components/Ganzzahlfeld'
 import { Geldfeld } from '../../components/Geldfeld'
@@ -543,6 +544,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
   const pfandFehlerId = useId()
   /** Spez 3.82: Kennungen fuer Name und Satz der Anzeige „Einkaufspreis je Glas“. */
   const glaspreisTitelId = useId()
+  const bezeichnungGrundId = useId()
   const glaspreisSatzId = useId()
 
   /** Fehler beim Laden der Historie — der Dialog ist dann noch gar nicht auf. */
@@ -1353,7 +1355,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h2 className="text-xl font-semibold tracking-tight">Getränke</h2>
           {/* Ruling R72: `disabled` NUR aus strukturellen Gruenden (siehe
               kannAnlegen), fuer die voruebergehenden Zustaende dagegen
@@ -1491,13 +1493,13 @@ export function Artikel({ client }: { client: Kassenclient }) {
               <th scope="col" role="columnheader" className="py-2">
                 Gruppe
               </th>
-              <th scope="col" role="columnheader" className="py-2">
+              <th scope="col" role="columnheader" className="zahl py-2">
                 Normaler Preis
               </th>
-              <th scope="col" role="columnheader" className="py-2">
+              <th scope="col" role="columnheader" className="zahl py-2">
                 {'Einkaufs\u00ADpreis'}
               </th>
-              <th scope="col" role="columnheader" className="py-2">
+              <th scope="col" role="columnheader" className="zahl py-2">
                 {'Nachbe\u00ADstellen ab (Stück)'}
               </th>
               <th scope="col" role="columnheader" className="py-2">
@@ -1540,17 +1542,17 @@ export function Artikel({ client }: { client: Kassenclient }) {
                   </span>
                 </td>
                 <td role="cell" id={`getraenk-${a.id}-gruppe`} data-label="Gruppe" className="mehr py-2">{a.kategorieName}</td>
-                <td role="cell" data-label="Normaler Preis" className="wert py-2">
+                <td role="cell" data-label="Normaler Preis" className="zahl wert py-2">
                   {/* Kein Eintrag in der Map heisst "kein Preisstand", und
                       genau das steht dann da. Ein `?? 0` waere die falsche
                       Aussage: die 0 ist ein Preis. */}
                   <Betrag cent={zustand.daten.verkaufspreise.get(a.id) ?? null} unbekannt="kein Preis" />
                 </td>
-                <td role="cell" id={`getraenk-${a.id}-einkauf`} data-label="Einkaufspreis" className="mehr py-2">
+                <td role="cell" id={`getraenk-${a.id}-einkauf`} data-label="Einkaufspreis" className="zahl mehr py-2">
                   {/* null heisst hier UNBEKANNT (F-62), 0 heisst kostenlos. */}
                   <Betrag cent={zustand.daten.einkaufspreise.get(a.id) ?? null} />
                 </td>
-                <td role="cell" id={`getraenk-${a.id}-ab`} data-label="Nachbestellen ab (Stück)" className="mehr py-2">{a.mindestbestand}</td>
+                <td role="cell" id={`getraenk-${a.id}-ab`} data-label="Nachbestellen ab (Stück)" className="zahl mehr py-2">{a.mindestbestand}</td>
                 <td role="cell" id={`getraenk-${a.id}-aktiv`} data-label="Aktiv" className={`${a.aktiv ? 'mehr' : 'unter benannt'} py-2`}>{a.aktiv ? 'Ja' : 'Nein'}</td>
                 <td role="cell" id={`getraenk-${a.id}-aktionen`} data-label="Aktionen" className="py-2">
                   <Zeilenschalter
@@ -1624,6 +1626,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
         // Fuer diesen Fall faengt speicherKasten oben auf der Seite den Satz
         // auf.
         schliessbar={!beschaeftigt}
+        tastaturfest
         onSchliessen={formularZuruecksetzen}
       >
         {entwurf !== null && (
@@ -1650,6 +1653,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
               <input
                 className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
                 enterKeyHint="next"
+                aria-describedby={entwurf.bezeichnung.trim() === '' ? bezeichnungGrundId : undefined}
                 value={entwurf.bezeichnung}
                 onChange={(e) => setEntwurf({ ...entwurf, bezeichnung: e.target.value })}
               />
@@ -2035,56 +2039,67 @@ export function Artikel({ client }: { client: Kassenclient }) {
               />
             )}
 
-            {/* Gleich breite Rasterspalten (Spezifikation 3.7), „Abbrechen“ links
-                und „Speichern“ rechts wie in jedem Dialog (3.104). „Löschen“
-                steht darunter in voller Breite, abgesetzt vom Hauptweg; bis
-                3.103 war es am Rechner eine dritte Spalte rechts von
-                „Abbrechen“. Rot ist erst der Knopf in der Rueckfrage. */}
-            <div className="grid grid-cols-2 gap-2">
-              {/* type="button": ohne das schickt ein Knopf im <form> ab.
-                  disabled waehrend eines Schreibvorgangs — die zweite
-                  Haelfte derselben Zusage wie das Veto am Dialog unten
-                  (`schliessbar`). */}
+            {/* „Löschen“ steht am Ende des Formulars und nicht in der klebenden
+                Reihe: So bleibt die am Telefon einzeilig (Spez 3.105). Rot ist
+                erst der Knopf in der Rueckfrage. */}
+            {entwurf.original !== null && (
               <Knopf
                 type="button"
-                symbol="abbrechen"
+                betonung="zweit"
+                symbol="loeschen"
                 disabled={beschaeftigt}
-                onClick={formularZuruecksetzen}
+                onClick={frageVorLoeschen}
               >
-                Abbrechen
+                Löschen
               </Knopf>
-              <Knopf
-                type="submit"
-                betonung="haupt"
-                symbol="speichern"
-                disabled={
-                  entwurf.bezeichnung.trim() === '' ||
-                  beschaeftigt ||
-                  preisFehler !== null ||
-                  einstandFehler !== null ||
-                  gebindeFehler !== null ||
-                  glaeserFehler !== null ||
-                  mindestFehler !== null ||
-                  zielFehler !== null ||
-                  pfandFehler !== null ||
-                  gruppeFehler !== null
-                }
-              >
-                Speichern
-              </Knopf>
-              {entwurf.original !== null && (
+            )}
+
+            {/* Die Reihe klebt am Dialogrand (Spez 3.53, 3.105): Das Formular
+                ist fast doppelt so hoch wie der Dialog, und beim Oeffnen war
+                kein Knopf zu sehen. Gleich breite Spalten (3.7), „Abbrechen“
+                links wie in jedem Dialog (3.104). */}
+            <DialogKnoepfe>
+              {/* Der Grund fuer den grauen Knopf. Kein role="alert": Er steht
+                  schon beim Oeffnen da und ist kein Fehler. */}
+              {entwurf.bezeichnung.trim() === '' && (
+                <p id={bezeichnungGrundId} className="mb-3 text-sm text-text-schwach">
+                  Bitte eine Bezeichnung eintragen.
+                </p>
+              )}
+              <div className="grid grid-cols-paar gap-2">
+                {/* type="button": ohne das schickt ein Knopf im <form> ab.
+                    disabled waehrend eines Schreibvorgangs — die zweite
+                    Haelfte derselben Zusage wie das Veto am Dialog unten
+                    (`schliessbar`). */}
                 <Knopf
                   type="button"
-                  betonung="zweit"
-                  symbol="loeschen"
+                  symbol="abbrechen"
                   disabled={beschaeftigt}
-                  onClick={frageVorLoeschen}
-                  className="col-span-2"
+                  onClick={formularZuruecksetzen}
                 >
-                  Löschen
+                  Abbrechen
                 </Knopf>
-              )}
-            </div>
+                <Knopf
+                  type="submit"
+                  betonung="haupt"
+                  symbol="speichern"
+                  disabled={
+                    entwurf.bezeichnung.trim() === '' ||
+                    beschaeftigt ||
+                    preisFehler !== null ||
+                    einstandFehler !== null ||
+                    gebindeFehler !== null ||
+                    glaeserFehler !== null ||
+                    mindestFehler !== null ||
+                    zielFehler !== null ||
+                    pfandFehler !== null ||
+                    gruppeFehler !== null
+                  }
+                >
+                  Speichern
+                </Knopf>
+              </div>
+            </DialogKnoepfe>
           </form>
         )}
       </Dialog>

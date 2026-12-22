@@ -53,6 +53,14 @@ import {
 
 const TH = 'py-2'
 const TD = 'py-1'
+const TD_ZAHL = `zahl ${TD}`
+
+/** Rechtsbuendig wie ihre Zellen (Klasse `zahl`, index.css). */
+const ZAHLSPALTEN = new Set([
+  'Menge', 'Umsatz', 'Verdienst (Verkauf minus Einkauf)', 'Summe', 'Warenwert', 'Pfand', 'Leergut', 'Bezahlt',
+  'Erwartet', 'Gezählt', 'Unterschied', 'In den Tresor', 'Betrag', 'Veränderung',
+])
+const kopfKlasse = (k: string) => (ZAHLSPALTEN.has(k) ? `zahl ${TH}` : TH)
 
 /*
  * SIEBEN SPALTEN AUF A4 HOCH nur mit text-sm an der Tabelle und Trennung im
@@ -85,17 +93,17 @@ function EinkaeufeAbFassung5({
     <>
       <table aria-label="Einkäufe" className="w-full border-collapse text-left text-sm">
         <thead><tr className="border-b border-rand">
-          {MONAT_KOPF_EINKAEUFE_V5.map((k) => <th key={k} scope="col" className={TH}>{k}</th>)}
+          {MONAT_KOPF_EINKAEUFE_V5.map((k) => <th key={k} scope="col" className={kopfKlasse(k)}>{k}</th>)}
         </tr></thead>
         <tbody>
           {zeilen.map((w) => (
             <tr key={w.wareneingangId} className="border-b border-rand">
-              <td className={TD}>{formatiereTagMitWochentag(w.lieferdatum)}</td>
+              <td className={`${TD} whitespace-nowrap`}>{formatiereTagMitWochentag(w.lieferdatum)}</td>
               <td className={`${TD} hyphens-auto`}>{w.lieferantBezeichnung}</td>
-              <td className={TD}><Betrag cent={w.summeCent} /></td>
-              <td className={TD}><EinkaufPfand einkauf={w.betraege} /></td>
-              <td className={TD}><EinkaufLeergut einkauf={w.betraege} /></td>
-              <td className={TD}><EinkaufBezahlt einkauf={w.betraege} /></td>
+              <td className={TD_ZAHL}><Betrag cent={w.summeCent} /></td>
+              <td className={TD_ZAHL}><EinkaufPfand einkauf={w.betraege} /></td>
+              <td className={TD_ZAHL}><EinkaufLeergut einkauf={w.betraege} /></td>
+              <td className={TD_ZAHL}><EinkaufBezahlt einkauf={w.betraege} /></td>
               <td className={TD}><EinkaufBezahltAus einkauf={w.betraege} /></td>
             </tr>
           ))}
@@ -103,10 +111,10 @@ function EinkaeufeAbFassung5({
         <tfoot>
           <tr className="border-t-2 border-rand font-semibold">
             <td colSpan={2} className={TD}>Summe</td>
-            <td className={TD}><EinkaufSummeWarenwert summen={summen} /></td>
-            <td className={TD}><EinkaufSummePfand summen={summen} /></td>
-            <td className={TD}><EinkaufSummeLeergut summen={summen} /></td>
-            <td className={TD}><EinkaufSummeBezahlt summen={summen} /></td>
+            <td className={TD_ZAHL}><EinkaufSummeWarenwert summen={summen} /></td>
+            <td className={TD_ZAHL}><EinkaufSummePfand summen={summen} /></td>
+            <td className={TD_ZAHL}><EinkaufSummeLeergut summen={summen} /></td>
+            <td className={TD_ZAHL}><EinkaufSummeBezahlt summen={summen} /></td>
             <td className={TD} />
           </tr>
         </tfoot>
@@ -153,14 +161,14 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
         ) : (
           <table aria-label="Umsatz je Getränk und Preisliste" className="w-full border-collapse text-left">
             <thead><tr className="border-b border-rand">
-              {MONAT_KOPF_UMSATZ.map((k) => <th key={k} scope="col" className={TH}>{k}</th>)}
+              {MONAT_KOPF_UMSATZ.map((k) => <th key={k} scope="col" className={kopfKlasse(k)}>{k}</th>)}
             </tr></thead>
             <tbody>
               {b.umsatzArtikel.map((z) => (
                 <tr key={`${z.artikelId}-${z.preislisteId}`} aria-label={`${artikelName(z.artikelBezeichnung, z.artikelGroesse)} ${z.preislisteBezeichnung}`} className="border-b border-rand">
                   <td className={TD}><Getraenkename bezeichnung={z.artikelBezeichnung} groesse={z.artikelGroesse} /></td><td className={TD}>{z.preislisteBezeichnung}</td>
-                  <td className={TD}>{z.menge} Stück</td><td className={TD}><Betrag cent={z.umsatzCent} /></td>
-                  <td className={TD}><Betrag cent={z.rohertragCent} unbekannt="unbekannt" /></td>
+                  <td className={`${TD_ZAHL} whitespace-nowrap`}>{z.menge} Stück</td><td className={TD_ZAHL}><Betrag cent={z.umsatzCent} /></td>
+                  <td className={TD_ZAHL}><Betrag cent={z.rohertragCent} unbekannt="unbekannt" /></td>
                 </tr>
               ))}
             </tbody>
@@ -173,20 +181,23 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
         {b.ranglisteArtikel.length === 0 ? (
           <p>{MONAT_LEER_VERKAUF}</p>
         ) : (
+          <>
+          <p>Nach Menge sortiert.</p>
           <table aria-label="Rangliste je Getränk" className="w-full border-collapse text-left">
             <thead><tr className="border-b border-rand">
-              {MONAT_KOPF_RANGLISTE.map((k) => <th key={k} scope="col" className={TH}>{k}</th>)}
+              {MONAT_KOPF_RANGLISTE.map((k) => <th key={k} scope="col" className={kopfKlasse(k)}>{k}</th>)}
             </tr></thead>
             <tbody>
               {b.ranglisteArtikel.map((z) => (
                 <tr key={z.artikelId} className="border-b border-rand">
-                  <td className={TD}><Getraenkename bezeichnung={z.artikelBezeichnung} groesse={z.artikelGroesse} /></td><td className={TD}>{z.menge} Stück</td>
-                  <td className={TD}><Betrag cent={z.umsatzCent} /></td>
-                  <td className={TD}><Betrag cent={z.rohertragCent} unbekannt="unbekannt" /></td>
+                  <td className={TD}><Getraenkename bezeichnung={z.artikelBezeichnung} groesse={z.artikelGroesse} /></td><td className={`${TD_ZAHL} whitespace-nowrap`}>{z.menge} Stück</td>
+                  <td className={TD_ZAHL}><Betrag cent={z.umsatzCent} /></td>
+                  <td className={TD_ZAHL}><Betrag cent={z.rohertragCent} unbekannt="unbekannt" /></td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </>
         )}
       </section>
 
@@ -199,13 +210,13 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
         ) : (
           <table aria-label="Einkäufe" className="w-full border-collapse text-left">
             <thead><tr className="border-b border-rand">
-              {MONAT_KOPF_LIEFERUNGEN.map((k) => <th key={k} scope="col" className={TH}>{k}</th>)}
+              {MONAT_KOPF_LIEFERUNGEN.map((k) => <th key={k} scope="col" className={kopfKlasse(k)}>{k}</th>)}
             </tr></thead>
             <tbody>
               {b.wareneingaenge.map((w) => (
                 <tr key={w.wareneingangId} className="border-b border-rand">
                   <td className={TD}>{w.lieferantBezeichnung}</td><td className={TD}>{formatiereDatum(w.lieferdatum)}</td>
-                  <td className={TD}><Betrag cent={w.summeCent} /></td>
+                  <td className={TD_ZAHL}><Betrag cent={w.summeCent} /></td>
                 </tr>
               ))}
             </tbody>
@@ -221,14 +232,14 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
           <>
             <table aria-label="Abrechnungen" className="w-full border-collapse text-left">
               <thead><tr className="border-b border-rand">
-              {MONAT_KOPF_ABRECHNUNGEN.map((k) => <th key={k} scope="col" className={TH}>{k}</th>)}
+              {MONAT_KOPF_ABRECHNUNGEN.map((k) => <th key={k} scope="col" className={kopfKlasse(k)}>{k}</th>)}
             </tr></thead>
               <tbody>
                 {b.kassenabschluesse.map((k) => (
                   <tr key={k.kassenabschlussId} className="border-b border-rand">
                     <td className={TD}>{formatiereZeitpunkt(k.zeitraumVon)} bis {formatiereZeitpunkt(k.zeitraumBis)}</td>
-                    <td className={TD}><Betrag cent={k.sollCent} /></td><td className={TD}><Betrag cent={k.istCent} /></td>
-                    <td className={TD}><Betrag cent={k.differenzCent} /></td><td className={TD}><Betrag cent={k.uebergabeCent} /></td>
+                    <td className={TD_ZAHL}><Betrag cent={k.sollCent} /></td><td className={TD_ZAHL}><Betrag cent={k.istCent} /></td>
+                    <td className={TD_ZAHL}><Betrag cent={k.differenzCent} /></td><td className={TD_ZAHL}><Betrag cent={k.uebergabeCent} /></td>
                     <td className={TD}>{merkmaleText(k, anlassMerkmal(k.anlassArt, k.anlassNotiz))}</td>
                   </tr>
                 ))}
@@ -257,7 +268,7 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
         ) : (
           <table aria-label="Zwischendurch in den Tresor" className="w-full border-collapse text-left">
             <thead><tr className="border-b border-rand">
-              {MONAT_KOPF_ZWISCHENUEBERGABEN.map((k) => <th key={k} scope="col" className={TH}>{k}</th>)}
+              {MONAT_KOPF_ZWISCHENUEBERGABEN.map((k) => <th key={k} scope="col" className={kopfKlasse(k)}>{k}</th>)}
             </tr></thead>
             <tbody>
               {b.zwischenuebergaben.map((u) => (
@@ -265,7 +276,7 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
                   <td className={TD}>
                     {formatiereZeitpunkt(u.uebergebenAm)}{u.nachtraeglich ? ' (nachgetragen)' : ''}
                   </td>
-                  <td className={TD}><Betrag cent={u.betragCent} /></td>
+                  <td className={TD_ZAHL}><Betrag cent={u.betragCent} /></td>
                   <td className={TD}>{u.person}</td><td className={TD}>{u.kommentar}</td>
                 </tr>
               ))}
@@ -284,14 +295,14 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
           ) : (
             <table aria-label={PAUSCHALEN_TITEL} className="w-full border-collapse text-left">
               <thead><tr className="border-b border-rand">
-                {MONAT_KOPF_PAUSCHALEN.map((k) => <th key={k} scope="col" className={TH}>{k}</th>)}
+                {MONAT_KOPF_PAUSCHALEN.map((k) => <th key={k} scope="col" className={kopfKlasse(k)}>{k}</th>)}
               </tr></thead>
               <tbody>
                 {b.pauschalen.map((p) => (
                   <tr key={p.bargeldBewegungId} className="border-b border-rand">
                     <td className={TD}>{formatiereZeitpunkt(p.gebuchtAm)}</td>
                     <td className={TD}>{formatiereZeitpunkt(p.feierAm)}</td>
-                    <td className={TD}><Betrag cent={p.betragCent} /></td>
+                    <td className={TD_ZAHL}><Betrag cent={p.betragCent} /></td>
                     <td className={TD}>{p.person}</td><td className={TD}>{p.kommentar}</td>
                   </tr>
                 ))}
@@ -308,12 +319,12 @@ function Berichtsteile({ abschluss }: { abschluss: Monatsabschluss }) {
         ) : (
           <table aria-label="Bestandsveränderung" className="w-full border-collapse text-left">
             <thead><tr className="border-b border-rand">
-              {MONAT_KOPF_BESTAND.map((k) => <th key={k} scope="col" className={TH}>{k}</th>)}
+              {MONAT_KOPF_BESTAND.map((k) => <th key={k} scope="col" className={kopfKlasse(k)}>{k}</th>)}
             </tr></thead>
             <tbody>
               {b.bestandsveraenderung.map((v) => (
                 <tr key={v.artikelId} className="border-b border-rand">
-                  <td className={TD}>{v.artikelBezeichnung}</td><td className={TD}>{v.mengeVeraendert} Stück</td>
+                  <td className={TD}>{v.artikelBezeichnung}</td><td className={`${TD_ZAHL} whitespace-nowrap`}>{v.mengeVeraendert} Stück</td>
                 </tr>
               ))}
             </tbody>

@@ -43,12 +43,15 @@ const NICHT_EINGETRAGEN = 'nicht eingetragen'
 const UNVOLLSTAENDIG = 'unvollständig'
 const UNBEKANNT = 'unbekannt'
 
+/** Rechtsbuendig wie ihre Zellen (Klasse `zahl`, index.css). */
+const ZAHLSPALTEN = new Set(['Erwartet', 'Gezählt', 'Unterschied', 'In den Tresor', 'Warenwert', 'Pfand', 'Leergut', 'Bezahlt'])
+
 function Kopf({ spalten }: { spalten: string[] }) {
   return (
     <thead>
       <tr role="row" className="border-b border-rand">
         {spalten.map((spalte) => (
-          <th key={spalte} scope="col" role="columnheader" className="py-2">
+          <th key={spalte} scope="col" role="columnheader" className={ZAHLSPALTEN.has(spalte) ? 'zahl py-2' : 'py-2'}>
             {spalte}
           </th>
         ))}
@@ -295,9 +298,9 @@ function Geldzeile({
   schwach?: boolean
 }) {
   return (
-    <div className={`flex items-baseline justify-between gap-4 border-b border-rand py-1 ${eingerueckt ? 'pl-6' : ''}`}>
+    <div className={`flex flex-wrap items-baseline justify-between gap-x-4 border-b border-rand py-1 ${eingerueckt ? 'pl-6' : ''}`}>
       <dt className={schwach ? 'text-text-schwach' : undefined}>{text}</dt>
-      <dd>
+      <dd className="ml-auto">
         <Betrag cent={cent} />
       </dd>
     </div>

@@ -179,6 +179,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
    */
   const [herabstufung, setHerabstufung] = useState<{ zeile: Zeile; rolle: Rolle } | null>(null)
   const [entwurf, setEntwurf] = useState<Kontaktentwurf | null>(null)
+  const nameGrundId = useId()
   const [entwurfFehler, setEntwurfFehler] = useState<string | null>(null)
   const [ruecksetzung, setRuecksetzung] = useState<{ zeile: Zeile; code: Ruecksetzcode; neu: boolean } | null>(null)
   /**
@@ -879,7 +880,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
             )}
             {/* „Fertig“ zuerst: Der erste Knopf bekommt den Fokus, und ein
                 Enter darf den Code nicht ungefragt zeigen. */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-paar gap-2">
               <Knopf type="button" betonung="haupt" symbol="speichern" onClick={() => setUnterwegs(null)}>
                 Fertig
               </Knopf>
@@ -1062,6 +1063,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
               <span>Anzeigename</span>
               <input
                 className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                aria-describedby={entwurf.anzeigename.trim() === '' ? nameGrundId : undefined}
                 value={entwurf.anzeigename}
                 maxLength={80}
                 onChange={(e) => setEntwurf({ ...entwurf, anzeigename: e.target.value })}
@@ -1086,8 +1088,15 @@ export function Nutzer({ client }: { client: Kassenclient }) {
                 />
               </label>
             </div>
+            {/* Der Grund fuer den grauen Knopf (Spez 3.105). Kein role="alert":
+                Er ist kein Fehler. */}
+            {entwurf.anzeigename.trim() === '' && (
+              <p id={nameGrundId} className="text-sm text-text-schwach">
+                Bitte einen Anzeigenamen eintragen.
+              </p>
+            )}
             {/* Gleich breit (Spezifikation 3.7), „Abbrechen“ links wie in jedem Dialog (3.104). */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-paar gap-2">
               <Knopf
                 type="button"
                 symbol="abbrechen"

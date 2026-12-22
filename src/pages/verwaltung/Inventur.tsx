@@ -53,14 +53,14 @@ export function Inventur({ client }: { client: Kassenclient }) {
           <Seitenzweck kennung="inventur" />
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link to="/druck/zaehlliste" className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand px-4 font-medium">
+          <Link to="/druck/zaehlliste" className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand bg-flaeche px-4 font-medium">
             <Handlungssymbol name="drucken" />
             Zählliste drucken
           </Link>
           {/* Dauerhafter Weg zum Vergleich (N-15), auch im Leerzustand.
               Ein eigenes Symbol fuer „vergleichen“ gibt es nicht; `ansehen`
               ist das naechste: Der Vergleich liest nur. */}
-          <Link to="/verwaltung/inventur/vergleich" className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand px-4 font-medium">
+          <Link to="/verwaltung/inventur/vergleich" className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand bg-flaeche px-4 font-medium">
             <Handlungssymbol name="ansehen" />
             Inventuren vergleichen
           </Link>

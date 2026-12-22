@@ -201,6 +201,12 @@ describe('DruckMonatsabschluss', () => {
     expect(within(jePreisliste).getByRole('row', { name: /Dorffest/ }).textContent).toContain('2 Stück')
     const rangliste = screen.getByRole('table', { name: 'Rangliste je Getränk' })
     expect(within(rangliste).getAllByRole('cell').map((z) => z.textContent)).toContain('12 Stück')
+    expect(screen.getByText('Nach Menge sortiert.')).toBeDefined()
+    // Zahlenspalten rechtsbuendig, Kopf wie Zelle (Klasse `zahl`, Spez 3.105).
+    const zahlen = (reihe: HTMLElement) => [...reihe.children].map((z) => z.classList.contains('zahl'))
+    const reihen = within(rangliste).getAllByRole('row')
+    expect(zahlen(reihen[0]!)).toEqual([false, true, true, true])
+    expect(zahlen(reihen[1]!)).toEqual([false, true, true, true])
     const bestand = screen.getByRole('table', { name: 'Bestandsveränderung' })
     expect(within(bestand).getAllByRole('cell').map((z) => z.textContent)).toContain('-5 Stück')
     expect(screen.getByText('Ein Wareneingang wurde in einem anderen Monat erfasst.')).toBeDefined()

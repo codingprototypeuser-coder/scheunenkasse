@@ -182,12 +182,12 @@ function Positionen({ beleg }: { beleg: EinkaufBeleg }) {
       <thead>
         <tr role="row" className="border-b border-rand">
           <th scope="col" role="columnheader" className="min-w-32 py-2">Getränk</th>
-          <th scope="col" role="columnheader" className="py-2">Anzahl</th>
-          <th scope="col" role="columnheader" className="py-2">Flaschen je Einheit</th>
-          <th scope="col" role="columnheader" className="py-2">Preis je Einheit</th>
-          <th scope="col" role="columnheader" className="py-2">Preis je Flasche</th>
-          <th scope="col" role="columnheader" className="py-2">Summe</th>
-          <th scope="col" role="columnheader" className="py-2">Pfand</th>
+          <th scope="col" role="columnheader" className="zahl py-2">Anzahl</th>
+          <th scope="col" role="columnheader" className="zahl py-2">Flaschen je Einheit</th>
+          <th scope="col" role="columnheader" className="zahl py-2">Preis je Einheit</th>
+          <th scope="col" role="columnheader" className="zahl py-2">Preis je Flasche</th>
+          <th scope="col" role="columnheader" className="zahl py-2">Summe</th>
+          <th scope="col" role="columnheader" className="zahl py-2">Pfand</th>
           <th scope="col" role="columnheader" className="py-2">Nummer vom Kassenzettel</th>
         </tr>
       </thead>
@@ -209,22 +209,22 @@ function Positionen({ beleg }: { beleg: EinkaufBeleg }) {
                 </span>
               )}
             </td>
-            <td role="cell" data-label="Anzahl" className="unter benannt py-2">
+            <td role="cell" data-label="Anzahl" className="zahl unter benannt py-2">
               {p.anzahlGebinde}
             </td>
-            <td role="cell" data-label="Flaschen je Einheit" className="unter benannt py-2">
+            <td role="cell" data-label="Flaschen je Einheit" className="zahl unter benannt py-2">
               {p.gebindeGroesse}
             </td>
-            <td role="cell" data-label="Preis je Einheit" className="unter benannt whitespace-nowrap py-2">
+            <td role="cell" data-label="Preis je Einheit" className="zahl unter benannt whitespace-nowrap py-2">
               <Betrag cent={p.preisJeGebindeCent} />
             </td>
-            <td role="cell" data-label="Preis je Flasche" className="unter benannt whitespace-nowrap py-2">
+            <td role="cell" data-label="Preis je Flasche" className="zahl unter benannt whitespace-nowrap py-2">
               <Betrag cent={p.preisJeFlascheCent} />
             </td>
-            <td role="cell" data-label="Summe" className="wert whitespace-nowrap py-2">
+            <td role="cell" data-label="Summe" className="zahl wert whitespace-nowrap py-2">
               <Betrag cent={p.anzahlGebinde * p.preisJeGebindeCent} />
             </td>
-            <td role="cell" data-label="Pfand" className="unter benannt whitespace-nowrap py-2">
+            <td role="cell" data-label="Pfand" className="zahl unter benannt whitespace-nowrap py-2">
               {p.pfandCent === null ? 'nicht eingetragen' : <Betrag cent={p.pfandCent} />}
             </td>
             <td role="cell" data-label="Nummer vom Kassenzettel" className={`${p.artikelnummern.length === 0 ? 'max-md:hidden!' : 'unter benannt'} py-2`}>

@@ -67,7 +67,7 @@ export function Neuigkeitenhinweis({
       <p id={titelId} className="font-semibold">
         Neu in Version {neueste.version}
       </p>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm hyphens-auto wrap-anywhere">
         {neueste.punkte.map((punkt) => (
           <li key={punkt}>{punkt}</li>
         ))}

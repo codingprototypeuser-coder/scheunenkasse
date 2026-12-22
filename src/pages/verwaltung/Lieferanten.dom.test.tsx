@@ -57,6 +57,15 @@ async function baueMitListe(liste: Lieferant[]) {
 }
 
 describe('Lieferanten — Leerzustand', () => {
+  it('sagt im leeren Formular, warum „Speichern“ grau ist (Spez 3.105)', async () => {
+    baue()
+    fireEvent.click((await screen.findAllByRole('button', { name: /^(Neu|.*anlegen)$/ }))[0]!)
+    const feld = screen.getByLabelText('Name')
+    expect(feld.getAttribute('aria-describedby')).toBe(screen.getByText('Bitte einen Namen eintragen.').id)
+    fireEvent.change(feld, { target: { value: 'Probe' } })
+    expect(screen.queryByText('Bitte einen Namen eintragen.')).toBeNull()
+  })
+
   it('zeigt den Satz und den Knopf zum Anlegen, statt einer leeren Flaeche', async () => {
     baue()
 

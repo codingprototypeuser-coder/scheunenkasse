@@ -112,7 +112,7 @@ function Tagesfeld({
   beschriebenVon: string | undefined
 }) {
   return (
-    <label className="flex flex-col gap-1">
+    <label className="flex max-w-full flex-col gap-1">
       <span>{beschriftung}</span>
       <Datumsfeld
         art="date"
@@ -306,16 +306,16 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                       <td role="cell" data-label="Gezählt von" className="unter benannt py-2">
                         {abend.gezaehltVon}
                       </td>
-                      <td role="cell" data-label="Erwartet" className="unter benannt py-2">
+                      <td role="cell" data-label="Erwartet" className="zahl unter benannt py-2">
                         <Betrag cent={abend.sollCent} />
                       </td>
-                      <td role="cell" data-label="Gezählt" data-kurz="Gezählt" className="wert py-2">
+                      <td role="cell" data-label="Gezählt" data-kurz="Gezählt" className="zahl wert py-2">
                         <Betrag cent={abend.istCent} />
                       </td>
-                      <td role="cell" data-label="Unterschied" className="unter benannt py-2">
+                      <td role="cell" data-label="Unterschied" className="zahl unter benannt py-2">
                         <Betrag cent={abend.differenzCent} />
                       </td>
-                      <td role="cell" data-label="In den Tresor" className="unter benannt py-2">
+                      <td role="cell" data-label="In den Tresor" className="zahl unter benannt py-2">
                         <Betrag cent={abend.uebergabeCent} />
                       </td>
                     </tr>
@@ -328,16 +328,16 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                     <td role="cell" colSpan={3} className="py-2">
                       Summe
                     </td>
-                    <td role="cell" data-label="Erwartet" className="unter benannt py-2">
+                    <td role="cell" data-label="Erwartet" className="zahl unter benannt py-2">
                       <Betrag cent={daten.abendSummen.sollCent} />
                     </td>
-                    <td role="cell" data-label="Gezählt" data-kurz="Gezählt" className="wert py-2">
+                    <td role="cell" data-label="Gezählt" data-kurz="Gezählt" className="zahl wert py-2">
                       <Betrag cent={daten.abendSummen.istCent} />
                     </td>
-                    <td role="cell" data-label="Unterschied" className="unter benannt py-2">
+                    <td role="cell" data-label="Unterschied" className="zahl unter benannt py-2">
                       <Betrag cent={daten.abendSummen.differenzCent} />
                     </td>
-                    <td role="cell" data-label="In den Tresor" className="unter benannt py-2">
+                    <td role="cell" data-label="In den Tresor" className="zahl unter benannt py-2">
                       <Betrag cent={daten.abendSummen.uebergabeCent} />
                     </td>
                   </tr>
@@ -395,16 +395,16 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                         <td role="cell" data-label="Geschäft" className="unter py-2 md:hyphens-auto">
                           {einkauf.lieferant}
                         </td>
-                        <td role="cell" data-label="Warenwert" className="unter benannt py-2">
+                        <td role="cell" data-label="Warenwert" className="zahl unter benannt py-2">
                           <Betrag cent={einkauf.summeCent} />
                         </td>
-                        <td role="cell" data-label="Pfand" className="unter benannt py-2">
+                        <td role="cell" data-label="Pfand" className="zahl unter benannt py-2">
                           <EinkaufPfand einkauf={einkauf} />
                         </td>
-                        <td role="cell" data-label="Leergut" className="unter benannt py-2">
+                        <td role="cell" data-label="Leergut" className="zahl unter benannt py-2">
                           <EinkaufLeergut einkauf={einkauf} />
                         </td>
-                        <td role="cell" data-label="Bezahlt" data-kurz="Bezahlt" className="wert py-2">
+                        <td role="cell" data-label="Bezahlt" data-kurz="Bezahlt" className="zahl wert py-2">
                           <EinkaufBezahlt einkauf={einkauf} />
                         </td>
                         <td role="cell" data-label="Bezahlt aus" className="unter benannt py-2">
@@ -423,16 +423,16 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
                       <td role="cell" colSpan={2} className="py-2">
                         Summe
                       </td>
-                      <td role="cell" data-label="Warenwert" className="unter benannt py-2">
+                      <td role="cell" data-label="Warenwert" className="zahl unter benannt py-2">
                         <EinkaufSummeWarenwert summen={daten.einkaeufeSummen} />
                       </td>
-                      <td role="cell" data-label="Pfand" className="unter benannt py-2">
+                      <td role="cell" data-label="Pfand" className="zahl unter benannt py-2">
                         <EinkaufSummePfand summen={daten.einkaeufeSummen} />
                       </td>
-                      <td role="cell" data-label="Leergut" className="unter benannt py-2">
+                      <td role="cell" data-label="Leergut" className="zahl unter benannt py-2">
                         <EinkaufSummeLeergut summen={daten.einkaeufeSummen} />
                       </td>
-                      <td role="cell" data-label="Bezahlt" data-kurz="Bezahlt" className="wert py-2">
+                      <td role="cell" data-label="Bezahlt" data-kurz="Bezahlt" className="zahl wert py-2">
                         <EinkaufSummeBezahlt summen={daten.einkaeufeSummen} />
                       </td>
                       {/* „Bezahlt aus“ hat keine Summe. Die Zelle haelt nur die
@@ -462,12 +462,12 @@ export function Wochenuebersicht({ client }: { client: Kassenclient }) {
           <div className="flex flex-wrap items-start gap-2">
             <Link
               to={`/druck/wochenuebersicht?von=${daten.von}&bis=${daten.bis}`}
-              className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand px-4 font-medium"
+              className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand bg-flaeche px-4 font-medium"
             >
               <Handlungssymbol name="drucken" />
               Drucken
             </Link>
-            <Knopf symbol="herunterladen" onClick={() => herunterladen(() => dateiHerunterladen(csvDateien![0]!.name, csvDateien![0]!.inhalt))}>
+            <Knopf className="hyphens-auto" symbol="herunterladen" onClick={() => herunterladen(() => dateiHerunterladen(csvDateien![0]!.name, csvDateien![0]!.inhalt))}>
               Abrechnungen als CSV
             </Knopf>
             <Knopf symbol="herunterladen" onClick={() => herunterladen(() => dateiHerunterladen(csvDateien![1]!.name, csvDateien![1]!.inhalt))}>

@@ -86,6 +86,31 @@ function baue(id: string) {
 }
 
 describe('MonatsabschlussDetail', () => {
+  it('richtet in jeder Tabelle Kopf und Zelle einer Zahlenspalte gleich aus (Spez 3.105)', async () => {
+    vi.mocked(ladeMonatsabschluss).mockResolvedValue(
+      abschluss({
+        berichtDaten: berichtDaten({
+          ranglisteArtikel: [
+            {
+              artikelId: 'a1', artikelBezeichnung: 'Pils', artikelGroesse: '0,5 l', menge: 12,
+              umsatzCent: 3000, rohertragCent: 2000, rohertragUnvollstaendig: false,
+            },
+          ],
+          bestandsveraenderung: [{ artikelId: 'a1', artikelBezeichnung: 'Pils', mengeVeraendert: -12 }],
+        }),
+      }),
+    )
+    baue('m1')
+    const tabellen = await screen.findAllByRole('table')
+    for (const tabelle of tabellen) {
+      const [kopf, zeile] = within(tabelle).getAllByRole('row')
+      const zahlen = (reihe: HTMLElement) => [...reihe.children].map((z) => z.classList.contains('zahl'))
+      expect(zahlen(kopf!)).toEqual(zahlen(zeile!))
+      expect(zahlen(kopf!)).toContain(true)
+    }
+    expect(screen.getByText('Nach Menge sortiert.')).toBeDefined()
+  })
+
   it('rendert die hinweise-Saetze, wenn vorhanden', async () => {
     vi.mocked(ladeMonatsabschluss).mockResolvedValue(
       abschluss({

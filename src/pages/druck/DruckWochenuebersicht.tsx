@@ -33,6 +33,7 @@ import {
  */
 
 const TD = 'py-1'
+const TD_ZAHL = `zahl ${TD}`
 
 const ZEITRAUM_SATZ =
   'Der Zeitraum fehlt oder ist unlesbar. Bitte die Wochenübersicht von der Seite „Wochenübersicht“ aus drucken.'
@@ -63,20 +64,20 @@ function Berichtsteile({ daten }: { daten: Wochenuebersicht }) {
                   </td>
                   <td className={TD}>{anlassMitNotiz(a.anlassArt, a.anlassNotiz)}</td>
                   <td className={TD}>{a.gezaehltVon}</td>
-                  <td className={TD}><Betrag cent={a.sollCent} /></td>
-                  <td className={TD}><Betrag cent={a.istCent} /></td>
-                  <td className={TD}><Betrag cent={a.differenzCent} /></td>
-                  <td className={TD}><Betrag cent={a.uebergabeCent} /></td>
+                  <td className={TD_ZAHL}><Betrag cent={a.sollCent} /></td>
+                  <td className={TD_ZAHL}><Betrag cent={a.istCent} /></td>
+                  <td className={TD_ZAHL}><Betrag cent={a.differenzCent} /></td>
+                  <td className={TD_ZAHL}><Betrag cent={a.uebergabeCent} /></td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-rand font-semibold">
                 <td colSpan={3} className={TD}>Summe</td>
-                <td className={TD}><Betrag cent={daten.abendSummen.sollCent} /></td>
-                <td className={TD}><Betrag cent={daten.abendSummen.istCent} /></td>
-                <td className={TD}><Betrag cent={daten.abendSummen.differenzCent} /></td>
-                <td className={TD}><Betrag cent={daten.abendSummen.uebergabeCent} /></td>
+                <td className={TD_ZAHL}><Betrag cent={daten.abendSummen.sollCent} /></td>
+                <td className={TD_ZAHL}><Betrag cent={daten.abendSummen.istCent} /></td>
+                <td className={TD_ZAHL}><Betrag cent={daten.abendSummen.differenzCent} /></td>
+                <td className={TD_ZAHL}><Betrag cent={daten.abendSummen.uebergabeCent} /></td>
               </tr>
             </tfoot>
           </table>
@@ -118,12 +119,12 @@ function Berichtsteile({ daten }: { daten: Wochenuebersicht }) {
               <tbody>
                 {daten.einkaeufe.map((e) => (
                   <tr key={e.id} className="border-b border-rand">
-                    <td className={TD}>{formatiereTagMitWochentag(e.lieferdatum)}</td>
+                    <td className={`${TD} whitespace-nowrap`}>{formatiereTagMitWochentag(e.lieferdatum)}</td>
                     <td className={`${TD} hyphens-auto`}>{e.lieferant}</td>
-                    <td className={TD}><Betrag cent={e.summeCent} /></td>
-                    <td className={TD}><EinkaufPfand einkauf={e} /></td>
-                    <td className={TD}><EinkaufLeergut einkauf={e} /></td>
-                    <td className={TD}><EinkaufBezahlt einkauf={e} /></td>
+                    <td className={TD_ZAHL}><Betrag cent={e.summeCent} /></td>
+                    <td className={TD_ZAHL}><EinkaufPfand einkauf={e} /></td>
+                    <td className={TD_ZAHL}><EinkaufLeergut einkauf={e} /></td>
+                    <td className={TD_ZAHL}><EinkaufBezahlt einkauf={e} /></td>
                     <td className={TD}><EinkaufBezahltAus einkauf={e} /></td>
                   </tr>
                 ))}
@@ -131,10 +132,10 @@ function Berichtsteile({ daten }: { daten: Wochenuebersicht }) {
               <tfoot>
                 <tr className="border-t-2 border-rand font-semibold">
                   <td colSpan={2} className={TD}>Summe</td>
-                  <td className={TD}><EinkaufSummeWarenwert summen={daten.einkaeufeSummen} /></td>
-                  <td className={TD}><EinkaufSummePfand summen={daten.einkaeufeSummen} /></td>
-                  <td className={TD}><EinkaufSummeLeergut summen={daten.einkaeufeSummen} /></td>
-                  <td className={TD}><EinkaufSummeBezahlt summen={daten.einkaeufeSummen} /></td>
+                  <td className={TD_ZAHL}><EinkaufSummeWarenwert summen={daten.einkaeufeSummen} /></td>
+                  <td className={TD_ZAHL}><EinkaufSummePfand summen={daten.einkaeufeSummen} /></td>
+                  <td className={TD_ZAHL}><EinkaufSummeLeergut summen={daten.einkaeufeSummen} /></td>
+                  <td className={TD_ZAHL}><EinkaufSummeBezahlt summen={daten.einkaeufeSummen} /></td>
                   <td className={TD} />
                 </tr>
               </tfoot>

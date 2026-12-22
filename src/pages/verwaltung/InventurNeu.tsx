@@ -345,6 +345,7 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
         )}
         <Knopf
           betonung="haupt"
+          className="md:self-start"
           aria-busy={bucht}
           aria-describedby={sperrgrund === null ? undefined : sperrgrundId}
           onClick={() => {

@@ -632,7 +632,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h2 className="text-xl font-semibold tracking-tight">Preislisten</h2>
           <Knopf betonung="haupt" symbol="neu" aria-busy={arbeitet || undefined} onClick={oeffneAnlegen}>
             Neu
@@ -795,7 +795,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
           {/* Wechselnder Name und KEIN aria-pressed (Regel fuer
               Umschaltknoepfe, Praezedenz Bestand.tsx). */}
           <div>
-            <Knopf onClick={() => setZeigeAusgeblendete(!zeigeAusgeblendete)}>
+            <Knopf className="hyphens-auto" onClick={() => setZeigeAusgeblendete(!zeigeAusgeblendete)}>
               {zeigeAusgeblendete ? 'Ausgeblendete verbergen' : 'Ausgeblendete anzeigen'}
             </Knopf>
           </div>
@@ -931,21 +931,21 @@ export function Preislisten({ client }: { client: Kassenclient }) {
                 </p>
               )}
             </div>
-            <div role="radiogroup" aria-label="Art der Gültigkeit" className="flex flex-wrap gap-4 max-md:gap-2">
+            <div role="radiogroup" aria-label="Art der Gültigkeit" className="flex flex-wrap gap-4 *:min-w-0 max-md:gap-2">
               <label className={`${WAHLFLAECHE} max-md:border-rand md:min-h-0 md:gap-1`}>
                 <input type="radio" name="art" className="accent-primaer" checked={entwurf.art === 'fenster'}
                   onChange={() => setEntwurf({ ...entwurf, art: 'fenster' })} />
-                <span>Zeitfenster</span>
+                <span className="min-w-0 hyphens-auto wrap-anywhere">Zeitfenster</span>
               </label>
               <label className={`${WAHLFLAECHE} max-md:border-rand md:min-h-0 md:gap-1`}>
                 <input type="radio" name="art" className="accent-primaer" checked={entwurf.art === 'regel'}
                   onChange={() => setEntwurf({ ...entwurf, art: 'regel' })} />
-                <span>Wiederholt sich</span>
+                <span className="min-w-0 hyphens-auto wrap-anywhere">Wiederholt sich</span>
               </label>
               <label className={`${WAHLFLAECHE} max-md:border-rand md:min-h-0 md:gap-1`}>
                 <input type="radio" name="art" className="accent-primaer" checked={entwurf.art === 'manuell'}
                   onChange={() => setEntwurf({ ...entwurf, art: 'manuell' })} />
-                <span>Nur beim Einschalten</span>
+                <span className="min-w-0 hyphens-auto wrap-anywhere">Nur beim Einschalten</span>
               </label>
             </div>
             {entwurf.art === 'fenster' && (
@@ -999,7 +999,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
             )}
             {/* Gleich breit in zwei Rasterspalten wie im Bonbereich der Kasse
                 (Spezifikation 3.7), „Abbrechen“ links wie in jedem Dialog (3.104). */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-paar gap-2">
               {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
               <Knopf type="button" symbol="abbrechen" disabled={speichert} onClick={() => { setSpeicherFehler(null); setEntwurf(null) }}>
                 Abbrechen

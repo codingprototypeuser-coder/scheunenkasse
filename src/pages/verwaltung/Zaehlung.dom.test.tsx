@@ -346,7 +346,9 @@ describe('Zaehlung — die vorbefuellte Liste', () => {
     await baue()
     const zeile = feld('Pils 0,5 l').labels![0]!
     expect(zeile.classList.contains('min-w-0')).toBe(true)
-    expect([...zeile.firstElementChild!.classList]).toEqual(expect.arrayContaining(['min-w-0', 'hyphens-auto', 'break-words']))
+    expect([...zeile.firstElementChild!.classList]).toEqual(expect.arrayContaining(['min-w-0', 'basis-24', 'hyphens-auto', 'wrap-anywhere']))
+    // Bei 200 % rutscht das Feld unter den Namen (Spez 3.105).
+    expect(zeile.classList.contains('flex-wrap')).toBe(true)
   })
 
   it('heisst „Nachzählen" und erklaert das Zaehlfeld EINMAL ueber der Liste, verbunden per aria-describedby', async () => {

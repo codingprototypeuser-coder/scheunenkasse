@@ -119,16 +119,16 @@ function EinkaeufeAbFassung5({
               <td role="cell" data-label="Geschäft" className="unter py-2 md:hyphens-auto">
                 {w.lieferantBezeichnung}
               </td>
-              <td role="cell" data-label="Warenwert" className="unter benannt py-2">
+              <td role="cell" data-label="Warenwert" className="zahl unter benannt py-2">
                 <Betrag cent={w.summeCent} />
               </td>
-              <td role="cell" data-label="Pfand" className="unter benannt py-2">
+              <td role="cell" data-label="Pfand" className="zahl unter benannt py-2">
                 <EinkaufPfand einkauf={w.betraege} />
               </td>
-              <td role="cell" data-label="Leergut" className="unter benannt py-2">
+              <td role="cell" data-label="Leergut" className="zahl unter benannt py-2">
                 <EinkaufLeergut einkauf={w.betraege} />
               </td>
-              <td role="cell" data-label="Bezahlt" data-kurz="Bezahlt" className="wert py-2">
+              <td role="cell" data-label="Bezahlt" data-kurz="Bezahlt" className="zahl wert py-2">
                 <EinkaufBezahlt einkauf={w.betraege} />
               </td>
               <td role="cell" data-label="Bezahlt aus" className="unter benannt py-2">
@@ -145,16 +145,16 @@ function EinkaeufeAbFassung5({
             <td role="cell" colSpan={2} className="py-2">
               Summe
             </td>
-            <td role="cell" data-label="Warenwert" className="unter benannt py-2">
+            <td role="cell" data-label="Warenwert" className="zahl unter benannt py-2">
               <EinkaufSummeWarenwert summen={summen} />
             </td>
-            <td role="cell" data-label="Pfand" className="unter benannt py-2">
+            <td role="cell" data-label="Pfand" className="zahl unter benannt py-2">
               <EinkaufSummePfand summen={summen} />
             </td>
-            <td role="cell" data-label="Leergut" className="unter benannt py-2">
+            <td role="cell" data-label="Leergut" className="zahl unter benannt py-2">
               <EinkaufSummeLeergut summen={summen} />
             </td>
-            <td role="cell" data-label="Bezahlt" data-kurz="Bezahlt" className="wert py-2">
+            <td role="cell" data-label="Bezahlt" data-kurz="Bezahlt" className="zahl wert py-2">
               <EinkaufSummeBezahlt summen={summen} />
             </td>
             <td role="cell" />
@@ -167,7 +167,7 @@ function EinkaeufeAbFassung5({
 }
 
 /** Was die Spalten von MONAT_KOPF_PAUSCHALEN am Telefon sind (index.css, Spez 3.100). */
-const PAUSCHALEN_ZELLEN = ['', 'unter benannt', 'wert', 'unter benannt', 'unter benannt text-text-schwach']
+const PAUSCHALEN_ZELLEN = ['', 'unter benannt', 'zahl wert', 'unter benannt', 'unter benannt text-text-schwach']
 
 export function MonatsabschlussDetail({ client }: { client: Kassenclient }) {
   // Der Rueckweg steht ausserhalb der Lade-, Fehler- und Nicht-gefunden-
@@ -254,7 +254,7 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
           />
           <Link
             to={`/druck/monatsabschluss/${abschluss.id}`}
-            className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand px-4 font-medium"
+            className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand bg-flaeche px-4 font-medium"
           >
             <Handlungssymbol name="drucken" />
             Drucken
@@ -300,19 +300,21 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
             <p>In diesem Monat wurde nichts verkauft.</p>
           </Hinweis>
         ) : (
+          <>
+          <p className="text-sm text-text-schwach">Nach Menge sortiert.</p>
           <table role="table" className="kartenliste kompaktliste berichtsliste w-full border-collapse text-left">
             <thead>
               <tr role="row" className="border-b border-rand">
                 <th scope="col" role="columnheader" className="py-2">
                   Getränk
                 </th>
-                <th scope="col" role="columnheader" className="py-2">
+                <th scope="col" role="columnheader" className="zahl py-2 md:w-1/5">
                   Menge
                 </th>
-                <th scope="col" role="columnheader" className="py-2">
+                <th scope="col" role="columnheader" className="zahl py-2 md:w-1/5">
                   Umsatz
                 </th>
-                <th scope="col" role="columnheader" className="py-2">
+                <th scope="col" role="columnheader" className="zahl py-2 md:w-1/5">
                   Verdienst (Verkauf minus Einkauf)
                 </th>
               </tr>
@@ -323,21 +325,22 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
                   <td role="cell" data-label="Getränk" className="py-2">
                     <Getraenkename bezeichnung={z.artikelBezeichnung} groesse={z.artikelGroesse} />
                   </td>
-                  <td role="cell" data-label="Menge" className="unter benannt py-2">
+                  <td role="cell" data-label="Menge" className="zahl unter benannt py-2">
                     {z.menge} Stück
                   </td>
-                  <td role="cell" data-label="Umsatz" data-kurz="Umsatz" className="wert py-2">
+                  <td role="cell" data-label="Umsatz" data-kurz="Umsatz" className="zahl wert py-2">
                     <Betrag cent={z.umsatzCent} />
                   </td>
                   {/* Kurz in der Kartenansicht, voll im Kopf: siehe VERDIENST_KARTE in
                       Auswertungen.tsx (Task 12). */}
-                  <td role="cell" data-label="Verdienst" className="unter benannt py-2">
+                  <td role="cell" data-label="Verdienst" className="zahl unter benannt py-2">
                     <Betrag cent={z.rohertragCent} unbekannt="unbekannt" />
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </>
         )}
       </section>
 
@@ -363,7 +366,7 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
                 <th scope="col" role="columnheader" className="py-2">
                   Einkaufsdatum
                 </th>
-                <th scope="col" role="columnheader" className="py-2">
+                <th scope="col" role="columnheader" className="zahl py-2">
                   Summe
                 </th>
               </tr>
@@ -381,7 +384,7 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
                   <td role="cell" data-label="Einkaufsdatum" className="unter benannt py-2">
                     {formatiereDatum(w.lieferdatum)}
                   </td>
-                  <td role="cell" data-label="Summe" className="wert py-2">
+                  <td role="cell" data-label="Summe" className="zahl wert py-2">
                     <Betrag cent={w.summeCent} />
                   </td>
                 </tr>
@@ -405,16 +408,16 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
                   <th scope="col" role="columnheader" className="py-2">
                     Zeitraum
                   </th>
-                  <th scope="col" role="columnheader" className="py-2">
+                  <th scope="col" role="columnheader" className="zahl py-2">
                     Erwartet
                   </th>
-                  <th scope="col" role="columnheader" className="py-2">
+                  <th scope="col" role="columnheader" className="zahl py-2">
                     Gezählt
                   </th>
-                  <th scope="col" role="columnheader" className="py-2">
+                  <th scope="col" role="columnheader" className="zahl py-2">
                     Unterschied
                   </th>
-                  <th scope="col" role="columnheader" className="py-2">
+                  <th scope="col" role="columnheader" className="zahl py-2">
                     In den Tresor
                   </th>
                   <th scope="col" role="columnheader" className="py-2">
@@ -428,16 +431,16 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
                     <td role="cell" data-label="Zeitraum" className="py-2">
                       {formatiereZeitpunkt(k.zeitraumVon)} bis {formatiereZeitpunkt(k.zeitraumBis)}
                     </td>
-                    <td role="cell" data-label="Erwartet" className="unter benannt py-2">
+                    <td role="cell" data-label="Erwartet" className="zahl unter benannt py-2">
                       <Betrag cent={k.sollCent} />
                     </td>
-                    <td role="cell" data-label="Gezählt" data-kurz="Gezählt" className="wert py-2">
+                    <td role="cell" data-label="Gezählt" data-kurz="Gezählt" className="zahl wert py-2">
                       <Betrag cent={k.istCent} />
                     </td>
-                    <td role="cell" data-label="Unterschied" className="unter benannt py-2">
+                    <td role="cell" data-label="Unterschied" className="zahl unter benannt py-2">
                       <Betrag cent={k.differenzCent} />
                     </td>
-                    <td role="cell" data-label="In den Tresor" className="unter benannt py-2">
+                    <td role="cell" data-label="In den Tresor" className="zahl unter benannt py-2">
                       <Betrag cent={k.uebergabeCent} />
                     </td>
                     <td role="cell" data-label="Merkmale" className="unter py-2">
@@ -496,7 +499,7 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
                 <th scope="col" role="columnheader" className="py-2">
                   Übergeben am
                 </th>
-                <th scope="col" role="columnheader" className="py-2">
+                <th scope="col" role="columnheader" className="zahl py-2">
                   Betrag
                 </th>
                 <th scope="col" role="columnheader" className="py-2">
@@ -514,7 +517,7 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
                     {formatiereZeitpunkt(u.uebergebenAm)}
                     {u.nachtraeglich && <span className="text-text-schwach"> (nachgetragen)</span>}
                   </td>
-                  <td role="cell" data-label="Betrag" className="wert py-2">
+                  <td role="cell" data-label="Betrag" className="zahl wert py-2">
                     <Betrag cent={u.betragCent} />
                   </td>
                   <td role="cell" data-label="Person" className="unter benannt py-2">
@@ -548,8 +551,8 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
             <table role="table" className="kartenliste kompaktliste berichtsliste w-full border-collapse text-left">
               <thead>
                 <tr role="row" className="border-b border-rand">
-                  {MONAT_KOPF_PAUSCHALEN.map((k) => (
-                    <th key={k} scope="col" role="columnheader" className="py-2">
+                  {MONAT_KOPF_PAUSCHALEN.map((k, i) => (
+                    <th key={k} scope="col" role="columnheader" className={`${PAUSCHALEN_ZELLEN[i]?.includes('zahl') === true ? 'zahl ' : ''}py-2`}>
                       {k}
                     </th>
                   ))}
@@ -598,7 +601,7 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
                 <th scope="col" role="columnheader" className="py-2">
                   Getränk
                 </th>
-                <th scope="col" role="columnheader" className="py-2">
+                <th scope="col" role="columnheader" className="zahl py-2">
                   Veränderung
                 </th>
               </tr>
@@ -609,7 +612,7 @@ function MonatsabschlussBericht({ client }: { client: Kassenclient }) {
                   <td role="cell" data-label="Getränk" className="py-2">
                     {b.artikelBezeichnung}
                   </td>
-                  <td role="cell" data-label="Veränderung" className="wert py-2">
+                  <td role="cell" data-label="Veränderung" className="zahl wert py-2">
                     {b.mengeVeraendert} Stück
                   </td>
                 </tr>

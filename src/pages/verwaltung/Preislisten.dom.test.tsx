@@ -796,7 +796,7 @@ describe('Preislisten', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Neu' }))
       expect(knoepfeImDialog()).toEqual(['Abbrechen', 'Speichern'])
       const fuss = within(screen.getByRole('dialog')).getByRole('button', { name: 'Speichern' }).parentElement
-      expect(fuss?.className).toContain('grid-cols-2')
+      expect(fuss?.className).toContain('grid-cols-paar')
     })
 
     it('sagt, dass die Bezeichnung fehlt, solange „Speichern“ deshalb grau ist (Spez 3.104)', async () => {

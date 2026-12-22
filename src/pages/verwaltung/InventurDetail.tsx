@@ -86,7 +86,7 @@ function InventurBericht({ client }: { client: Kassenclient }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Knopf symbol="herunterladen" onClick={alsCsv}>Als CSV</Knopf>
-          <Link to={`/druck/inventur/${bericht.id}`} className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand px-4 font-medium">
+          <Link to={`/druck/inventur/${bericht.id}`} className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand bg-flaeche px-4 font-medium">
             <Handlungssymbol name="drucken" />
             Drucken
           </Link>
@@ -94,7 +94,7 @@ function InventurBericht({ client }: { client: Kassenclient }) {
               sich umstellen. */}
           <Link
             to={`/verwaltung/inventur/vergleich?bis=${encodeURIComponent(bericht.id)}&spanne=woche`}
-            className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand px-4 font-medium"
+            className="inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand bg-flaeche px-4 font-medium"
           >
             <Handlungssymbol name="ansehen" />
             Mit früherer Inventur vergleichen

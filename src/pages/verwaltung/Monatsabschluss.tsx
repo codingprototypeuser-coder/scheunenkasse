@@ -238,7 +238,7 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
               <th scope="col" role="columnheader" className="py-2">
                 Stand
               </th>
-              <th scope="col" role="columnheader" className="py-2">
+              <th scope="col" role="columnheader" className="zahl py-2">
                 Umsatz gesamt
               </th>
             </tr>
@@ -256,7 +256,7 @@ export function Monatsabschluss({ client }: { client: Kassenclient }) {
                 <td role="cell" data-label="Stand" className="unter py-2">
                   <Link to={`/verwaltung/monatsabschluss/${f.id}`} className="-my-3 inline-block py-3 underline">Stand vom {formatiereZeitpunkt(f.erstelltAm)}</Link>
                 </td>
-                <td role="cell" data-label="Umsatz gesamt" data-kurz="Umsatz" className="wert py-2">
+                <td role="cell" data-label="Umsatz gesamt" data-kurz="Umsatz" className="zahl wert py-2">
                   <Betrag cent={f.berichtDaten.umsatzGesamtCent} />
                 </td>
               </tr>

@@ -533,7 +533,7 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
             )}
           </div>
 
-          <Knopf symbol="herunterladen" onClick={umsatzAlsCsv}>Umsatz als CSV</Knopf>
+          <Knopf symbol="herunterladen" className="md:self-start" onClick={umsatzAlsCsv}>Umsatz als CSV</Knopf>
 
           {/* Unter dem ersten der drei CSV-Knoepfe und nicht mehr oben: Dort
               stuende der Fehler seit 3.96 ausserhalb des Bildes. */}
@@ -546,6 +546,7 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
           <h3 className="text-lg font-semibold">Anteil mit zweiter Person</h3>
           <Knopf
             symbol="herunterladen"
+            className="md:self-start"
             onClick={() =>
               herunterladen(() => dateiHerunterladen(dateiname('gegenzeichnung', heuteBerlin()), gegenzeichnungCsv(daten.gegenzeichnung)))
             }
@@ -577,6 +578,7 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
           <h3 className="text-lg font-semibold">Spät übertragene Bons</h3>
           <Knopf
             symbol="herunterladen"
+            className="md:self-start"
             onClick={() =>
               herunterladen(() => dateiHerunterladen(dateiname('verspaetete-bons', heuteBerlin()), verspaeteteBonsCsv(daten.verspaetet)))
             }
@@ -722,7 +724,8 @@ function SortierSpalte({
     <th
       scope="col"
       role="columnheader"
-      className="py-2"
+      // Gleich breit, sonst nimmt der lange Kopf „Verdienst (…)“ den Platz.
+      className="zahl py-2 md:w-1/5"
       aria-sort={sortierung === spalte ? 'descending' : undefined}
     >
       {beschriftung}
@@ -741,7 +744,7 @@ function SortierSpalte({
  * kleiner Verdienst, der vollstaendig aussieht.
  */
 function Wertzellen({ werte, sortierung }: { werte: Werte; sortierung: Spalte }) {
-  const klasse = (spalte: Spalte) => `py-2 ${sortierung === spalte ? 'gewaehlt' : ''}`
+  const klasse = (spalte: Spalte) => `zahl py-2 ${sortierung === spalte ? 'gewaehlt' : ''}`
   return (
     <>
       <td role="cell" data-label="Menge" className={klasse('menge')}>

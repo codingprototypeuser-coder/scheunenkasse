@@ -590,9 +590,11 @@ function Preisseite({ client, preislisteId }: { client: Kassenclient; preisliste
           <div className="flex flex-wrap items-center gap-3">
             {/* role="status": Der Zaehler aendert sich bei jedem Tastendruck,
                 laut angesagt waere er Laerm (Rulings R37/R40). */}
-            <p id={zaehlerId} role="status" className="flex-1">
+            {/* <div>, kein <p>: Ein Absatz endet bei 75 Zeichen, und
+                „Speichern“ stand am Rechner mitten in der Leiste. */}
+            <div id={zaehlerId} role="status" className="flex-1">
               {anzahlSatz(offen.length)}
-            </p>
+            </div>
             <Knopf
               type="button"
               betonung="haupt"

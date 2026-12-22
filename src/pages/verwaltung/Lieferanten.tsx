@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { Dialog } from '../../components/Dialog'
 import { Hinweis } from '../../components/Hinweis'
@@ -47,6 +47,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
 
   const { offen, klappe } = useOffeneZeilen()
   const [entwurf, setEntwurf] = useState<Entwurf | null>(null)
+  const nameGrundId = useId()
   const [speicherFehler, setSpeicherFehler] = useState<string | null>(null)
   const [speichert, setSpeichert] = useState(false)
 
@@ -232,7 +233,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h2 className="text-xl font-semibold tracking-tight">Geschäfte</h2>
           {/* Ruling R63/R72: beschaeftigt statt gesperrt, `|| undefined` wie
               ueberall — kein dauerhaftes aria-busy="false". `arbeitet` und nicht
@@ -436,6 +437,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
               <span>Name</span>
               <input
                 className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
+                aria-describedby={entwurf.name.trim() === '' ? nameGrundId : undefined}
                 value={entwurf.name}
                 onChange={(e) => setEntwurf({ ...entwurf, name: e.target.value })}
               />
@@ -463,10 +465,17 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
               <span>Aktiv</span>
             </label>
 
+            {/* Der Grund fuer den grauen Knopf (Spez 3.105). Kein role="alert":
+                Er ist kein Fehler. */}
+            {entwurf.name.trim() === '' && (
+              <p id={nameGrundId} className="text-sm text-text-schwach">
+                Bitte einen Namen eintragen.
+              </p>
+            )}
             {/* Zwei gleiche Rasterspalten wie im Bonbereich der Kasse
                 (Spezifikation 3.7), „Abbrechen“ links wie in jedem Dialog
                 (3.104). */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-paar gap-2">
               {/* type="button": ohne das schickt ein Knopf im <form> ab. */}
               <Knopf
                 type="button"

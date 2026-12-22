@@ -23,6 +23,8 @@ import type { InventurBerichtZeile } from './typen'
  */
 
 const KOPF = ['Getränk', 'Gruppe', 'Erwartet', 'Gezählt', 'Unterschied', 'Einkaufspreis je Flasche', 'Unterschied in Euro']
+/** Ab „Erwartet“ stehen nur noch Zahlen (Klasse `zahl`, index.css). */
+const ERSTE_ZAHL = KOPF.indexOf('Erwartet')
 
 function weichtAb(p: InventurBerichtZeile): boolean {
   return p.gezaehlt && p.differenz !== null && p.differenz !== 0
@@ -43,8 +45,8 @@ export function Berichtstabelle({ positionen, druck = false }: { positionen: Inv
     <table role="table" className={`${druck ? '' : 'kartenliste kompaktliste berichtsliste '}w-full border-collapse text-left`}>
       <thead>
         <tr role="row" className="border-b border-rand">
-          {KOPF.map((k) => (
-            <th key={k} scope="col" role="columnheader" className="py-2">
+          {KOPF.map((k, platz) => (
+            <th key={k} scope="col" role="columnheader" className={ERSTE_ZAHL <= platz ? 'zahl py-2' : 'py-2'}>
               {k}
             </th>
           ))}
@@ -64,18 +66,18 @@ export function Berichtstabelle({ positionen, druck = false }: { positionen: Inv
               <td role="cell" data-label="Gruppe" className="unter py-2">{p.kategorieName}</td>
               {p.gezaehlt ? (
                 <>
-                  <td role="cell" data-label="Erwartet" className="unter benannt py-2 font-zahl tabular-nums">{p.sollMenge} Stück</td>
-                  <td role="cell" data-label="Gezählt" className="unter benannt py-2 font-zahl tabular-nums">{p.istMenge} Stück</td>
-                  <td role="cell" data-label="Unterschied" data-kurz="Unterschied" className="wert py-2 font-zahl tabular-nums">{p.differenz} Stück</td>
-                  <td role="cell" data-label="Einkaufspreis je Flasche" className="unter benannt py-2">
+                  <td role="cell" data-label="Erwartet" className="zahl unter benannt py-2 font-zahl tabular-nums">{p.sollMenge} Stück</td>
+                  <td role="cell" data-label="Gezählt" className="zahl unter benannt py-2 font-zahl tabular-nums">{p.istMenge} Stück</td>
+                  <td role="cell" data-label="Unterschied" data-kurz="Unterschied" className="zahl wert py-2 font-zahl tabular-nums">{p.differenz} Stück</td>
+                  <td role="cell" data-label="Einkaufspreis je Flasche" className="zahl unter benannt py-2">
                     <Betrag cent={p.einkaufspreisCent} unbekannt="unbekannt" />
                   </td>
-                  <td role="cell" data-label="Unterschied in Euro" className="unter benannt py-2">
+                  <td role="cell" data-label="Unterschied in Euro" className="zahl unter benannt py-2">
                     <Betrag cent={p.differenzCent} unbekannt="unbekannt" />
                   </td>
                 </>
               ) : (
-                <td role="cell" data-label="Zählung" colSpan={5} className="wert py-2 font-normal! text-text-schwach">
+                <td role="cell" data-label="Zählung" colSpan={5} className="zahl wert py-2 font-normal! text-text-schwach">
                   nicht gezählt
                 </td>
               )}

@@ -402,6 +402,15 @@ describe('Nutzer — Status', () => {
 })
 
 describe('Nutzer — Kontaktdaten', () => {
+  it('sagt ohne Anzeigenamen, warum „Speichern“ grau ist (Spez 3.105)', async () => {
+    await baue()
+    fireEvent.click(screen.getByRole('button', { name: 'Bernd bearbeiten' }))
+    const name = screen.getByLabelText('Anzeigename')
+    expect(name.getAttribute('aria-describedby')).toBeNull()
+    tippe(name as HTMLInputElement, ' ')
+    expect(name.getAttribute('aria-describedby')).toBe(screen.getByText('Bitte einen Anzeigenamen eintragen.').id)
+  })
+
   it('oeffnet den Dialog mit den Werten der Zeile und speichert beide Felder', async () => {
     await baue()
 
