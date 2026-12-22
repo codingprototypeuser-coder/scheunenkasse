@@ -128,3 +128,25 @@ export function zugangSatz(
   if (anzahl === null || anzahl <= 0) return kopf
   return `${kopf} In den Bestand kommen ${String(anzahl * je)} Stück.`
 }
+
+/**
+ * Anzahl mit Einheit und die Stueck fuer den Bestand, in einer Zeile: „3 Kästen
+ * oder Kartons (60 Stück)“ (Spez 3.97). Sie steht an einer eingeklappten
+ * Position; die ausfuehrliche Fassung ist zugangSatz. Gerechnet wird wie dort.
+ */
+export function mengenSatz(
+  einheit: Einheit,
+  kastengroesse: number,
+  anzahl: number,
+  glaeserJeFlasche: number,
+): string {
+  const einzahl = anzahl === 1
+  const namen = {
+    kasten: einzahl ? 'Kasten oder Karton' : 'Kästen oder Kartons',
+    flasche: einzahl ? 'Flasche' : 'Flaschen',
+    packung: einzahl ? 'Packung' : 'Packungen',
+  }
+  const kopf = `${String(anzahl)} ${namen[sichtbareEinheit(einheit, kastengroesse)]}`
+  const je = flaschenJeEinheit(einheit, kastengroesse)
+  return je === null ? kopf : `${kopf} (${String(anzahl * je * glaeserJeFlasche)} Stück)`
+}

@@ -263,7 +263,7 @@ Function. Hilfe „Einkauf“ (mit Kassenzettel zuerst, Einklappen am Handy) und
 
 - „Beim Erfassen eines Einkaufs wird ein Feld erst rot, wenn beim Speichern etwas fehlt oder eine Zahl nicht stimmt.“
 - „Am Handy ist „Scannen“ beim Einkauf jetzt der auffälligste Knopf.“
-- „Am Handy sind fertige Positionen eines Einkaufs eingeklappt. Ein Tipp öffnet sie.“
+- „Fertige Positionen im Einkauf sind am Handy eingeklappt. Ein Tipp öffnet sie.“
 
 ## Nach der Prüfung geändert (22.12.2026)
 

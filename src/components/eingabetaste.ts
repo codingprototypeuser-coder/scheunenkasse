@@ -41,6 +41,16 @@ function imeTastencode(ereignis: object): number | undefined {
   return (ereignis as { keyCode?: number }).keyCode
 }
 
+/**
+ * Ob ein Feld zu sehen ist. „Einkauf erfassen“ blendet eingeklappte Positionen
+ * am Telefon per CSS aus (Spez 3.97); `focus()` auf ein solches Feld tut
+ * nichts, und die Eingabetaste bliebe scheinbar stehen. Aeltere Browser (Safari
+ * vor 17.4) und jsdom kennen `checkVisibility` nicht, dort zaehlt jedes Feld.
+ */
+function istZuSehen(el: HTMLInputElement): boolean {
+  return typeof el.checkVisibility !== 'function' || el.checkVisibility()
+}
+
 export function istSchlichtesEnter(e: KeyboardEvent<HTMLElement>): boolean {
   if (e.key !== 'Enter') return false
   if (e.defaultPrevented) return false
@@ -58,7 +68,7 @@ export function istSchlichtesEnter(e: KeyboardEvent<HTMLElement>): boolean {
  * durch.
  *
  * Ablauf: Gibt es im Container ein naechstes textartiges Feld, das weder
- * gesperrt noch schreibgeschuetzt ist, wird Enter verhindert und der Fokus
+ * gesperrt noch schreibgeschuetzt noch ausgeblendet ist, wird Enter verhindert und der Fokus
  * dorthin gegeben. Im <form> ist das Verhindern Pflicht, sonst schickt der
  * Browser implizit ab. Gesperrte Felder fallen heraus, damit ein Enter
  * waehrend des Buchens nirgends landet, wo es einen zweiten Versuch ausloest.
@@ -96,7 +106,7 @@ export function weiterMitEingabetaste(e: KeyboardEvent<HTMLElement>): void {
   // nicht in ein Feld hinter dem Formular springen, sonst schickte das
   // Formular nie ab.
   const kandidaten = Array.from(e.currentTarget.querySelectorAll('input')).filter(
-    (el) => istTextartig(el) && !el.disabled && !el.readOnly && el.form === feld.form,
+    (el) => istTextartig(el) && !el.disabled && !el.readOnly && el.form === feld.form && istZuSehen(el),
   )
   // Das Ausgangsfeld selbst kann gesperrt sein und fehlt dann in der Liste;
   // gesucht wird deshalb nach DOM-Reihenfolge, nicht nach dem Index.

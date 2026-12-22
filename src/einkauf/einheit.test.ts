@@ -4,6 +4,7 @@ import {
   flaschenJeEinheit,
   gebindeGroesseFuer,
   istEingeschenkt,
+  mengenSatz,
   preisBeschriftung,
   sichtbareEinheit,
   zugangSatz,
@@ -122,5 +123,25 @@ describe('istEingeschenkt', () => {
     expect(istEingeschenkt(2)).toBe(true)
     expect(istEingeschenkt(1)).toBe(false)
     expect(istEingeschenkt(null)).toBe(false)
+  })
+})
+
+describe('mengenSatz (Spez 3.97)', () => {
+  it.each([
+    [{ art: 'kasten' }, 24, 3, 1, '3 Kästen oder Kartons (72 Stück)'],
+    [{ art: 'kasten' }, 20, 1, 1, '1 Kasten oder Karton (20 Stück)'],
+    // Kastengroesse 1 zeigt „Flaschen“, auch in der Vorgabe.
+    [{ art: 'kasten' }, 1, 6, 1, '6 Flaschen (6 Stück)'],
+    [{ art: 'flasche' }, 24, 1, 1, '1 Flasche (1 Stück)'],
+    // Eingeschenkt: Der Bestand zaehlt Glaeser.
+    [{ art: 'kasten' }, 1, 1, 16, '1 Flasche (16 Stück)'],
+    [{ art: 'packung', groesse: 6 }, 24, 2, 1, '2 Packungen (12 Stück)'],
+    [{ art: 'packung', groesse: 6 }, 1, 1, 16, '1 Packung (96 Stück)'],
+  ] as const)('%o, Kasten zu %i, Anzahl %i, %i Gläser', (einheit, kasten, anzahl, glaeser, satz) => {
+    expect(mengenSatz(einheit, kasten, anzahl, glaeser)).toBe(satz)
+  })
+
+  it('schreibt große Zahlen wie die Vorschau, ohne Tausenderpunkt', () => {
+    expect(mengenSatz({ art: 'kasten' }, 24, 100, 1)).toBe('100 Kästen oder Kartons (2400 Stück)')
   })
 })

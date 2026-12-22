@@ -145,6 +145,15 @@ function waehleBezahltAus(quelle: 'Kasse' | 'Tresor' = 'Kasse') {
   fireEvent.click(screen.getByRole('radio', { name: quelle }))
 }
 
+/** Der Text aller Elemente, auf die aria-describedby zeigt, von Hand aufgeloest (kein jest-dom). */
+function beschreibung(feld: HTMLElement): string {
+  return (feld.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .filter((id) => id !== '')
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ')
+}
+
 /** Geschaeft, eine Zeile Pils (2 Kaesten zu 10,00) und „Bezahlt aus: Kasse“. */
 function fuelleEineZeile() {
   fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
@@ -239,12 +248,9 @@ describe('EinkaufNeu', () => {
     waehleBezahltAus()
     // Bewusst KEIN blur: Geldfeld.tsx:onChange ruft onWert bei JEDEM
     // Tastendruck auf, und EinkaufNeu.tsx:onWert parst den Rohtext sofort
-    // ueber lesePreis() in Cent — der Knopf muss also schon jetzt entsperrt
-    // sein und nicht erst nach dem Verlassen des Feldes.
-    const knopf = screen.getByRole('button', { name: /einkauf speichern/i })
-    expect(knopf.getAttribute('aria-disabled')).toBeNull()
-
-    fireEvent.click(knopf)
+    // ueber lesePreis() in Cent — der Klick muss also schon jetzt speichern
+    // und nicht erst nach dem Verlassen des Feldes.
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
     await waitFor(() => expect(bucheWareneingang).toHaveBeenCalledTimes(1))
   })
 
@@ -330,63 +336,53 @@ describe('EinkaufNeu', () => {
     expect(screen.queryByRole('option', { name: /Ausgelistet/ })).toBeNull()
   })
 
-  it('nennt den Sperrgrund, statt den Knopf stumm zu sperren', async () => {
+  // Spez 3.97: Der Knopf ist nie abgeblendet; daneben steht, wie viel fehlt.
+  it('nennt die Zahl der offenen Angaben am Knopf und speichert damit nichts', async () => {
     await baue()
     const knopf = screen.getByRole('button', { name: /einkauf speichern/i })
-    expect(knopf.getAttribute('aria-disabled')).toBe('true')
-    // toHaveAccessibleDescription stammt ebenfalls aus jest-dom. Der Verweis
-    // wird deshalb von Hand aufgeloest, genau wie in
-    // src/kasse/Bezahlen.dom.test.tsx:139-143. Die eigene Zusicherung auf die
-    // Kennung steht davor, damit ein fehlendes aria-describedby als solches
-    // scheitert und nicht als "undefined passt nicht".
-    const grundId = knopf.getAttribute('aria-describedby')
-    expect(grundId).not.toBeNull()
-    expect(document.getElementById(grundId ?? '')?.textContent).toMatch(/Getränk/i)
+    expect(knopf.getAttribute('aria-disabled')).toBeNull()
+    expect(beschreibung(knopf)).toBe('Noch 5 Angaben offen')
     fireEvent.click(knopf)
     expect(bucheWareneingang).not.toHaveBeenCalled()
+
+    fuelleEineZeile()
+    expect(knopf.getAttribute('aria-describedby')).toBeNull()
+    expect(screen.queryByText(/offen$/)).toBeNull()
   })
 
-  it('markiert die unvollstaendige Zeile, nicht nur das Formular', async () => {
+  it('markiert beim Speichern die unvollstaendige Zeile, nicht nur das Formular', async () => {
     await baue()
-    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
+    fuelleEineZeile()
     fireEvent.click(screen.getByRole('button', { name: /position hinzufügen/i }))
-    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
-    fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '2' } })
-    // Preis der ERSTEN Zeile ebenfalls gesetzt — nicht weil es noetig waere
-    // (EinkaufNeu.tsx:onWert parst schon beim Tippen, siehe fuelleEineZeile()
-    // oben), sondern damit diese Zeile bis auf den fehlenden Artikel
-    // vollstaendig aussieht: Die Pruefung unten gilt NUR der zweiten, echten
-    // Luecke.
-    const preis = screen.getAllByLabelText(/preis je kasten oder karton/i)[0]!
-    fireEvent.change(preis, { target: { value: '10,00' } })
-    fireEvent.blur(preis)
-    expect(screen.getAllByLabelText(/getränk/i)[1]!.getAttribute('aria-invalid')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
+    const [erstes, zweites] = screen.getAllByLabelText(/getränk/i)
+    expect(erstes!.getAttribute('aria-invalid')).toBe('false')
+    expect(zweites!.getAttribute('aria-invalid')).toBe('true')
+    expect(beschreibung(zweites!)).toBe('Bitte ein Getränk wählen.')
+    expect(document.activeElement).toBe(zweites)
   })
 
-  it('markiert auch die Zeile, der NUR der Preis fehlt', async () => {
+  it('markiert auch die Zeile, der NUR der Preis fehlt, und behält den Satz beim Verlassen', async () => {
     await baue()
     fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     fireEvent.change(screen.getAllByLabelText(/anzahl kästen oder kartons/i)[0]!, { target: { value: '2' } })
-    // Spez 3.79: gewaehlt, damit der Sperrgrund allein vom Preis spricht.
     waehleBezahltAus()
 
-    // Das LEERE Preisfeld ausdruecklich verlassen, und genau darin steckt der
-    // Fall: leseGeldfeld('') ist { ok: true, cent: null }, verlassen() ruft
-    // also onFehler(null) — Geldfelds EIGENER Fehlerzustand bleibt leer, und
-    // ohne das Prop `ungueltig` truege das Feld aria-invalid="false", waehrend
-    // der Sperrgrund am Knopf vom Preis spricht. Bei vierzig Positionen waere
-    // die schuldige Zeile dann nur durch Abhoeren aller vierzig Preisfelder zu
-    // finden.
+    // Ein leeres Feld zu verlassen macht nichts rot (Spez 3.97).
     const preis = screen.getAllByLabelText(/preis je kasten oder karton/i)[0]!
     fireEvent.blur(preis)
+    expect(preis.getAttribute('aria-invalid')).toBe('false')
 
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
     expect(preis.getAttribute('aria-invalid')).toBe('true')
-    // Der Verweis von Hand aufgeloest, wie am Knopf weiter oben:
-    // toHaveAccessibleDescription stammt aus jest-dom und gibt es hier nicht.
-    const grundId = preis.getAttribute('aria-describedby')
-    expect(grundId).not.toBeNull()
-    expect(document.getElementById(grundId ?? '')?.textContent).toBe('Bitte in jeder Position den Preis eintragen.')
+    expect(document.activeElement).toBe(preis)
+    // Geldfeld loescht seinen EIGENEN Satz beim Verlassen eines leeren Feldes;
+    // der Satz zum Fehlenden haengt deshalb nicht an ihm.
+    fireEvent.blur(preis)
+    expect(preis.getAttribute('aria-invalid')).toBe('true')
+    expect(beschreibung(preis)).toBe('Bitte den Preis eintragen.')
+    expect(bucheWareneingang).not.toHaveBeenCalled()
   })
 
   it('sperrt die Navigation, solange ein ungespeicherter Einkauf steht', async () => {
@@ -486,12 +482,19 @@ describe('EinkaufNeu: Pfand, Nummer und Leergut (Spez 3.31)', () => {
     fuelleEineZeile()
     fireEvent.change(pfandFeld(), { target: { value: 'drei' } })
     fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
-    expect(screen.getByText(/Bitte jedes Pfand als Betrag eintragen oder das Feld leeren\./)).toBeDefined()
+    expect(beschreibung(pfandFeld())).toContain('Bitte das Pfand als Betrag eintragen oder das Feld leeren.')
+    expect(pfandFeld().getAttribute('aria-invalid')).toBe('true')
     expect(bucheWareneingang).not.toHaveBeenCalled()
 
     fireEvent.change(pfandFeld(), { target: { value: '' } })
+    expect(pfandFeld().getAttribute('aria-invalid')).toBe('false')
     fireEvent.change(leergutFeld(), { target: { value: 'x' } })
-    expect(screen.getByText(/Bitte das Leergut als Betrag eintragen oder das Feld leeren\./)).toBeDefined()
+    // Ein erst danach falsches Feld wird beim Verlassen rot, nicht beim Tippen.
+    expect(leergutFeld().getAttribute('aria-invalid')).toBe('false')
+    fireEvent.blur(leergutFeld())
+    expect(beschreibung(leergutFeld())).toContain('Bitte das Leergut als Betrag eintragen oder das Feld leeren.')
+    fireEvent.click(screen.getByRole('button', { name: /einkauf speichern/i }))
+    expect(bucheWareneingang).not.toHaveBeenCalled()
   })
 
   it('leert das Leergut nach dem Speichern', async () => {
@@ -546,15 +549,6 @@ describe('EinkaufNeu: Pfand am Getränk und „Bezahlt aus“ (Spez 3.79)', () =
   const leergutFeld = () => screen.getByLabelText('Leergut zurück (freiwillig)')
   const nimmKnopf = () => screen.queryByRole('button', { name: 'Gerechneten Betrag nehmen' })
   const radio = (name: string) => screen.getByRole('radio', { name }) as HTMLInputElement
-
-  /** Der Text aller Elemente, auf die aria-describedby zeigt, von Hand aufgeloest (kein jest-dom). */
-  function beschreibung(feld: HTMLElement): string {
-    return (feld.getAttribute('aria-describedby') ?? '')
-      .split(' ')
-      .filter((id) => id !== '')
-      .map((id) => document.getElementById(id)?.textContent ?? '')
-      .join(' ')
-  }
 
   /** Geschaeft und eine Zeile mit Getraenk, Anzahl und Preis (Einheit wie vorgewaehlt). */
   function zeile(getraenk: string, anzahl: string, preis = '15,99') {
@@ -920,33 +914,24 @@ describe('EinkaufNeu: Pfand am Getränk und „Bezahlt aus“ (Spez 3.79)', () =
   })
 
   describe('Bezahlt aus', () => {
-    it('steht ohne Vorwahl da und nennt den Sperrgrund als letzten', async () => {
+    it('steht ohne Vorwahl da und meldet sich beim Speichern am ersten Punkt', async () => {
       await baue()
       const gruppe = screen.getByRole('group', { name: 'Bezahlt aus' })
-      expect(within(gruppe).getAllByRole('radio').map((r) => (r as HTMLInputElement).checked)).toEqual([false, false])
-      expect(within(gruppe).getAllByRole('radio').map((r) => r.getAttribute('name'))).toEqual(['bezahlt-aus', 'bezahlt-aus'])
-      expect(within(gruppe).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['Kasse', 'Tresor'])
-
-      const knopf = screen.getByRole('button', { name: 'Einkauf speichern' })
-      expect(document.getElementById(knopf.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-        `Bitte ein Geschäft wählen. Bitte in jeder Position ein Getränk wählen. ${SATZ_BEZAHLT_AUS}`,
-      )
-      // Auch hinter den Saetzen zu Pfand und Leergut steht er als letzter.
-      fireEvent.change(pfandFeld(), { target: { value: 'x' } })
-      fireEvent.change(leergutFeld(), { target: { value: 'x' } })
-      expect(document.getElementById(knopf.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-        'Bitte ein Geschäft wählen. Bitte in jeder Position ein Getränk wählen. ' +
-          'Bitte jedes Pfand als Betrag eintragen oder das Feld leeren. ' +
-          `Bitte das Leergut als Betrag eintragen oder das Feld leeren. ${SATZ_BEZAHLT_AUS}`,
-      )
-      fireEvent.change(pfandFeld(), { target: { value: '' } })
-      fireEvent.change(leergutFeld(), { target: { value: '' } })
-      expect(document.getElementById(gruppe.getAttribute('aria-describedby') ?? '')?.textContent).toContain(SATZ_BEZAHLT_AUS)
+      const punkte = within(gruppe).getAllByRole('radio')
+      expect(punkte.map((r) => (r as HTMLInputElement).checked)).toEqual([false, false])
+      expect(punkte.map((r) => r.getAttribute('name'))).toEqual(['bezahlt-aus', 'bezahlt-aus'])
+      expect(punkte.map((r) => r.closest('label')?.textContent)).toEqual(['Kasse', 'Tresor'])
 
       zeile('b1', '3')
-      expect(document.getElementById(gruppe.getAttribute('aria-describedby') ?? '')?.textContent).toBe(SATZ_BEZAHLT_AUS)
-      fireEvent.click(knopf)
+      expect(screen.queryByText(SATZ_BEZAHLT_AUS)).toBeNull()
+      expect(screen.getByText('Noch 1 Angabe offen')).toBeDefined()
+      fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
       expect(bucheWareneingang).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(punkte[0])
+      expect(beschreibung(punkte[0]!)).toBe(SATZ_BEZAHLT_AUS)
+
+      fireEvent.click(punkte[1]!)
+      expect(screen.queryByText(SATZ_BEZAHLT_AUS)).toBeNull()
     })
 
     it('nennt bei „Kasse“ die Buchung unter „Geld ein- oder austragen“, bei „Tresor“ nicht', async () => {
@@ -1084,23 +1069,24 @@ describe('EinkaufNeu: Einheit je Position', () => {
     expect(screen.getByText(/Summe der erfassten Positionen/).textContent).toMatch(/5,34\s€/)
   })
 
-  it('zeigt bei „Packung“ das Feld „Flaschen je Packung“ und sperrt bis zur Zahl', async () => {
+  it('zeigt bei „Packung“ das Feld „Flaschen je Packung“ und verlangt beim Speichern die Zahl', async () => {
     await baue()
     expect(screen.queryByLabelText('Flaschen je Packung')).toBeNull()
     fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     fireEvent.click(radio('Packung'))
-    const sperrsatz = 'Bitte bei jeder Packung die Flaschen je Packung als ganze Zahl eintragen.'
-    expect(screen.getByText(new RegExp(sperrsatz))).toBeDefined()
+    const satz = 'Bitte die Flaschen je Packung als ganze Zahl eintragen.'
     const feld = screen.getByLabelText('Flaschen je Packung')
+    expect(screen.queryByText(satz)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
     expect(feld.getAttribute('aria-invalid')).toBe('true')
-    expect(document.getElementById(feld.getAttribute('aria-describedby') ?? '')?.textContent).toContain(sperrsatz)
+    expect(beschreibung(feld)).toBe(satz)
 
     fireEvent.change(feld, { target: { value: '6' } })
     fireEvent.change(screen.getByLabelText('Anzahl Packungen'), { target: { value: '2' } })
     fireEvent.change(screen.getByLabelText('Preis je Packung'), { target: { value: '4,99' } })
     expect(screen.getByText('6 Flaschen je Packung. In den Bestand kommen 12 Stück.')).toBeDefined()
-    expect(screen.queryByText(new RegExp(sperrsatz))).toBeNull()
+    expect(screen.queryByText(satz)).toBeNull()
   })
 
   it.each([
@@ -1176,7 +1162,6 @@ describe('EinkaufNeu: Einheit je Position', () => {
     fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
     fireEvent.click(radio('Packung'))
     expect((screen.getByLabelText('Flaschen je Packung') as HTMLInputElement).value).toBe('')
-    expect(screen.getByText(/Bitte bei jeder Packung die Flaschen je Packung als ganze Zahl eintragen\./)).toBeDefined()
   })
 
   // Endabnahme I-1: Bei Kastengroesse 1 zeigt die Maske „Flaschen“, gespeichert
@@ -2521,5 +2506,261 @@ describe('EinkaufNeu: feste Breite der Geldfelder mit Satz (Spezifikation 3.79)'
       expect(huelle).not.toBeNull()
       expect(huelle!.classList.contains('w-full')).toBe(true)
     }
+  })
+})
+
+// Spez 3.97: Rot erst bei einem Fehler, und nach jeder Handlung steht der Fokus
+// dort, wo es weitergeht.
+describe('EinkaufNeu: Rot erst bei einem Fehler (Spez 3.97)', () => {
+  const speichern = () => fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
+  const roteFelder = () => document.querySelectorAll('[aria-invalid="true"], [data-offen]').length
+
+  it('zeigt beim Öffnen und beim Ausfüllen nichts rot', async () => {
+    await baue()
+    expect(roteFelder()).toBe(0)
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    const anzahl = screen.getByLabelText('Anzahl Kästen oder Kartons')
+    fireEvent.focus(anzahl)
+    fireEvent.blur(anzahl)
+    expect(roteFelder()).toBe(0)
+  })
+
+  it('markiert beim Speichern alle offenen Felder auf einmal, der Fokus steht auf dem ersten', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText(/einkaufsdatum/i), { target: { value: '' } })
+    speichern()
+    for (const satz of [
+      'Bitte ein Geschäft wählen.',
+      'Bitte das Einkaufsdatum eintragen.',
+      'Bitte ein Getränk wählen.',
+      'Bitte die Anzahl als ganze Zahl eintragen.',
+      'Bitte den Preis eintragen.',
+      'Bitte wählen, ob aus der Kasse oder aus dem Tresor bezahlt wurde.',
+    ]) {
+      expect(screen.getByText(satz)).toBeDefined()
+    }
+    expect(roteFelder()).toBe(6)
+    expect(document.activeElement).toBe(screen.getByLabelText(/geschäft/i))
+    // Fuenf Saetze auf einmal duerfen sich nicht gegenseitig ins Wort fallen.
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    // Ausgefuellt, und nur dieses eine Feld ist wieder ruhig.
+    fireEvent.change(screen.getByLabelText(/geschäft/i), { target: { value: 'l1' } })
+    expect(screen.queryByText('Bitte ein Geschäft wählen.')).toBeNull()
+    expect(roteFelder()).toBe(5)
+
+    // Eine danach hinzugefuegte Position beginnt ohne Rot.
+    fireEvent.click(screen.getByRole('button', { name: 'Position hinzufügen' }))
+    expect(screen.getAllByLabelText(/getränk/i)[1]!.getAttribute('aria-invalid')).toBe('false')
+  })
+
+  it('macht eine unlesbare Anzahl beim Verlassen rot und beim Tippen wieder ruhig', async () => {
+    await baue()
+    const anzahl = screen.getByLabelText('Anzahl Kästen oder Kartons')
+    fireEvent.change(anzahl, { target: { value: '2,5' } })
+    expect(anzahl.getAttribute('aria-invalid')).toBe('false')
+    fireEvent.blur(anzahl)
+    expect(anzahl.getAttribute('aria-invalid')).toBe('true')
+    expect(beschreibung(anzahl)).toBe('Bitte die Anzahl als ganze Zahl eintragen.')
+    fireEvent.change(anzahl, { target: { value: '2' } })
+    expect(anzahl.getAttribute('aria-invalid')).toBe('false')
+    fireEvent.blur(anzahl)
+    expect(anzahl.getAttribute('aria-invalid')).toBe('false')
+  })
+
+  it('nennt am unlesbaren Preis den Betrag als Beispiel, nur einmal', async () => {
+    await baue()
+    const preis = screen.getByLabelText('Preis je Kasten oder Karton')
+    fireEvent.change(preis, { target: { value: 'abc' } })
+    // iOS verlaesst das Feld beim Tipp auf den Knopf nicht: ohne blur.
+    speichern()
+    expect(beschreibung(preis)).toBe('Bitte einen Betrag wie 3,50 eingeben.')
+    fireEvent.blur(preis)
+    expect(screen.getAllByText('Bitte einen Betrag wie 3,50 eingeben.')).toHaveLength(1)
+  })
+
+  it('setzt den Fokus nach dem Speichern auf die Meldung; ein zweiter Tipp markiert nichts', async () => {
+    await baue()
+    fuelleEineZeile()
+    speichern()
+    const meldung = await screen.findByText(/^Einkauf gespeichert:/)
+    expect(document.activeElement).toBe(meldung)
+    expect(roteFelder()).toBe(0)
+
+    screen.getByRole('button', { name: 'Einkauf speichern' }).focus()
+    speichern()
+    expect(roteFelder()).toBe(0)
+    expect(document.activeElement).toBe(meldung)
+    expect(bucheWareneingang).toHaveBeenCalledTimes(1)
+
+    // Sobald wieder etwas dasteht, gilt der Tipp dem naechsten Einkauf.
+    fireEvent.change(screen.getAllByLabelText(/getränk/i)[0]!, { target: { value: 'a1' } })
+    speichern()
+    expect(roteFelder()).toBeGreaterThan(0)
+  })
+
+  it('setzt den Fokus nach einem Fehler auf den Fehlerkasten', async () => {
+    await baue()
+    vi.mocked(bucheWareneingang).mockRejectedValueOnce(new AppError('Kein Netz.', { klasse: 'netz' }))
+    fuelleEineZeile()
+    speichern()
+    await screen.findByText('Kein Netz.')
+    expect(document.activeElement?.textContent).toContain('Der Einkauf wurde nicht gespeichert')
+  })
+})
+
+describe('EinkaufNeu: Positionen am Telefon einklappen (Spez 3.97)', () => {
+  const FOTO = new File(['foto'], 'zettel.jpg', { type: 'image/jpeg' })
+  const gruppe = (nummer: number) => within(screen.getByRole('group', { name: `Position ${String(nummer)}` }))
+  /** Der Knopf der Kopfzeile, `null`, solange sich die Position nicht einklappen laesst. */
+  const kopf = (nummer: number) =>
+    gruppe(nummer).queryAllByRole('button').find((knopf) => knopf.hasAttribute('aria-expanded')) ?? null
+  const hinzufuegen = () => fireEvent.click(screen.getByRole('button', { name: 'Position hinzufügen' }))
+  /** Ob der Bereich am Telefon ausgeblendet ist; jsdom rechnet kein CSS. */
+  function istZu(nummer: number): boolean {
+    const bereich = document.getElementById(kopf(nummer)?.getAttribute('aria-controls') ?? '')
+    return bereich?.classList.contains('max-md:hidden') ?? false
+  }
+
+  const position = (zeilenId: string, teil: Partial<ErfassungsPosition> = {}): ErfassungsPosition => ({
+    zeilenId, artikelId: 'a1', anzahlGebinde: 3, preisJeGebindeCent: 1400, einheit: { art: 'kasten' }, pfandCent: 0, ...teil,
+  })
+  const text = (teil: Partial<Zeilentext> = {}): Zeilentext => ({
+    ...zeilentextFuer({ art: 'kasten' }, 24, 3, 1400), pfand: '0,00', pfandHerkunft: 'kassenzettel', ...teil,
+  })
+  function uebernimmZettel(positionen: ErfassungsPosition[], texte: Record<string, Zeilentext>, leergutCent = 0) {
+    vi.mocked(merkeZuordnungen).mockResolvedValue({ gemerkt: 0, vergessen: 0 })
+    fireEvent.change(screen.getByLabelText('Scannen'), { target: { files: [FOTO] } })
+    attrappe.ergebnis = {
+      uebernahme: { positionen, texte, naechsteZeile: 9, zusammenfassungen: [], sperren: [], uebernommenCent: 0, uebernommenPfandCent: 0 },
+      lieferantId: 'l1', lieferdatum: '2026-12-01', merken: null, leergutCent,
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Attrappe übernehmen' }))
+  }
+
+  it('klappt fertige Positionen erst bei „Position hinzufügen“ ein und setzt den Fokus auf das neue Getränk', async () => {
+    await baue()
+    fuelleEineZeile()
+    // Eine einzelne Position hat keine Kopfzeile.
+    expect(kopf(1)).toBeNull()
+    hinzufuegen()
+    expect(istZu(1)).toBe(true)
+    expect(kopf(1)!.getAttribute('aria-expanded')).toBe('false')
+    expect(kopf(1)!.textContent).toBe(
+      `Position 1: Pils 0,5 l${formatCent(2000)}2 Kästen oder Kartons (48 Stück)Pfand nicht eingetragen`,
+    )
+    // Die neue, leere Position hat keinen Knopf, aber schon ihre Kopfzeile.
+    expect(kopf(2)).toBeNull()
+    expect(gruppe(2).getByText('Position 2')).toBeDefined()
+    expect(document.activeElement).toBe(gruppe(2).getByLabelText('Getränk'))
+  })
+
+  it('klappt beim Tippen nichts ein, auch wenn die Position dabei fertig wird', async () => {
+    await baue()
+    fuelleEineZeile()
+    hinzufuegen()
+    fireEvent.change(gruppe(2).getByLabelText('Getränk'), { target: { value: 'a2' } })
+    fireEvent.change(gruppe(2).getByLabelText('Anzahl Flaschen'), { target: { value: '6' } })
+    fireEvent.change(gruppe(2).getByLabelText('Preis je Flasche'), { target: { value: '1' } })
+    expect(kopf(2)!.getAttribute('aria-expanded')).toBe('true')
+    expect(istZu(2)).toBe(false)
+  })
+
+  it('bleibt eingeklappt, wenn das alte Feld den Fokus erst danach verliert (iOS)', async () => {
+    await baue()
+    fuelleEineZeile()
+    const preis = gruppe(1).getByLabelText('Preis je Kasten oder Karton')
+    fireEvent.change(preis, { target: { value: '14' } })
+    hinzufuegen()
+    fireEvent.blur(preis)
+    expect((preis as HTMLInputElement).value).toBe('14,00')
+    expect(istZu(1)).toBe(true)
+  })
+
+  it('geht per Tipp auf und zu', async () => {
+    await baue()
+    fuelleEineZeile()
+    hinzufuegen()
+    fireEvent.click(kopf(1)!)
+    expect(istZu(1)).toBe(false)
+    fireEvent.click(kopf(1)!)
+    expect(istZu(1)).toBe(true)
+  })
+
+  it('klappt eine geänderte Position auf: quer gehalten ist sie zu sehen, zurückgedreht wäre sie sonst zu', async () => {
+    await baue()
+    fuelleEineZeile()
+    hinzufuegen()
+    const anzahl = gruppe(1).getByLabelText('Anzahl Kästen oder Kartons')
+    fireEvent.change(anzahl, { target: { value: '' } })
+    expect(kopf(1)).toBeNull()
+    fireEvent.change(anzahl, { target: { value: '4' } })
+    expect(istZu(1)).toBe(false)
+  })
+
+  it('klappt nach „Übernehmen“ nur Fertiges ein und sagt, dass noch gespeichert werden muss', async () => {
+    await baue()
+    uebernimmZettel(
+      [
+        position('z1'),
+        position('z2', { preisJeGebindeCent: null }),
+        position('z3', { anzahlGebinde: 0 }),
+        position('z4', { pfandCent: null }),
+      ],
+      {
+        z1: text(),
+        z2: text({ preis: 'abc', preisFehler: 'Bitte einen Betrag wie 3,50 eingeben.' }),
+        z3: text({ anzahl: '0' }),
+        z4: text({ pfand: 'x' }),
+      },
+    )
+    expect([1, 2, 3, 4].map(istZu)).toEqual([true, false, false, false])
+    expect(document.activeElement?.textContent).toBe(
+      'Übernommen. Im Einkauf stehen jetzt 4 Positionen. Gespeichert wird erst mit „Einkauf speichern“.',
+    )
+    // Unlesbares bleibt rot, bloss Fehlendes nicht.
+    expect(gruppe(2).getByLabelText('Preis je Kasten oder Karton').getAttribute('aria-invalid')).toBe('true')
+    expect(gruppe(4).getByLabelText(/^Pfand für/).getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByRole('radio', { name: 'Kasse' }).hasAttribute('data-offen')).toBe(false)
+  })
+
+  it('zeigt ein abweichendes Pfand in der eingeklappten Zeile', async () => {
+    vi.mocked(ladeArtikel).mockResolvedValue([
+      { id: 'a1', bezeichnung: 'Pils', groesse: '0,5 l', kategorieId: 'k1', kategorieName: 'Bier',
+        gebindeGroesse: 24, mindestbestand: 0, zielbestand: 0, aktiv: true, glaeserJeFlasche: 1,
+        pfandFlascheCent: 8, pfandKastenCent: 150 },
+    ])
+    await baue()
+    uebernimmZettel(
+      [position('z1'), position('z2', { pfandCent: 1026 })],
+      { z1: text(), z2: text({ pfand: '10,26' }) },
+    )
+    expect([1, 2].map(istZu)).toEqual([true, true])
+    expect(kopf(1)!.textContent).toContain(`Pfand prüfen: ${formatCent(0)}`)
+    expect(kopf(2)!.textContent).toContain(`Pfand ${formatCent(1026)}`)
+  })
+
+  it('nennt das Leergut vom Kassenzettel, wenn im Feld etwas Unlesbares steht', async () => {
+    await baue()
+    fireEvent.change(screen.getByLabelText('Leergut zurück (freiwillig)'), { target: { value: 'abc' } })
+    uebernimmZettel([position('z1')], { z1: text() }, 600)
+    expect(document.activeElement?.textContent).toBe(
+      'Übernommen. Im Einkauf steht jetzt 1 Position. Gespeichert wird erst mit „Einkauf speichern“. ' +
+        `Das Leergut vom Kassenzettel, ${formatCent(600)}, ist nicht eingetragen.`,
+    )
+    expect(screen.getByLabelText('Leergut zurück (freiwillig)').getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it.each([
+    ['SK042', false],
+    ['SK044', true],
+  ])('Ablehnung %s: eingeklappt bleibt %s', async (code, zu) => {
+    await baue()
+    uebernimmZettel([position('z1'), position('z2', { artikelId: 'a2' })], { z1: text(), z2: text() })
+    waehleBezahltAus()
+    vi.mocked(bucheWareneingang).mockRejectedValueOnce(new AppError('Abgelehnt.', { klasse: 'dauerhaft', code }))
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf speichern' }))
+    await screen.findByText('Abgelehnt.')
+    expect([1, 2].map(istZu)).toEqual([zu, zu])
   })
 })

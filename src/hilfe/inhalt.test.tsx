@@ -517,6 +517,9 @@ describe('HILFE und GLOSSAR zu Kassenzettel fotografieren', () => {
     expect(einkauf).toContain('„Merken“')
     // Gebucht wird nur mit dem Knopf des Einkaufs, nie beim Uebernehmen.
     expect(einkauf).toContain('Gespeichert wird erst mit „Einkauf speichern“')
+    // Spez 3.97: Rot erst beim Speichern, fertige Positionen eingeklappt.
+    expect(einkauf).toContain('fehlt noch etwas, werden die Felder rot')
+    expect(einkauf).toContain('Am Handy sind fertige Positionen eingeklappt, ein Tipp öffnet sie.')
   })
 
   it('nennt beim Einkauf den Haken (Spez 3.42)', () => {
@@ -663,7 +666,7 @@ describe('HILFE beantwortet die offenen Fragen der Nutzerrückmeldung', () => {
 
   it('sagt bei der Lieferung, dass jede Position ihre Stückzahl nennt', () => {
     // Seit 3.75 als Beispiel: „…, dass 60 Stück in den Bestand kommen.“
-    expect(karte(HILFE.einkauf)).toMatch(/Unter der Position steht [^.]*\d+ Stück in den Bestand kommen/)
+    expect(karte(HILFE.einkauf)).toMatch(/An der Position steht [^.]*\d+ Stück in den Bestand kommen/)
   })
 
   it('nennt bei der Monatsabrechnung den Weg zur PDF-Datei am Rechner', () => {

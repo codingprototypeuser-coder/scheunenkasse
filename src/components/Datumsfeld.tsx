@@ -55,6 +55,7 @@ export function Datumsfeld({
   aufAenderung,
   aufUnlesbar,
   kasse = false,
+  rot = false,
   huelleKlasse = '',
   className = '',
   onBlur,
@@ -71,6 +72,8 @@ export function Datumsfeld({
   aufUnlesbar?: (unlesbar: boolean) => void
   /** 52 px statt 44 px, das Beruehrungsziel am Tresen (N-01). */
   kasse?: boolean
+  /** Roter Rand; `aria-invalid` und den Satz dazu gibt die Seite. */
+  rot?: boolean
   /** Klassen fuer die Huelle um Feld und Symbol, etwa `flex-1 min-w-0`. */
   huelleKlasse?: string
   /** Aendert sich dieser Schluessel, leert das Feld eine halbe Eingabe (3.58). */
@@ -116,7 +119,7 @@ export function Datumsfeld({
         ref={feldRef}
         type={art}
         max={max ?? DATUM_MAX[art]}
-        className={`${kasse ? 'min-h-touch-kasse' : 'min-h-touch'} w-full min-w-0 appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9 ${className}`}
+        className={`${kasse ? 'min-h-touch-kasse' : 'min-h-touch'} w-full min-w-0 appearance-none rounded-kachel border ${rot ? 'border-gefahr' : 'border-rand'} bg-flaeche px-3 pr-9 ${className}`}
         value={wert}
         onChange={(e) => {
           aufAenderung(e.target.value)

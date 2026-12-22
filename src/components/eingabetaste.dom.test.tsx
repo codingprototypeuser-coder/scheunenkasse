@@ -53,6 +53,18 @@ function feld(name: string): HTMLElement {
 }
 
 describe('weiterMitEingabetaste', () => {
+  // Spez 3.97: eingeklappte Positionen sind am Telefon per CSS ausgeblendet.
+  // jsdom kennt checkVisibility nicht; hier steht es am einzelnen Feld.
+  it('überspringt ein ausgeblendetes Feld', () => {
+    imFormular()
+    const b = feld('B')
+    b.checkVisibility = () => false
+    const a = feld('A')
+    a.focus()
+    expect(fireEvent.keyDown(a, { key: 'Enter' })).toBe(false)
+    expect(document.activeElement).toBe(feld('D'))
+  })
+
   it('springt ins nächste Textfeld', () => {
     imFormular()
     const a = feld('A')

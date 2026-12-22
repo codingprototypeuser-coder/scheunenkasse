@@ -1,4 +1,5 @@
 import { useContext, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 
 import { Betrag } from '../../components/Betrag'
@@ -11,7 +12,7 @@ import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Rueckfrage } from '../../components/Rueckfrage'
 import { Warten } from '../../components/Warten'
-import { leseGeldfeld } from '../../components/geldwert'
+import { GELD_SATZ, leseGeldfeld } from '../../components/geldwert'
 import { NavigationssperreKontext, SEITEN_RAHMEN } from '../../components/navigationssperreKontext'
 import { Rueckweg } from '../../components/Rueckweg'
 import type { Sperrrahmen } from '../../components/navigationssperreKontext'
@@ -24,11 +25,14 @@ import { ladeLieferanten, speichereLieferant } from '../../data/lieferant'
 import type { Lieferant } from '../../data/lieferant'
 import { bucheWareneingang, ladeLieferungen } from '../../data/wareneingang'
 import type { BuchenAuftrag } from '../../data/wareneingang'
+import { ANGABE_SATZ, einklappbar, offeneAngaben, offenSatz, unlesbar } from '../../einkauf/angaben'
+import type { Zeilenangabe } from '../../einkauf/angaben'
 import {
   EINHEIT_NAME,
   anzahlBeschriftung,
   gebindeGroesseFuer,
   istEingeschenkt,
+  mengenSatz,
   preisBeschriftung,
   sichtbareEinheit,
   zugangSatz,
@@ -37,9 +41,10 @@ import { KassenzettelErfassung } from '../../einkauf/kassenzettel/KassenzettelEr
 import type { GetraenkNeuEingabe } from '../../einkauf/kassenzettel/typen'
 import type { ZettelErgebnis } from '../../einkauf/kassenzettel/uebernahme'
 import { erwartetesPfandCent } from '../../einkauf/pfand'
+import { Positionskopf } from '../../einkauf/Positionskopf'
 import { LEERE_POSITIONEN, positionenReducer } from '../../einkauf/positionenReducer'
 import type { Bezahlquelle, ErfassungsPosition } from '../../einkauf/typen'
-import { LEERER_TEXT, luecke, nummernAusText, pfandHerkunftVon, traegtEingaben } from '../../einkauf/zeilentext'
+import { LEERER_TEXT, nummernAusText, pfandHerkunftVon, traegtEingaben } from '../../einkauf/zeilentext'
 import type { PfandHerkunft, Zeilentext } from '../../einkauf/zeilentext'
 import { artikelName } from '../../lib/artikelname'
 import { BEZAHLQUELLE_NAME } from '../../lib/bezahlquelle'
@@ -70,12 +75,11 @@ import { useAsync } from '../../lib/useAsync'
  * zweite Umsetzung derselben Regel, die garantiert driftet — deshalb geht
  * etwa eine getippte 0 als Anzahl regulaer hinaus und kommt als SK042 zurueck.
  *
- * WAS DIE MASKE TROTZDEM SPERRT, IST ZUORDNUNG UND KEINE FACHREGEL: SK042 ist
+ * WAS DIE MASKE TROTZDEM AUFHAELT, IST ZUORDNUNG UND KEINE FACHREGEL: SK042 ist
  * ein Sammelcode fuer sieben Ursachen und kann bei vierzig Positionen keine
- * Zeile benennen. Eine unvollstaendige Position — ohne Artikel, bei einer
- * Packung ohne lesbare Flaschen je Packung, ohne lesbare Anzahl, ohne lesbaren
- * Preis — und ein fehlender Lieferant stehen deshalb als Sperrgrund neben dem
- * Knopf, und die schuldige Zeile traegt aria-invalid.
+ * Zeile benennen. Fehlende und unlesbare Angaben (src/einkauf/angaben.ts) gehen
+ * deshalb nicht hinaus. „Einkauf speichern“ bleibt trotzdem immer antippbar
+ * (Spez 3.97): Der Tipp markiert dann jedes offene Feld mit seinem Satz.
  */
 
 /**
@@ -89,27 +93,42 @@ const NICHTS: [Lieferant[], Artikel[], boolean] = [[], [], false]
 type Buchposition = BuchenAuftrag['positionen'][number]
 
 /**
- * Die Sperrgruende. Jeder ist ein vollstaendiger Satz und nennt die Handlung,
- * nicht den Mangel — ein gesperrter Knopf ohne Satz waere stilles Scheitern:
- * Man sieht, dass es nicht geht, und nicht, was zu tun ist.
- *
- * KEINE GRENZEN IN DEN SAETZEN (1 bis 9999 Gebinde, hoechstens hundert
- * Positionen): Das sind Fachregeln der RPC, und ein Satz hier waere ihre
- * zweite Umsetzung. Die Saetze sprechen nur von VOLLSTAENDIGKEIT.
+ * Die Ablehnungen der Datenbank, die eine Position meinen, ohne sie zu nennen
+ * (Spez 3.97): Danach stehen alle Positionen offen da.
  */
-const SATZ_LIEFERANT = 'Bitte ein Geschäft wählen.'
-const SATZ_DATUM = 'Bitte das Einkaufsdatum eintragen.'
-const SATZ_ARTIKEL = 'Bitte in jeder Position ein Getränk wählen.'
-const SATZ_PACKUNG = 'Bitte bei jeder Packung die Flaschen je Packung als ganze Zahl eintragen.'
-const SATZ_ANZAHL = 'Bitte in jeder Position die Anzahl als ganze Zahl eintragen.'
-const SATZ_PREIS = 'Bitte in jeder Position den Preis eintragen.'
-// Spez 3.31: Ein Pfand oder Leergut, das sich nicht lesen laesst, ginge sonst
-// still als „nicht eingetragen“ hinaus. Ein leeres Feld ist dagegen erlaubt.
-const SATZ_PFAND = 'Bitte jedes Pfand als Betrag eintragen oder das Feld leeren.'
-const SATZ_LEERGUT = 'Bitte das Leergut als Betrag eintragen oder das Feld leeren.'
-// Spez 3.79: „Bezahlt aus“ ist Pflicht und hat keine Vorwahl. Der Satz steht
-// als letzter, weil die Wahl als letztes Feld vor dem Knopf steht.
-const SATZ_BEZAHLT_AUS = 'Bitte wählen, ob aus der Kasse oder aus dem Tresor bezahlt wurde.'
+const CODES_POSITION: readonly string[] = ['SK042', 'SK043', 'SK046']
+
+/** Felder nebeneinander, solange jedes 9,5rem bekommt, sonst untereinander. */
+const RASTER = 'max-md:grid max-md:grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))]'
+
+/**
+ * Ein Auswahlpunkt, am Telefon als Schaltflaeche. Der Punkt bleibt sichtbar.
+ * Die Randfarbe setzt der Aufrufer: Zwei gleichrangige Klassen hier entschiede
+ * die Reihenfolge im erzeugten CSS, und der graue Rand gewann gegen den roten.
+ */
+const WAHLFLAECHE =
+  'flex min-h-touch items-center gap-2 max-md:flex-auto max-md:rounded-kachel max-md:border ' +
+  'max-md:bg-flaeche max-md:px-3 max-md:has-checked:border-primaer max-md:has-checked:bg-flaeche-2 max-md:has-checked:font-medium'
+
+/** Die Schaltflaechen einer Wahl: am Telefon in Reihen, sonst untereinander. */
+const WAHLREIHE = 'flex flex-col max-md:flex-row max-md:flex-wrap max-md:gap-2'
+
+/**
+ * Der Satz unter einem markierten Feld. Bewusst keine Live-Region: Ein Tipp
+ * auf „Einkauf speichern“ kann fuenf auf einmal zeigen, vorgelesen wird der am
+ * Feld mit dem Fokus (aria-describedby). `w-0 min-w-full`: Der Satz bricht in
+ * der Breite des Feldes um, statt es breiter zu ziehen.
+ */
+function Feldsatz({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <p id={id} className="w-0 min-w-full text-sm text-gefahr">
+      {children}
+    </p>
+  )
+}
+
+/** Wohin der Fokus nach einer Handlung geht (Spez 3.97). */
+type Fokusziel = 'offen' | 'meldung' | 'fehler' | 'uebernommen' | 'neuePosition'
 
 /**
  * Bei „Kasse“ der Hinweis auf die Buchung, die der Einkauf NICHT selbst
@@ -179,11 +198,6 @@ function gerechnetesPfandVon(position: ErfassungsPosition, artikel: readonly Art
   return getraenk === undefined
     ? null
     : erwartetesPfandCent(position.einheit, getraenk.gebindeGroesse, position.anzahlGebinde, getraenk)
-}
-
-/** Ein Geldfeld, in dem etwas steht, das sich nicht lesen laesst. */
-function unlesbar(text: string): boolean {
-  return text.trim() !== '' && lesePreis(text) === null
 }
 
 /**
@@ -330,6 +344,46 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   const [meldung, setMeldung] = useState<string | null>(null)
   const [gebuchteSumme, setGebuchteSumme] = useState<number | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
+  /*
+   * ROT ERST BEI EINEM FEHLER (Spez 3.97). Hier stehen die beanstandeten
+   * Felder: nach „Einkauf speichern“ alle offenen, beim Verlassen eine
+   * unlesbare Zahl. Rot ist ein Feld nur, solange es hier steht UND noch offen
+   * ist; jede Eingabe in das Feld nimmt es heraus. Schluessel ist die
+   * Kopfangabe oder „<zeilenId>-<Angabe>“.
+   */
+  const [beanstandet, setBeanstandet] = useState<ReadonlySet<string>>(new Set())
+  /*
+   * Die Zeilenkennungen der eingeklappten Positionen (Spez 3.97). Gezeigt wird
+   * eine nur dann eingeklappt, wenn sie es auch sein darf (einklappbar) und
+   * nicht die einzige ist. Hinein kommen sie nur bei „Übernehmen“, „Position
+   * hinzufügen“ und per Tipp auf die Kopfzeile, nie beim Tippen in ein Feld.
+   */
+  const [eingeklappt, setEingeklappt] = useState<ReadonlySet<string>>(new Set())
+  // Nach „Übernehmen“ der Satz, dass noch gespeichert werden muss. Der Betrag
+  // steht nur da, wenn das Leergut vom Zettel nicht eingetragen werden konnte.
+  const [uebernommen, setUebernommen] = useState<{ leergutFehltCent: number | null } | null>(null)
+  // Ein neues Objekt je Auftrag, damit auch zweimal dasselbe Ziel wirkt.
+  const [fokus, setFokus] = useState<{ ziel: Fokusziel } | null>(null)
+  const formularRef = useRef<HTMLDivElement>(null)
+  const listeRef = useRef<HTMLUListElement>(null)
+  const meldungRef = useRef<HTMLParagraphElement>(null)
+  const fehlerRef = useRef<HTMLDivElement>(null)
+  const uebernommenRef = useRef<HTMLParagraphElement>(null)
+
+  useEffect(() => {
+    if (fokus === null) return
+    const ziele: Record<Fokusziel, () => HTMLElement | null | undefined> = {
+      // Das erste rote Feld in Leserichtung. Radios kennen kein aria-invalid,
+      // „Bezahlt aus“ traegt deshalb data-offen.
+      offen: () => formularRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-offen]'),
+      meldung: () => meldungRef.current,
+      fehler: () => fehlerRef.current,
+      uebernommen: () => uebernommenRef.current,
+      neuePosition: () => listeRef.current?.lastElementChild?.querySelector('select'),
+    }
+    ziele[fokus.ziel]()?.focus()
+  }, [fokus])
+
   // Die Zeile, vor deren Entfernen gerade gefragt wird; die Nummer steht im
   // Titel („Position 2 entfernen?“) und wird beim Klick festgehalten, damit
   // der Titel nicht springt, falls sich die Liste darunter aendert.
@@ -396,14 +450,10 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
    */
   const [vorgangId, setVorgangId] = useState(() => neueKennung())
 
-  /**
-   * Ruling R33/R40 (analog zur Zaehlmaske): Der Sperrgrund braucht eine
-   * Kennung, damit der gesperrte Knopf UND die schuldige Zeile ueber
-   * aria-describedby auf IHN zeigen koennen. Ohne das hoert eine Verwalterin am
-   * Screenreader nur „Wareneingang buchen, abgeblendet“ und muesste jedes Feld
-   * einzeln abhoeren.
-   */
-  const sperrgrundId = useId()
+  // Der Satz neben „Einkauf speichern“, auf den der Knopf verweist, und die
+  // Basis fuer die Kennungen der Saetze an den Feldern.
+  const offenId = useId()
+  const satzId = useId()
   // Spez 3.79: die Kennungen der Saetze, auf die „Bezahlt aus“ und je Zeile
   // der Knopf „Gerechneten Betrag nehmen“ verweisen. Eine Basis fuer alle
   // Zeilen, weil useId nicht in der Schleife stehen darf.
@@ -442,7 +492,8 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
     return {
       position,
       text,
-      luecke: luecke(position),
+      offen: offeneAngaben(position, text),
+      name: getraenk === undefined ? null : artikelName(getraenk.bezeichnung, getraenk.groesse),
       kastengroesse,
       glaeserJeFlasche: getraenk?.glaeserJeFlasche ?? 1,
       sichtbar: sichtbareEinheit(position.einheit, kastengroesse),
@@ -467,41 +518,85 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
   })
 
   /*
-   * DIE SPERRGRUENDE, ALLE ZUTREFFENDEN IN EINEM ABSATZ und in Leserichtung:
-   * Lieferant, Datum, dann die Positionen (Getraenk, Packung, Anzahl, Preis).
-   * Nur den ersten zu nennen liesse eine Verwalterin beim Oeffnen zwei Mal
-   * einen gesperrten Knopf mit wechselndem Satz anklicken; und je Zeile nur die
-   * erste Luecke, damit an einer leeren Zeile nicht drei Saetze stehen (siehe
-   * `Luecke`).
-   *
-   * DIE LEERE LISTE STEHT ABSICHTLICH NICHT DARIN, weil es sie nicht gibt:
-   * LEERE_POSITIONEN traegt eine Zeile, `entfernen` laesst die letzte stehen
-   * und `leeren` legt eine frische an (positionenReducer.ts). Eine Liste ohne
-   * Position zeigt sich hier als die EINE leere Zeile und damit als
-   * SATZ_ARTIKEL — der Satz, der auch sagt, was zu tun ist. Das Netz dahinter
-   * ist SK042 („Der Wareneingang hat keine Positionen.“).
+   * ALLE OFFENEN ANGABEN in Leserichtung (Spez 3.97): Ihre Zahl steht am Knopf,
+   * und ein Tipp darauf beanstandet sie. Eine leere Liste gibt es nicht,
+   * LEERE_POSITIONEN traegt eine Zeile, `entfernen` laesst die letzte stehen und
+   * `leeren` legt eine frische an (positionenReducer.ts).
    */
-  const gruende: string[] = []
-  if (lieferantId === '') gruende.push(SATZ_LIEFERANT)
-  if (lieferdatum === '') gruende.push(SATZ_DATUM)
-  if (zeilen.some((zeile) => zeile.luecke === 'artikel')) gruende.push(SATZ_ARTIKEL)
-  if (zeilen.some((zeile) => zeile.luecke === 'packung')) gruende.push(SATZ_PACKUNG)
-  if (zeilen.some((zeile) => zeile.luecke === 'anzahl')) gruende.push(SATZ_ANZAHL)
-  if (zeilen.some((zeile) => zeile.luecke === 'preis')) gruende.push(SATZ_PREIS)
-  if (zeilen.some((zeile) => unlesbar(zeile.text.pfand))) gruende.push(SATZ_PFAND)
-  if (unlesbar(leergutText)) gruende.push(SATZ_LEERGUT)
-  if (bezahltAus === null) gruende.push(SATZ_BEZAHLT_AUS)
+  const offene: string[] = []
+  if (lieferantId === '') offene.push('geschaeft')
+  if (lieferdatum === '') offene.push('datum')
+  for (const { position, offen } of zeilen) {
+    offene.push(...offen.map((angabe) => `${position.zeilenId}-${angabe}`))
+  }
+  if (unlesbar(leergutText)) offene.push('leergut')
+  if (bezahltAus === null) offene.push('bezahltAus')
 
-  const gesperrt = gruende.length > 0
+  const istRot = (schluessel: string) => beanstandet.has(schluessel) && offene.includes(schluessel)
+
+  function beanstande(schluessel: string) {
+    setBeanstandet((bisher) => new Set(bisher).add(schluessel))
+  }
+
+  /** Eine Eingabe in das Feld nimmt die Beanstandung weg, auch wenn noch etwas fehlt. */
+  function nimmZurueck(schluessel: string) {
+    setBeanstandet((bisher) => {
+      if (!bisher.has(schluessel)) return bisher
+      const neu = new Set(bisher)
+      neu.delete(schluessel)
+      return neu
+    })
+  }
+
+  /** aria-invalid und der Verweis auf den Satz, fuer jedes Feld gleich. */
+  function marke(schluessel: string) {
+    const rot = istRot(schluessel)
+    return { 'aria-invalid': rot, 'aria-describedby': rot ? `${satzId}-${schluessel}` : undefined }
+  }
+
+  /** Die Positionen, die sich gerade einklappen lassen, mit den schon eingeklappten. */
+  function klappeFertigeEin() {
+    setEingeklappt(
+      (bisher) =>
+        new Set([
+          ...bisher,
+          ...zeilen
+            .filter(({ position, text, pfand }) => einklappbar(position, text, pfand.pfandCent))
+            .map(({ position }) => position.zeilenId),
+        ]),
+    )
+  }
+
+  function schalteUm(zeilenId: string) {
+    setEingeklappt((bisher) => {
+      const neu = new Set(bisher)
+      if (!neu.delete(zeilenId)) neu.add(zeilenId)
+      return neu
+    })
+  }
+
+  /**
+   * Eine Eingabe in eine Position klappt sie auf. Das zaehlt fuer Aenderungen
+   * in der breiten Ansicht, etwa am quer gehaltenen Telefon: Zurueckgedreht
+   * waere die gerade geaenderte Position sonst wieder zu.
+   */
+  function klappeAuf(zeilenId: string) {
+    setEingeklappt((bisher) => {
+      if (!bisher.has(zeilenId)) return bisher
+      const neu = new Set(bisher)
+      neu.delete(zeilenId)
+      return neu
+    })
+  }
 
   /*
    * Die fertigen Positionen, ohne die Zeilenkennung: Sie ist ein React-Schluessel
    * und die Datenbank sieht sie nie (src/einkauf/typen.ts). Die ersten drei
    * Pruefungen stehen ausgeschrieben da, damit der Uebersetzer die drei `| null`
-   * verengt — ein `as` waere hier eine Behauptung, die `gesperrt` ohnehin schon
+   * verengt — ein `as` waere hier eine Behauptung, die `offene` ohnehin schon
    * traegt.
    *
-   * DIE VIERTE IST DIE ZWEITE WACHE NEBEN `gesperrt` (Endabnahme, Minor 1): Eine
+   * DIE VIERTE IST DIE ZWEITE WACHE NEBEN `offene` (Endabnahme, Minor 1): Eine
    * Packung ohne lesbare Groesse ergaebe in gebindeGroesseFuer `null`, und
    * `null` heisst in der Datenschicht „Kastengroesse des Getraenks“. Fiele die
    * Sperre je weg, ginge die Packung still als Kasten hinaus. Sichtbar ist die
@@ -633,6 +728,7 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
     // Kassenzettel gleich fuellt und das noch niemand gespeichert hat.
     setMeldung(null)
     setFehler(null)
+    setUebernommen(null)
   }
 
   /**
@@ -651,12 +747,39 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
     setTexte(uebernahme.texte)
     // Das Leergut vom Zettel (Spez 3.31): in ein leeres Feld, sonst zum
     // stehenden Betrag dazu, centgenau wie die Positionen. Ein unlesbares
-    // Feld bleibt, wie es ist; sein Sperrgrund steht am Knopf.
+    // Feld bleibt, wie es ist; der Satz nach dem Uebernehmen nennt den Betrag.
+    const leergutUnlesbar = unlesbar(leergutText)
     setLeergutText((bisher) => {
       if (bisher.trim() === '') return centAlsDezimal(ergebnis.leergutCent)
       const stehend = lesePreis(bisher)
       return stehend === null || ergebnis.leergutCent === 0 ? bisher : centAlsDezimal(stehend + ergebnis.leergutCent)
     })
+    setUebernommen({
+      leergutFehltCent: leergutUnlesbar && ergebnis.leergutCent !== 0 ? ergebnis.leergutCent : null,
+    })
+    /*
+     * Rot bleibt nur, was unlesbar ist (Spez 3.97): Was bloss fehlt, faellt
+     * erst beim naechsten „Einkauf speichern“ wieder auf. Eingeklappt wird,
+     * was in diesem Moment fertig ist; eine spaeter fertig getippte Position
+     * bleibt offen.
+     */
+    const unlesbare = new Set<string>()
+    const fertige = new Set<string>()
+    for (const position of uebernahme.positionen) {
+      const { zeilenId } = position
+      const text = uebernahme.texte[zeilenId] ?? LEERER_TEXT
+      const stehen: Record<Zeilenangabe, string> = { artikel: '', ...text }
+      for (const angabe of offeneAngaben(position, text)) {
+        if (stehen[angabe].trim() !== '') unlesbare.add(`${zeilenId}-${angabe}`)
+      }
+      const pfandCent =
+        pfandHerkunftVon(position, text) === 'getraenk' ? gerechnetesPfandVon(position, artikel) : position.pfandCent
+      if (einklappbar(position, text, pfandCent)) fertige.add(zeilenId)
+    }
+    if (leergutUnlesbar) unlesbare.add('leergut')
+    setBeanstandet(unlesbare)
+    setEingeklappt(fertige)
+    setFokus({ ziel: 'uebernommen' })
     setLieferantId(fuer)
     setLieferdatum(ergebnis.lieferdatum)
     setZettel(null)
@@ -738,28 +861,31 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
 
   async function buchen() {
     /*
-     * WACHE STATT `disabled` (Ruling R84): Der Knopf nimmt den Klick entgegen —
-     * mit `disabled` naehme der Browser ihm im selben Zug den Fokus und truege
-     * ihn aus der Tabreihenfolge aus. Was danach passiert, entscheidet allein
-     * diese Zeile, und ein stiller Rueckweg ist sie nicht: Jeder Fall, den sie
-     * abfaengt, steht als Satz neben dem Knopf und haengt ueber
-     * aria-describedby an ihm.
+     * WACHE STATT `disabled` (Ruling R84): Der Knopf nimmt den Klick entgegen,
+     * mit `disabled` naehme der Browser ihm im selben Zug den Fokus.
      *
-     * HIER HAENGT AUCH DER LEERE LIEFERANT (Befund der Durchsicht zu Aufgabe 4):
-     * `p_lieferant_id` ist der einzige blanke uuid-Parameter, der aus einem
-     * Eingabefeld kommt; `p_wareneingang_id` stammt immer aus `neueKennung()`
-     * und nie aus einem Feld. Eine leere Zeichenkette aus einem <select> ohne
-     * Auswahl ergaebe ein englisches 22P02 aus dem Cast von PostgREST, BEVOR
-     * der SK044-Guard laeuft. `lieferantId === ''` ist deshalb ein Sperrgrund
-     * (SATZ_LIEFERANT) und steckt damit in `gesperrt`; die leere Zeichenkette
-     * erreicht bucheWareneingang nie. Der Rest — unbekannt, deaktiviert — ist
-     * Sache von SK044 und antwortet deutsch.
+     * OFFENE ANGABEN GEHEN NIE HINAUS (Spez 3.97): Statt zu speichern, werden
+     * alle beanstandet, und der Fokus geht auf die erste. Eine Position mit
+     * offener Angabe ist nie eingeklappt, ihr Feld also zu sehen.
      *
-     * Ebenso „Bezahlt aus“ (Spez 3.79): Ohne Wahl steht SATZ_BEZAHLT_AUS in
-     * `gesperrt`. Die eigene Abfrage auf null daneben ist keine zweite Regel,
-     * sie verengt nur den Typ, damit nie null oder '' hinausgeht.
+     * Daran haengt auch das leere Geschaeft (Befund der Durchsicht zu Aufgabe
+     * 4): '' ergaebe in p_lieferant_id ein englisches 22P02 aus dem Cast von
+     * PostgREST, BEVOR der SK044-Guard laeuft. Die eigene Abfrage auf null
+     * bei `bezahltAus` ist keine zweite Regel, sie verengt nur den Typ.
      */
-    if (gesperrt || laeuft || bezahltAus === null) return
+    if (laeuft) return
+    if (offene.length > 0 || bezahltAus === null) {
+      // Direkt nach dem Speichern steht ein leeres Formular da. Ein zweiter
+      // Tipp darauf fuehrt zurueck zur Bestaetigung; alles rot zu machen saehe
+      // aus wie ein gescheiterter Einkauf, und er wuerde doppelt erfasst.
+      if (meldung !== null && !etwasErfasst && bezahltAus === null) {
+        setFokus({ ziel: 'meldung' })
+        return
+      }
+      setBeanstandet(new Set(offene))
+      setFokus({ ziel: 'offen' })
+      return
+    }
 
     setFehler(null)
     setMeldung(null)
@@ -820,6 +946,12 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
       // Spez 3.79: Die Wahl gehoerte zu diesem Einkauf; der naechste waehlt
       // neu (Geschaeft und Datum bleiben dagegen stehen, siehe oben).
       setBezahltAus(null)
+      setBeanstandet(new Set())
+      setEingeklappt(new Set())
+      setUebernommen(null)
+      // Die Meldung steht oben, der Knopf unten: Ohne den Sprung saehe man am
+      // Telefon nur ein geleertes Formular (Spez 3.97).
+      setFokus({ ziel: 'meldung' })
     } catch (unbekannt) {
       /*
        * Der Satz des Datenmoduls unveraendert (Ruling R25): bucheWareneingang
@@ -844,6 +976,8 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
        */
       const f = zuAppError(unbekannt)
       setFehler(f.message)
+      if (f.code !== null && CODES_POSITION.includes(f.code)) setEingeklappt(new Set())
+      setFokus({ ziel: 'fehler' })
       if (f.code === CODE_KENNUNG_GELOESCHT) setVorgangId(neueKennung())
     } finally {
       setLaeuft(false)
@@ -867,22 +1001,27 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
           Formular steht und KEIN Kassenzettel in Arbeit ist (Task-18-Ruling
           2): Ein zweites Foto verwuerfe sonst die Wahlen der Pruefung ohne
           Rueckfrage. */}
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold tracking-tight">Einkauf erfassen</h2>
-          {formularSteht && zettel === null && (
-            // Zwei Wege zum selben Foto (Spez 3.71, Issue #156): Chrome auf
-            // Android bietet ohne `capture` keine Kamera an, mit `capture`
-            // keine Galerie. „Foto“ ist das Feld von vorher (am iPhone
-            // gemessen) und der Ausweg, wenn die Kamera verweigert ist. Immer
-            // nebeneinander und gleich breit (Spez 3.73, Wunsch des Inhabers,
-            // N-16): unter 40rem je die halbe Breite, darueber neben der
-            // Ueberschrift, beide so breit wie der breitere.
-            <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
+      <div className="flex flex-col gap-3 md:grid md:grid-cols-[1fr_auto] md:items-center md:gap-y-2">
+        <h2 className="text-xl font-semibold tracking-tight">Einkauf erfassen</h2>
+        {formularSteht && zettel === null && (
+          /* Am Telefon ein eigener Kasten und „Scannen“ in der Hauptfarbe
+             (Spez 3.97): der schnellste Weg, und dort faellt er sonst nicht
+             auf. Ab 48rem loest sich der Kasten auf (md:contents), die Knoepfe
+             stehen neben der Ueberschrift und der Satz darunter. */
+          <div className="flex flex-col gap-2 rounded-kachel border border-rand bg-flaeche-2 p-3 md:contents">
+            <h3 className="font-semibold md:hidden">Kassenzettel fotografieren</h3>
+            {/* Zwei Wege zum selben Foto (Spez 3.71, Issue #156): Chrome auf
+                Android bietet ohne `capture` keine Kamera an, mit `capture`
+                keine Galerie. „Foto“ ist das Feld von vorher (am iPhone
+                gemessen) und der Ausweg, wenn die Kamera verweigert ist. Immer
+                nebeneinander und gleich breit (Spez 3.73, Wunsch des
+                Inhabers, N-16). */}
+            <div className="grid grid-cols-2 gap-2">
               <Dateiknopf
                 symbol="foto"
                 accept="image/*"
                 kamera
+                hauptAmTelefon
                 disabled={laeuft}
                 onDatei={waehleFoto}
                 onNichtGeoeffnet={() => setKameraZu(true)}
@@ -900,25 +1039,25 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                 Foto
               </Dateiknopf>
             </div>
-          )}
-        </div>
-        {formularSteht && zettel === null && (
-          // Der zweite Satz sagt, wohin das Foto geht; er folgt demselben
-          // Stand wie der Weg, den die Erfassung beim Einhaengen festhaelt.
-          <p className="text-sm text-text-schwach">
-            Den Kassenzettel flach hinlegen und gerade, hell und formatfüllend fotografieren.{' '}
-            {kiAn ? 'Das Foto wird zum Lesen an einen KI-Dienst geschickt.' : 'Das Foto bleibt auf diesem Gerät.'}
-          </p>
-        )}
-        {formularSteht && zettel === null && kameraZu && (
-          // hoeflich: Der Satz folgt dem eigenen Tipp und unterbricht nichts.
-          <Hinweis art="warnung" hoeflich titel="Die Kamera ging nicht auf">
-            <p>
-              Vermutlich darf der Browser die Kamera nicht benutzen. Das lässt sich in den
-              Einstellungen des Handys bei der App des Browsers erlauben. Bis dahin den
-              Kassenzettel mit der Kamera-App fotografieren und „Foto“ antippen.
+            {/* Der zweite Satz sagt, wohin das Foto geht; er folgt demselben
+                Stand wie der Weg, den die Erfassung beim Einhaengen festhaelt. */}
+            <p className="text-sm text-text-schwach md:col-span-2">
+              Den Kassenzettel flach hinlegen und gerade, hell und formatfüllend fotografieren.{' '}
+              {kiAn ? 'Das Foto wird zum Lesen an einen KI-Dienst geschickt.' : 'Das Foto bleibt auf diesem Gerät.'}
             </p>
-          </Hinweis>
+            {kameraZu && (
+              // hoeflich: Der Satz folgt dem eigenen Tipp und unterbricht nichts.
+              <div className="md:col-span-2">
+                <Hinweis art="warnung" hoeflich titel="Die Kamera ging nicht auf">
+                  <p>
+                    Vermutlich darf der Browser die Kamera nicht benutzen. Das lässt sich in den
+                    Einstellungen des Handys bei der App des Browsers erlauben. Bis dahin den
+                    Kassenzettel mit der Kamera-App fotografieren und „Foto“ antippen.
+                  </p>
+                </Hinweis>
+              </div>
+            )}
+          </div>
         )}
       </div>
 
@@ -940,21 +1079,21 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
 
            role="status" und NICHT "alert" (Rulings R37/R40): Es ist nichts
            schiefgegangen, und ein alert unterbraeche den Screenreader mitten im
-           Satz. Der Sperrgrund unten traegt dieselbe Rolle, und nach dem Buchen
-           stehen beide GLEICHZEITIG da — die Positionsliste ist wieder leer.
-           Wer hier greift, greift deshalb ueber den TEXT. */
-        <p role="status" className="rounded-kachel border border-rand bg-flaeche-2 p-4">
+           Satz. tabIndex -1: Der Fokus kommt nach dem Speichern hierher. */
+        <p ref={meldungRef} tabIndex={-1} role="status" className="scroll-mt-4 outline-none rounded-kachel border border-rand bg-flaeche-2 p-4">
           {meldung} <Betrag cent={gebuchteSumme} />
         </p>
       )}
 
       {fehler !== null && (
-        <Hinweis art="fehler" titel="Der Einkauf wurde nicht gespeichert">
-          {/* Der Satz bleibt stehen, bis der naechste Versuch ihn abraeumt: Die
-              Positionen stehen weiter darunter, der Knopf ist wieder frei, und
-              der Wiederholungsversuch ist ein Klick — unter DERSELBEN Kennung. */}
-          <p>{fehler}</p>
-        </Hinweis>
+        <div ref={fehlerRef} tabIndex={-1} className="scroll-mt-4 outline-none">
+          <Hinweis art="fehler" titel="Der Einkauf wurde nicht gespeichert">
+            {/* Der Satz bleibt stehen, bis der naechste Versuch ihn abraeumt: Die
+                Positionen stehen weiter darunter, der Knopf ist wieder frei, und
+                der Wiederholungsversuch ist ein Klick — unter DERSELBEN Kennung. */}
+            <p>{fehler}</p>
+          </Hinweis>
+        </div>
       )}
 
       {zustand.phase === 'laedt' && <Warten text="Geschäfte und Getränke werden geladen …" />}
@@ -1063,49 +1202,90 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
            allein ueber den Knopf (Spez 3.50). `contents`, damit die Huelle
            am Aufbau der Seite nichts aendert: Sie ist nur der Ort des
            Handlers. */
-        <div className="contents" onKeyDown={weiterMitEingabetaste}>
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col gap-1">
-              <span>Geschäft</span>
-              {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari haelt
-                  sich bei select sonst an eine eigene, kleinere Hoehe als
-                  `min-h-touch` (gemessen an Einkauf.tsx, 19.09.2026). */}
-              <div className="relative">
-                <select
-                  // Eingabefelder bleiben `disabled`, waehrend gebucht wird
-                  // (Rulings R48/R86) — anders als der Knopf. Ein Feld, das
-                  // Eingaben entgegennimmt, die gleich wortlos verschwinden, waere
-                  // schlimmer als ein gesperrtes.
-                  disabled={laeuft}
-                  className="min-h-touch w-full appearance-none rounded-kachel border border-rand bg-flaeche px-3 pr-9"
-                  value={lieferantId}
-                  onChange={(e) => {
-                    setLieferantId(e.target.value)
-                  }}
-                >
-                  {/* Die leere Wahl steht ausdruecklich da und ist vorbelegt: Ein
-                      vorgewaehlter erster Lieferant buchte den Beleg still auf
-                      den falschen. Dass sie leer ist, sperrt den Knopf mit Satz. */}
-                  <option value="">bitte wählen</option>
-                  {lieferantenAuswahl.map((eintrag) => (
-                    <option key={eintrag.id} value={eintrag.id}>
-                      {eintrag.name}
-                    </option>
-                  ))}
-                </select>
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-                  <Pfeilsymbol offen={false} />
-                </span>
-              </div>
-            </label>
+        <div
+          ref={formularRef}
+          // scroll-mt: Springt der Fokus nach oben aus dem Bild, bleiben
+          // Beschriftung und Kopfzeile ueber dem Feld sichtbar.
+          className="contents [&_input]:scroll-mt-24 [&_select]:scroll-mt-24"
+          onKeyDown={weiterMitEingabetaste}
+        >
+          <h3 className="-mb-3 font-semibold md:hidden">Angaben zum Einkauf</h3>
+          {uebernommen !== null && (
+            // „Übernehmen“ verschwindet mit der Pruefung, der Fokus fiele sonst
+            // auf <body>, und nichts sagte, dass noch gespeichert werden muss.
+            <p ref={uebernommenRef} tabIndex={-1} className="scroll-mt-4 outline-none">
+              Übernommen. Im Einkauf {zeilen.length === 1 ? 'steht jetzt 1 Position' : `stehen jetzt ${String(zeilen.length)} Positionen`}.
+              Gespeichert wird erst mit „Einkauf speichern“.
+              {uebernommen.leergutFehltCent !== null && (
+                <>
+                  {' '}
+                  Das Leergut vom Kassenzettel, <Betrag cent={uebernommen.leergutFehltCent} />, ist nicht eingetragen.
+                </>
+              )}
+            </p>
+          )}
+          <div className={`flex flex-wrap items-start gap-3 ${RASTER}`}>
+            <div className="flex min-w-0 flex-col gap-1">
+              <label className="flex flex-col gap-1">
+                <span>Geschäft</span>
+                {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari haelt
+                    sich bei select sonst an eine eigene, kleinere Hoehe als
+                    `min-h-touch` (gemessen an Einkauf.tsx, 19.09.2026). */}
+                <div className="relative">
+                  <select
+                    // Eingabefelder bleiben `disabled`, waehrend gebucht wird
+                    // (Rulings R48/R86) — anders als der Knopf. Ein Feld, das
+                    // Eingaben entgegennimmt, die gleich wortlos verschwinden, waere
+                    // schlimmer als ein gesperrtes.
+                    disabled={laeuft}
+                    {...marke('geschaeft')}
+                    className={`min-h-touch w-full appearance-none rounded-kachel border bg-flaeche px-3 pr-9 ${
+                      istRot('geschaeft') ? 'border-gefahr' : 'border-rand'
+                    }`}
+                    value={lieferantId}
+                    onChange={(e) => {
+                      nimmZurueck('geschaeft')
+                      setLieferantId(e.target.value)
+                    }}
+                  >
+                    {/* Die leere Wahl steht ausdruecklich da und ist vorbelegt: Ein
+                        vorgewaehlter erster Lieferant buchte den Beleg still auf
+                        den falschen. Dass sie leer ist, haelt das Speichern auf. */}
+                    <option value="">bitte wählen</option>
+                    {lieferantenAuswahl.map((eintrag) => (
+                      <option key={eintrag.id} value={eintrag.id}>
+                        {eintrag.name}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                    <Pfeilsymbol offen={false} />
+                  </span>
+                </div>
+              </label>
+              {istRot('geschaeft') && <Feldsatz id={`${satzId}-geschaeft`}>{ANGABE_SATZ.geschaeft}</Feldsatz>}
+            </div>
 
-            <label className="flex flex-col gap-1">
-              <span>Einkaufsdatum</span>
-              <Datumsfeld art="date" disabled={laeuft} wert={lieferdatum} aufAenderung={setLieferdatum} />
-            </label>
+            <div className="flex min-w-0 flex-col gap-1">
+              <label className="flex flex-col gap-1">
+                <span>Einkaufsdatum</span>
+                <Datumsfeld
+                  art="date"
+                  disabled={laeuft}
+                  {...marke('datum')}
+                  rot={istRot('datum')}
+                  wert={lieferdatum}
+                  aufAenderung={(neu) => {
+                    nimmZurueck('datum')
+                    setLieferdatum(neu)
+                  }}
+                />
+              </label>
+              {istRot('datum') && <Feldsatz id={`${satzId}-datum`}>{ANGABE_SATZ.datum}</Feldsatz>}
+            </div>
           </div>
 
-          <ul className="flex flex-col gap-4">
+          <ul ref={listeRef} className="flex flex-col gap-4 max-md:gap-2">
             {zeilen.map((zeile, nummer) => {
               const { zeilenId } = zeile.position
               const artikelAuswahl = auswahl(artikel, zeile.position.artikelId)
@@ -1150,8 +1330,26 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                     )}
                   </>
                 )
+              const schluessel = (angabe: Zeilenangabe) => `${zeilenId}-${angabe}`
+              const mehrere = zeilen.length > 1
+              const { anzahlGebinde, preisJeGebindeCent } = zeile.position
+              const kurz =
+                mehrere &&
+                kastengroesse !== null &&
+                anzahlGebinde !== null &&
+                preisJeGebindeCent !== null &&
+                einklappbar(zeile.position, zeile.text, zeile.pfand.pfandCent)
+                  ? {
+                      menge: mengenSatz(einheit, kastengroesse, anzahlGebinde, glaeserJeFlasche),
+                      wareCent: anzahlGebinde * preisJeGebindeCent,
+                      pfandCent: zeile.pfand.pfandCent,
+                      pfandPruefen: abgleichCent !== null,
+                    }
+                  : null
+              const zu = kurz !== null && eingeklappt.has(zeilenId)
+              const bereichId = `${satzId}-${zeilenId}`
               return (
-                <li key={zeilenId} className="border-b border-rand pb-4">
+                <li key={zeilenId} className={`border-b border-rand pb-4 ${zu ? 'max-md:pb-2' : ''}`}>
                   {/* Die Gruppe sitzt INNEN und nicht am <li>: Ein <li> mit
                       role="group" ist kein listitem mehr, und die Liste stuende
                       mit fremden Kindern da. Ein Name je Zeile muss es
@@ -1166,399 +1364,437 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                   <div
                     role="group"
                     aria-label={`Position ${String(nummer + 1)}`}
-                    className="flex flex-wrap items-start gap-3"
+                    // Blubbert aus jedem Feld der Position hierher; ein blosses
+                    // Verlassen (Geldfeld schreibt dabei zurueck) tut es nicht.
+                    onChange={() => klappeAuf(zeilenId)}
                   >
-                    <label className="flex flex-col gap-1">
-                      <span>Getränk</span>
-                      {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari
-                          haelt sich bei select sonst an eine eigene,
-                          kleinere Hoehe als `min-h-touch` (gemessen an
-                          Einkauf.tsx, 19.09.2026). */}
-                      <div className="relative">
-                        <select
-                          // Ruling R33 (analog): Ohne diese beiden bliebe der
-                          // gesperrte Knopf fuer eine Verwalterin am Screenreader
-                          // eine Sackgasse — sie muesste jede Zeile abhoeren, um die
-                          // eine unfertige zu finden. Gezeigt wird die Luecke nur
-                          // an dem Feld, das sie schliesst.
-                          aria-invalid={zeile.luecke === 'artikel'}
-                          aria-describedby={zeile.luecke === 'artikel' ? sperrgrundId : undefined}
-                          disabled={laeuft}
-                          className={`min-h-touch w-full appearance-none rounded-kachel border bg-flaeche px-3 pr-9 ${
-                            zeile.luecke === 'artikel' ? 'border-gefahr' : 'border-rand'
-                          }`}
-                          value={zeile.position.artikelId ?? ''}
-                          onChange={(e) => {
-                            // '' ist die leere Wahl und heisst „kein Artikel“,
-                            // nicht „Artikel mit leerer Kennung“.
-                            const neueId = e.target.value === '' ? null : e.target.value
-                            verteile({ art: 'artikelSetzen', zeilenId, artikelId: neueId })
-                            /*
-                             * „FLASCHEN“ BLEIBT STEHEN, wenn eine stehende Zahl der
-                             * Zeile unter „Flaschen“ entstanden ist (Endabnahme
-                             * I-1, Re-Review N-1 und R16). Bei Kastengroesse 1
-                             * zeigt die Maske „Flaschen“, gespeichert ist aber
-                             * die Vorgabe `kasten`. Wer dort 6 zu 0,89 tippt und
-                             * dann das Getraenk auf eines mit 24 korrigiert,
-                             * haette sonst ohne eigenes Zutun „Kästen oder
-                             * Kartons“ gewaehlt: 144 statt 6 Flaschen, und
-                             * round(89 / 24) = 4 Cent als Einkaufspreis, den
-                             * jeder folgende Bon einfriert.
-                             *
-                             * Die drei Bedingungen:
-                             *   - gespeichert ist `kasten`: Nur die Vorgabe kann
-                             *     kippen, eine ausdrueckliche Wahl („Flaschen“,
-                             *     „Packung“) steht ohnehin.
-                             *   - das neue Getraenk hat nicht Kastengroesse 1, und
-                             *     die leere Wahl zaehlt mit: Ohne Getraenk zeigt
-                             *     die Maske die gespeicherte Einheit, „Flaschen“
-                             *     kippte sonst auf dem Umweg ueber „bitte wählen“.
-                             *     Beim Wechsel AUF Groesse 1 zeigt die Vorgabe
-                             *     ohnehin „Flaschen“ und schickt 1 (Minor 3).
-                             *   - in mindestens EINEM Feld steht eine Zahl, und
-                             *     DIESE wurde unter „Flaschen“ eingetragen (N-1,
-                             *     R16). Je Feld gefragt, nicht je Zeile: 3
-                             *     Kaesten zu 15,99, ein Abstecher auf ein Getraenk
-                             *     mit Groesse 1 und zurueck gingen sonst als 3
-                             *     Flaschen hinaus, zu 15,99 je Flasche, und eine
-                             *     dort getippte und wieder geloeschte 1 im Preis
-                             *     machte aus 3 Kaesten 3 Flaschen. Eine Zeile, in
-                             *     der nur das falsche Getraenk angetippt (oder
-                             *     Getipptes wieder geloescht) wurde, faellt auf
-                             *     die Vorgabe zurueck.
-                             *
-                             * Ein Feld ohne Zahl (leer oder nur Leerzeichen)
-                             * scheitert hier an ZWEI Stellen: Sein Stempel ist
-                             * `null`, weil kein Weg ein solches Feld stempelt
-                             * (siehe Zeilentext), und die Wache fragt zuerst
-                             * nach dem Text. Jede der beiden haelt den Fall
-                             * allein; die erste haelt den Stempel wahr, die
-                             * zweite macht die Wache unabhaengig davon.
-                             *
-                             * GEWOLLT, und am Bildschirm zu sehen: Steht der Preis
-                             * unter „Kästen oder Kartons“, die Anzahl aber wurde
-                             * unter „Flaschen“ geaendert, bleibt „Flaschen“
-                             * gewaehlt. Ein Feld ist unter „Flaschen“ entstanden,
-                             * und die Zeile zeigt nach dem Wechsel, wofuer die
-                             * Zahlen jetzt gelten.
-                             *
-                             * Ob die Zeile JETZT „Flaschen“ zeigt, muss nicht eigens
-                             * gefragt werden: Ein Stempel `'flasche'` bei
-                             * gespeichertem `kasten` entsteht nur unter einem
-                             * Getraenk mit Groesse 1, und wer von dort weggeht,
-                             * landet hier oder bleibt bei Groesse 1.
-                             */
-                            const neu = artikel.find((eintrag) => eintrag.id === neueId)
-                            const { text } = zeile
-                            if (
-                              einheit.art === 'kasten' &&
-                              neu?.gebindeGroesse !== 1 &&
-                              ((text.anzahl.trim() !== '' && text.anzahlUnter === 'flasche') ||
-                                (text.preis.trim() !== '' && text.preisUnter === 'flasche'))
-                            ) {
-                              verteile({ art: 'einheitSetzen', zeilenId, einheit: { art: 'flasche' } })
-                            }
-                            /*
-                             * „PACKUNG“ BLEIBT „PACKUNG“, auch beim Wechsel auf
-                             * ein eingeschenktes Getraenk (Spez 3.78) und auch
-                             * auf dem Umweg ueber „bitte wählen“. Anzahl und
-                             * Preis gelten fuer die Packung; still zu
-                             * „Flaschen“ gemacht, kaeme 1 statt N Flaschen in
-                             * den Bestand, und der Packungspreis wuerde zum
-                             * Einkaufspreis je Flasche, den jeder Bon
-                             * einfriert. Die Zeile zeigt dort „Flaschen je
-                             * Packung“ ohne Wahl der Einheit, das Feld bleibt
-                             * aenderbar (1 ist dasselbe wie eine Flasche), und
-                             * die Datenbank bucht Anzahl mal N mal Glaeser.
-                             */
-                          }}
-                        >
-                          <option value="">bitte wählen</option>
-                          {artikelAuswahl.map((eintrag) => (
-                            <option key={eintrag.id} value={eintrag.id}>
-                              {artikelName(eintrag.bezeichnung, eintrag.groesse)}
-                            </option>
-                          ))}
-                        </select>
-                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
-                          <Pfeilsymbol offen={false} />
-                        </span>
-                      </div>
-                    </label>
-
-                    {/* Die Einheit der Position. Der Gruppenname sitzt am
-                        <fieldset> und nicht an der Zeile, damit ein
-                        Screenreader die drei Radios als EINE Frage ansagt.
-                        Der Radioname ist je Zeile eindeutig, sonst waehlten
-                        zwei Zeilen dieselbe Gruppe. Die Vorschau unten ruft
-                        nur den Satz aus einheit.ts auf; hier steht keine
-                        eigene Rechnung. Ein eingeschenktes Getraenk hat
-                        keine Einheit zur Wahl (Spez 3.78), die Frage
-                        entfaellt dort; eine stehende Packung bleibt. */}
-                    {!eingeschenkt && (
-                      <fieldset className="flex flex-col">
-                        <legend>Einheit</legend>
-                        {optionen.map((art) => (
-                          <label key={art} className="flex min-h-touch items-center gap-2">
-                            <input
-                              type="radio"
-                              name={`einheit-${zeilenId}`}
-                              value={art}
-                              checked={sichtbar === art}
+                    {mehrere && (
+                      <Positionskopf
+                        nummer={nummer + 1}
+                        name={zeile.name}
+                        kurz={kurz}
+                        steuert={bereichId}
+                        zu={zu}
+                        onUmschalten={() => schalteUm(zeilenId)}
+                      />
+                    )}
+                    <div id={bereichId} className={`flex flex-wrap items-start gap-3 ${RASTER} ${zu ? 'max-md:hidden' : ''}`}>
+                      <div className="flex min-w-0 flex-col gap-1 max-md:col-span-full">
+                        <label className="flex flex-col gap-1">
+                          <span>Getränk</span>
+                          {/* `appearance-none` + eigenes Pfeilsymbol: iOS Safari
+                              haelt sich bei select sonst an eine eigene,
+                              kleinere Hoehe als `min-h-touch` (gemessen an
+                              Einkauf.tsx, 19.09.2026). */}
+                          <div className="relative">
+                            <select
+                              {...marke(schluessel('artikel'))}
                               disabled={laeuft}
-                              onChange={() => {
+                              className={`min-h-touch w-full appearance-none rounded-kachel border bg-flaeche px-3 pr-9 ${
+                                istRot(schluessel('artikel')) ? 'border-gefahr' : 'border-rand'
+                              }`}
+                              value={zeile.position.artikelId ?? ''}
+                              onChange={(e) => {
+                                // '' ist die leere Wahl und heisst „kein Artikel“,
+                                // nicht „Artikel mit leerer Kennung“.
+                                const neueId = e.target.value === '' ? null : e.target.value
+                                nimmZurueck(schluessel('artikel'))
+                                verteile({ art: 'artikelSetzen', zeilenId, artikelId: neueId })
+                                /*
+                                 * „FLASCHEN“ BLEIBT STEHEN, wenn eine stehende Zahl der
+                                 * Zeile unter „Flaschen“ entstanden ist (Endabnahme
+                                 * I-1, Re-Review N-1 und R16). Bei Kastengroesse 1
+                                 * zeigt die Maske „Flaschen“, gespeichert ist aber
+                                 * die Vorgabe `kasten`. Wer dort 6 zu 0,89 tippt und
+                                 * dann das Getraenk auf eines mit 24 korrigiert,
+                                 * haette sonst ohne eigenes Zutun „Kästen oder
+                                 * Kartons“ gewaehlt: 144 statt 6 Flaschen, und
+                                 * round(89 / 24) = 4 Cent als Einkaufspreis, den
+                                 * jeder folgende Bon einfriert.
+                                 *
+                                 * Die drei Bedingungen:
+                                 *   - gespeichert ist `kasten`: Nur die Vorgabe kann
+                                 *     kippen, eine ausdrueckliche Wahl („Flaschen“,
+                                 *     „Packung“) steht ohnehin.
+                                 *   - das neue Getraenk hat nicht Kastengroesse 1, und
+                                 *     die leere Wahl zaehlt mit: Ohne Getraenk zeigt
+                                 *     die Maske die gespeicherte Einheit, „Flaschen“
+                                 *     kippte sonst auf dem Umweg ueber „bitte wählen“.
+                                 *     Beim Wechsel AUF Groesse 1 zeigt die Vorgabe
+                                 *     ohnehin „Flaschen“ und schickt 1 (Minor 3).
+                                 *   - in mindestens EINEM Feld steht eine Zahl, und
+                                 *     DIESE wurde unter „Flaschen“ eingetragen (N-1,
+                                 *     R16). Je Feld gefragt, nicht je Zeile: 3
+                                 *     Kaesten zu 15,99, ein Abstecher auf ein Getraenk
+                                 *     mit Groesse 1 und zurueck gingen sonst als 3
+                                 *     Flaschen hinaus, zu 15,99 je Flasche, und eine
+                                 *     dort getippte und wieder geloeschte 1 im Preis
+                                 *     machte aus 3 Kaesten 3 Flaschen. Eine Zeile, in
+                                 *     der nur das falsche Getraenk angetippt (oder
+                                 *     Getipptes wieder geloescht) wurde, faellt auf
+                                 *     die Vorgabe zurueck.
+                                 *
+                                 * Ein Feld ohne Zahl (leer oder nur Leerzeichen)
+                                 * scheitert hier an ZWEI Stellen: Sein Stempel ist
+                                 * `null`, weil kein Weg ein solches Feld stempelt
+                                 * (siehe Zeilentext), und die Wache fragt zuerst
+                                 * nach dem Text. Jede der beiden haelt den Fall
+                                 * allein; die erste haelt den Stempel wahr, die
+                                 * zweite macht die Wache unabhaengig davon.
+                                 *
+                                 * GEWOLLT, und am Bildschirm zu sehen: Steht der Preis
+                                 * unter „Kästen oder Kartons“, die Anzahl aber wurde
+                                 * unter „Flaschen“ geaendert, bleibt „Flaschen“
+                                 * gewaehlt. Ein Feld ist unter „Flaschen“ entstanden,
+                                 * und die Zeile zeigt nach dem Wechsel, wofuer die
+                                 * Zahlen jetzt gelten.
+                                 *
+                                 * Ob die Zeile JETZT „Flaschen“ zeigt, muss nicht eigens
+                                 * gefragt werden: Ein Stempel `'flasche'` bei
+                                 * gespeichertem `kasten` entsteht nur unter einem
+                                 * Getraenk mit Groesse 1, und wer von dort weggeht,
+                                 * landet hier oder bleibt bei Groesse 1.
+                                 */
+                                const neu = artikel.find((eintrag) => eintrag.id === neueId)
+                                const { text } = zeile
+                                if (
+                                  einheit.art === 'kasten' &&
+                                  neu?.gebindeGroesse !== 1 &&
+                                  ((text.anzahl.trim() !== '' && text.anzahlUnter === 'flasche') ||
+                                    (text.preis.trim() !== '' && text.preisUnter === 'flasche'))
+                                ) {
+                                  verteile({ art: 'einheitSetzen', zeilenId, einheit: { art: 'flasche' } })
+                                }
+                                /*
+                                 * „PACKUNG“ BLEIBT „PACKUNG“, auch beim Wechsel auf
+                                 * ein eingeschenktes Getraenk (Spez 3.78) und auch
+                                 * auf dem Umweg ueber „bitte wählen“. Anzahl und
+                                 * Preis gelten fuer die Packung; still zu
+                                 * „Flaschen“ gemacht, kaeme 1 statt N Flaschen in
+                                 * den Bestand, und der Packungspreis wuerde zum
+                                 * Einkaufspreis je Flasche, den jeder Bon
+                                 * einfriert. Die Zeile zeigt dort „Flaschen je
+                                 * Packung“ ohne Wahl der Einheit, das Feld bleibt
+                                 * aenderbar (1 ist dasselbe wie eine Flasche), und
+                                 * die Datenbank bucht Anzahl mal N mal Glaeser.
+                                 */
+                              }}
+                            >
+                              <option value="">bitte wählen</option>
+                              {artikelAuswahl.map((eintrag) => (
+                                <option key={eintrag.id} value={eintrag.id}>
+                                  {artikelName(eintrag.bezeichnung, eintrag.groesse)}
+                                </option>
+                              ))}
+                            </select>
+                            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-schwach">
+                              <Pfeilsymbol offen={false} />
+                            </span>
+                          </div>
+                        </label>
+                        {istRot(schluessel('artikel')) && (
+                          <Feldsatz id={`${satzId}-${schluessel('artikel')}`}>{ANGABE_SATZ.artikel}</Feldsatz>
+                        )}
+                      </div>
+
+                      {/* Die Einheit der Position. Der Gruppenname sitzt am
+                          <fieldset> und nicht an der Zeile, damit ein
+                          Screenreader die drei Radios als EINE Frage ansagt.
+                          Der Radioname ist je Zeile eindeutig, sonst waehlten
+                          zwei Zeilen dieselbe Gruppe. Die Vorschau unten ruft
+                          nur den Satz aus einheit.ts auf; hier steht keine
+                          eigene Rechnung. Ein eingeschenktes Getraenk hat
+                          keine Einheit zur Wahl (Spez 3.78), die Frage
+                          entfaellt dort; eine stehende Packung bleibt. */}
+                      {!eingeschenkt && (
+                        <fieldset className="flex min-w-0 flex-col max-md:col-span-full">
+                          <legend className="max-md:mb-1">Einheit</legend>
+                          <div className={WAHLREIHE}>
+                            {optionen.map((art) => (
+                              <label key={art} className={`${WAHLFLAECHE} max-md:border-rand`}>
+                                <input
+                                  type="radio"
+                                  name={`einheit-${zeilenId}`}
+                                  value={art}
+                                  checked={sichtbar === art}
+                                  disabled={laeuft}
+                                  onChange={() => {
+                                    nimmZurueck(schluessel('packung'))
+                                    verteile({
+                                      art: 'einheitSetzen',
+                                      zeilenId,
+                                      einheit:
+                                        art === 'packung'
+                                          ? { art, groesse: leseAnzahl(zeile.text.packung) }
+                                          : { art },
+                                    })
+                                    // Eine ausdrueckliche Wahl ordnet die schon
+                                    // getippten Zahlen BEIDER Felder dieser Einheit zu
+                                    // (Re-Review N-1): Wer nach 6 Flaschen „Kästen oder
+                                    // Kartons“ anklickt, hat gesagt, was die Zahlen
+                                    // sind. Ein Feld ohne Zahl bekommt keinen Stempel
+                                    // (R16, siehe Zeilentext): Die Wahl ordnet nur
+                                    // zu, was dasteht, und eine spaetere Zahl stempelt
+                                    // sich beim Tippen selbst.
+                                    setzeText(zeilenId, {
+                                      anzahlUnter: zeile.text.anzahl.trim() === '' ? null : art,
+                                      preisUnter: zeile.text.preis.trim() === '' ? null : art,
+                                    })
+                                  }}
+                                />
+                                {EINHEIT_NAME[art]}
+                              </label>
+                            ))}
+                          </div>
+                        </fieldset>
+                      )}
+
+                      {einheit.art === 'packung' && (
+                        <div className="flex min-w-0 flex-col gap-1">
+                          <label className="flex flex-col gap-1">
+                            <span>Flaschen je Packung</span>
+                            <input
+                              // Ein Textfeld mit Ziffern-Tastatur aus demselben Grund
+                              // wie die Anzahl (Ruling R99): Ein Zahlenfeld machte aus
+                              // „2.“ als WERT die leere Zeichenkette.
+                              type="text"
+                              inputMode="numeric"
+                              autoComplete="off"
+                              enterKeyHint="next"
+                              {...marke(schluessel('packung'))}
+                              disabled={laeuft}
+                              className={`min-h-touch w-24 max-md:w-full rounded-kachel border bg-flaeche px-3 text-right ${
+                                istRot(schluessel('packung')) ? 'border-gefahr' : 'border-rand'
+                              }`}
+                              value={zeile.text.packung}
+                              onBlur={() => {
+                                if (zeile.text.packung.trim() !== '') beanstande(schluessel('packung'))
+                              }}
+                              onChange={(e) => {
+                                const roh = e.target.value
+                                nimmZurueck(schluessel('packung'))
+                                setzeText(zeilenId, { packung: roh })
                                 verteile({
                                   art: 'einheitSetzen',
                                   zeilenId,
-                                  einheit:
-                                    art === 'packung'
-                                      ? { art, groesse: leseAnzahl(zeile.text.packung) }
-                                      : { art },
-                                })
-                                // Eine ausdrueckliche Wahl ordnet die schon
-                                // getippten Zahlen BEIDER Felder dieser Einheit zu
-                                // (Re-Review N-1): Wer nach 6 Flaschen „Kästen oder
-                                // Kartons“ anklickt, hat gesagt, was die Zahlen
-                                // sind. Ein Feld ohne Zahl bekommt keinen Stempel
-                                // (R16, siehe Zeilentext): Die Wahl ordnet nur
-                                // zu, was dasteht, und eine spaetere Zahl stempelt
-                                // sich beim Tippen selbst.
-                                setzeText(zeilenId, {
-                                  anzahlUnter: zeile.text.anzahl.trim() === '' ? null : art,
-                                  preisUnter: zeile.text.preis.trim() === '' ? null : art,
+                                  einheit: { art: 'packung', groesse: leseAnzahl(roh) },
                                 })
                               }}
                             />
-                            {EINHEIT_NAME[art]}
                           </label>
-                        ))}
-                      </fieldset>
-                    )}
+                          {istRot(schluessel('packung')) && (
+                            <Feldsatz id={`${satzId}-${schluessel('packung')}`}>{ANGABE_SATZ.packung}</Feldsatz>
+                          )}
+                        </div>
+                      )}
 
-                    {einheit.art === 'packung' && (
-                      <label className="flex flex-col gap-1">
-                        <span>Flaschen je Packung</span>
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <label className="flex flex-col gap-1">
+                          <span>{anzahlBeschriftung(sichtbar)}</span>
+                          <input
+                            // EIN TEXTFELD mit Ziffern-Tastatur (Ruling R99): Ein
+                            // Zahlenfeld machte aus einer Zwischeneingabe wie „2.“ als
+                            // WERT die leere Zeichenkette, waehrend im Feld weiter
+                            // „2.“ stand — hier waere das eine gesperrte Zeile ohne
+                            // erkennbaren Grund. Die Komponente Ganzzahlfeld benutzt
+                            // diese Maske nicht, aus demselben Grund wie die
+                            // Zaehlmaske: kein <form> und ein anderes Fehlermuster
+                            // (fehlt die Zahl, wird das Feld erst beim Speichern rot).
+                            type="text"
+                            inputMode="numeric"
+                            // Zwanzig gleichartige Felder untereinander: Ohne dies
+                            // schlaege ein Browser in jedem davon Mengen aus frueheren
+                            // Lieferscheinen vor.
+                            autoComplete="off"
+                            enterKeyHint="next"
+                            {...marke(schluessel('anzahl'))}
+                            disabled={laeuft}
+                            className={`min-h-touch w-24 max-md:w-full rounded-kachel border bg-flaeche px-3 text-right ${
+                              istRot(schluessel('anzahl')) ? 'border-gefahr' : 'border-rand'
+                            }`}
+                            value={zeile.text.anzahl}
+                            onBlur={() => {
+                              // Ohne Zahl darin bleibt es ruhig; „2,5“ wird rot.
+                              if (zeile.text.anzahl.trim() !== '') beanstande(schluessel('anzahl'))
+                            }}
+                            onChange={(e) => {
+                              const roh = e.target.value
+                              nimmZurueck(schluessel('anzahl'))
+                              // Nur eine stehende Zahl gehoert einer Einheit: Wer
+                              // die Anzahl leert oder nur Leerzeichen tippt, hat
+                              // nichts unter „Flaschen“ eingetragen (R16, siehe
+                              // Zeilentext). Getrimmt wie in leseAnzahl.
+                              setzeText(zeilenId, { anzahl: roh, anzahlUnter: roh.trim() === '' ? null : sichtbar })
+                              verteile({ art: 'anzahlSetzen', zeilenId, anzahl: leseAnzahl(roh) })
+                            }}
+                          />
+                        </label>
+                        {istRot(schluessel('anzahl')) && (
+                          <Feldsatz id={`${satzId}-${schluessel('anzahl')}`}>{ANGABE_SATZ.anzahl}</Feldsatz>
+                        )}
+                      </div>
+
+                      {/* <Geldfeld>: Text hinein, Cent hinaus. Es haelt seinen
+                          Rohtext und schreibt beim Verlassen den geparsten Wert
+                          zurueck (aus „3,456“ wird sichtbar „3.456,00“).
+
+                          EIN LEERER PREIS ist fuer Geldfeld in Ordnung, fuer DIESE
+                          Maske heisst er „fehlt“. Die Marke geht deshalb ueber
+                          `ungueltig` und `beschriebenVon` hinein, und der Satz
+                          steht als Kind darunter. In `preisFehler` gehoert er
+                          nicht: Geldfeld loescht den beim Verlassen eines leeren
+                          Feldes. */}
+                      <Geldfeld
+                        beschriftung={preisBeschriftung(sichtbar)}
+                        enterKeyHint="next"
+                        wert={zeile.text.preis}
+                        fehler={zeile.text.preisFehler}
+                        ungueltig={istRot(schluessel('preis'))}
+                        beschriebenVon={marke(schluessel('preis'))['aria-describedby']}
+                        disabled={laeuft}
+                        onWert={(neu) => {
+                          if (neu !== zeile.text.preis) nimmZurueck(schluessel('preis'))
+                          // Getippt ist nur, was den Text aendert: Geldfeld ruft
+                          // onWert auch beim Verlassen auf, und ein blosses
+                          // Hindurchtabben unter „Flaschen“ ordnete sonst
+                          // einen Preis um, der unter einer anderen Einheit
+                          // entstanden ist (Re-Review N-1). Und wie bei der
+                          // Anzahl gehoert nur ein stehender Preis einer Einheit:
+                          // Wer ihn leert oder nur Leerzeichen tippt, nimmt den
+                          // Stempel mit (R16). Getrimmt wie in leseGeldfeld.
+                          setzeText(
+                            zeilenId,
+                            neu === zeile.text.preis
+                              ? { preis: neu }
+                              : { preis: neu, preisUnter: neu.trim() === '' ? null : sichtbar },
+                          )
+                          // Bei JEDEM Tastendruck geparst und nicht erst beim
+                          // Verlassen: Der Knopf soll aufgehen, sobald die Eingabe
+                          // stimmt, und nicht erst, wenn jemand aus dem Feld
+                          // herausklickt. Das Verlassen bleibt die Stelle, an der
+                          // Geldfeld normalisiert und seinen Satz setzt.
+                          verteile({ art: 'preisSetzen', zeilenId, preisCent: lesePreis(neu) })
+                        }}
+                        onFehler={(satz) => {
+                          setzeText(zeilenId, { preisFehler: satz })
+                        }}
+                      >
+                        {istRot(schluessel('preis')) && zeile.text.preisFehler === null && (
+                          <Feldsatz id={`${satzId}-${schluessel('preis')}`}>
+                            {unlesbar(zeile.text.preis) ? GELD_SATZ : ANGABE_SATZ.preis}
+                          </Feldsatz>
+                        )}
+                      </Geldfeld>
+
+                      {/* Spez 3.31: das Pfand der GANZEN Zeile, nicht je
+                          Kasten. Freiwillig: leer heisst „nicht eingetragen“,
+                          0 heisst „kein Pfand“.
+
+                          Spez 3.79: Ohne eigenen Wert zeigt das Feld das aus dem
+                          Getraenk gerechnete Pfand; der Satz darunter nennt die
+                          Herkunft. w-full max-w-xs: eine feste Breite, damit
+                          der Satz unter dem Feld umbricht, statt die Zeile breit
+                          zu ziehen. Ohne w-full richtete sich die Huelle in der
+                          Flex-Spalte nach dem Satz, und das Feld sprang, sobald
+                          er beim Tippen wechselte oder verschwand. */}
+                      <div className="w-full max-w-xs max-md:col-span-full">
+                        <Geldfeld
+                          beschriftung="Pfand für diese Zeile (freiwillig)"
+                          enterKeyHint="next"
+                          wert={zeile.pfand.feldtext}
+                          fehler={zeile.text.pfandFehler ?? (istRot(schluessel('pfand')) ? ANGABE_SATZ.pfand : null)}
+                          disabled={laeuft}
+                          erklaerung={pfandZeile}
+                          onWert={(neu) => {
+                            // Getippt ist nur, was den Text aendert, wie beim
+                            // Preis: Geldfeld ruft onWert auch beim Verlassen
+                            // auf, und ein blosses Hindurchtabben machte sonst
+                            // aus dem gerechneten Pfand ein getipptes. Es
+                            // rechnete dann nicht mehr mit, und die Zeile
+                            // zaehlte beim Kassenzettel als angefangen.
+                            if (neu === zeile.pfand.feldtext) return
+                            nimmZurueck(schluessel('pfand'))
+                            // Eine echte Aenderung schreibt beide Ablagen und
+                            // die Herkunft zusammen. Ein geleertes Feld ist
+                            // bewusst „nicht eingetragen“, kein Rueckweg zum
+                            // Getraenk; der ist der Knopf darunter.
+                            setzeText(zeilenId, { pfand: neu, pfandHerkunft: 'hand' })
+                            verteile({ art: 'pfandSetzen', zeilenId, pfandCent: lesePreis(neu) })
+                          }}
+                          onFehler={(satz) => {
+                            // Der Satz nennt auch den Ausweg: Das Feld ist freiwillig.
+                            setzeText(zeilenId, { pfandFehler: satz === null ? null : ANGABE_SATZ.pfand })
+                          }}
+                        >
+                          {/* Nur der Knopf steht eigens unter der Zeile: Er
+                              gehoert nicht in die Beschreibung des Feldes und
+                              verweist selbst auf seinen Satz darin. */}
+                          {zeile.pfand.abgleichCent !== null && (
+                            <div>
+                              <Knopf
+                                type="button"
+                                disabled={laeuft}
+                                aria-describedby={abgleichSatzId}
+                                onClick={() => {
+                                  // Zurueck zur Herkunft 'getraenk', samt
+                                  // Invariante: keine Werte in den Ablagen.
+                                  setzeText(zeilenId, { pfand: '', pfandFehler: null, pfandHerkunft: 'getraenk' })
+                                  verteile({ art: 'pfandSetzen', zeilenId, pfandCent: null })
+                                }}
+                              >
+                                Gerechneten Betrag nehmen
+                              </Knopf>
+                            </div>
+                          )}
+                        </Geldfeld>
+                      </div>
+
+                      {/* Spez 3.31: die Nummer des Geschaefts vom Kassenzettel.
+                          „Übernehmen“ traegt sie ein; hier laesst sie sich vor dem
+                          Speichern berichtigen, denn danach ist der Einkauf
+                          unveraenderlich. Mehrere mit Komma. */}
+                      <label className="flex flex-col gap-1 max-md:col-span-full">
+                        <span>Nummer vom Kassenzettel (freiwillig)</span>
                         <input
-                          // Ein Textfeld mit Ziffern-Tastatur aus demselben Grund
-                          // wie die Anzahl (Ruling R99): Ein Zahlenfeld machte aus
-                          // „2.“ als WERT die leere Zeichenkette.
                           type="text"
-                          inputMode="numeric"
                           autoComplete="off"
                           enterKeyHint="next"
-                          aria-invalid={zeile.luecke === 'packung'}
-                          aria-describedby={zeile.luecke === 'packung' ? sperrgrundId : undefined}
                           disabled={laeuft}
-                          className={`min-h-touch w-24 rounded-kachel border bg-flaeche px-3 text-right ${
-                            zeile.luecke === 'packung' ? 'border-gefahr' : 'border-rand'
-                          }`}
-                          value={zeile.text.packung}
+                          className="min-h-touch w-40 max-w-full rounded-kachel border border-rand bg-flaeche px-3"
+                          value={zeile.text.nummern}
                           onChange={(e) => {
-                            const roh = e.target.value
-                            setzeText(zeilenId, { packung: roh })
-                            verteile({
-                              art: 'einheitSetzen',
-                              zeilenId,
-                              einheit: { art: 'packung', groesse: leseAnzahl(roh) },
-                            })
+                            setzeText(zeilenId, { nummern: e.target.value })
                           }}
                         />
                       </label>
-                    )}
 
-                    <label className="flex flex-col gap-1">
-                      <span>{anzahlBeschriftung(sichtbar)}</span>
-                      <input
-                        // EIN TEXTFELD mit Ziffern-Tastatur (Ruling R99): Ein
-                        // Zahlenfeld machte aus einer Zwischeneingabe wie „2.“ als
-                        // WERT die leere Zeichenkette, waehrend im Feld weiter
-                        // „2.“ stand — hier waere das eine gesperrte Zeile ohne
-                        // erkennbaren Grund. Die Komponente Ganzzahlfeld benutzt
-                        // diese Maske nicht, aus demselben Grund wie die
-                        // Zaehlmaske: kein <form> und ein anderes Fehlermuster
-                        // (ein Sperrgrund am Knopf statt ein Satz je Feld).
-                        type="text"
-                        inputMode="numeric"
-                        // Zwanzig gleichartige Felder untereinander: Ohne dies
-                        // schlaege ein Browser in jedem davon Mengen aus frueheren
-                        // Lieferscheinen vor.
-                        autoComplete="off"
-                        enterKeyHint="next"
-                        aria-invalid={zeile.luecke === 'anzahl'}
-                        aria-describedby={zeile.luecke === 'anzahl' ? sperrgrundId : undefined}
+                      <Knopf
+                        type="button"
+                        // Ein Name mit Nummer, sonst heissen zwanzig Knoepfe gleich.
+                        aria-label={`Position ${String(nummer + 1)} entfernen`}
+                        // Die letzte Zeile bleibt stehen (positionenReducer): Ein
+                        // Formular ohne Eingabefeld ist eine leere Flaeche. Der
+                        // Knopf verschwindet dann, statt folgenlos zu klicken.
+                        hidden={!mehrere}
+                        className="max-md:col-span-full max-md:justify-self-start"
                         disabled={laeuft}
-                        className={`min-h-touch w-24 rounded-kachel border bg-flaeche px-3 text-right ${
-                          zeile.luecke === 'anzahl' ? 'border-gefahr' : 'border-rand'
-                        }`}
-                        value={zeile.text.anzahl}
-                        onChange={(e) => {
-                          const roh = e.target.value
-                          // Nur eine stehende Zahl gehoert einer Einheit: Wer
-                          // die Anzahl leert oder nur Leerzeichen tippt, hat
-                          // nichts unter „Flaschen“ eingetragen (R16, siehe
-                          // Zeilentext). Getrimmt wie in leseAnzahl.
-                          setzeText(zeilenId, { anzahl: roh, anzahlUnter: roh.trim() === '' ? null : sichtbar })
-                          verteile({ art: 'anzahlSetzen', zeilenId, anzahl: leseAnzahl(roh) })
-                        }}
-                      />
-                    </label>
-
-                    {/* <Geldfeld>: Text hinein, Cent hinaus. Es haelt seinen
-                        Rohtext und schreibt beim Verlassen den geparsten Wert
-                        zurueck (aus „3,456“ wird sichtbar „3.456,00“).
-
-                        DIE ZEILENMARKE GEHT UEBER `ungueltig` UND
-                        `beschriebenVon` HINEIN, und ohne die beiden fehlte sie
-                        hier: Ein LEERES Preisfeld ist fuer Geldfeld in Ordnung
-                        (`leseGeldfeld('')` ist `{ ok: true, cent: null }`,
-                        `verlassen()` ruft also `onFehler(null)`), fuer DIESE
-                        Maske heisst es aber „Zeile unfertig“. Ohne die Marke
-                        stuende der Sperrgrund am Knopf und die schuldige Zeile
-                        waere nicht auffindbar — bei vierzig Positionen haette
-                        eine Verwalterin am Screenreader vierzig Preisfelder
-                        abzuhoeren. Geldfeld verODERt die Marke mit seinem
-                        eigenen Fehlersatz; der gewinnt beim Verweis, weil er
-                        der genauere ist. */}
-                    <Geldfeld
-                      beschriftung={preisBeschriftung(sichtbar)}
-                      enterKeyHint="next"
-                      wert={zeile.text.preis}
-                      fehler={zeile.text.preisFehler}
-                      ungueltig={zeile.luecke === 'preis'}
-                      beschriebenVon={zeile.luecke === 'preis' ? sperrgrundId : undefined}
-                      disabled={laeuft}
-                      onWert={(neu) => {
-                        // Getippt ist nur, was den Text aendert: Geldfeld ruft
-                        // onWert auch beim Verlassen auf, und ein blosses
-                        // Hindurchtabben unter „Flaschen“ ordnete sonst
-                        // einen Preis um, der unter einer anderen Einheit
-                        // entstanden ist (Re-Review N-1). Und wie bei der
-                        // Anzahl gehoert nur ein stehender Preis einer Einheit:
-                        // Wer ihn leert oder nur Leerzeichen tippt, nimmt den
-                        // Stempel mit (R16). Getrimmt wie in leseGeldfeld.
-                        setzeText(
-                          zeilenId,
-                          neu === zeile.text.preis
-                            ? { preis: neu }
-                            : { preis: neu, preisUnter: neu.trim() === '' ? null : sichtbar },
-                        )
-                        // Bei JEDEM Tastendruck geparst und nicht erst beim
-                        // Verlassen: Der Knopf soll aufgehen, sobald die Eingabe
-                        // stimmt, und nicht erst, wenn jemand aus dem Feld
-                        // herausklickt. Das Verlassen bleibt die Stelle, an der
-                        // Geldfeld normalisiert und seinen Satz setzt.
-                        verteile({ art: 'preisSetzen', zeilenId, preisCent: lesePreis(neu) })
-                      }}
-                      onFehler={(satz) => {
-                        setzeText(zeilenId, { preisFehler: satz })
-                      }}
-                    />
-
-                    {/* Spez 3.31: das Pfand der GANZEN Zeile, nicht je
-                        Kasten. Freiwillig: leer heisst „nicht eingetragen“,
-                        0 heisst „kein Pfand“.
-
-                        Spez 3.79: Ohne eigenen Wert zeigt das Feld das aus dem
-                        Getraenk gerechnete Pfand; der Satz darunter nennt die
-                        Herkunft. w-full max-w-xs: eine feste Breite, damit
-                        der Satz unter dem Feld umbricht, statt die Zeile breit
-                        zu ziehen. Ohne w-full richtete sich die Huelle in der
-                        Flex-Spalte nach dem Satz, und das Feld sprang, sobald
-                        er beim Tippen wechselte oder verschwand. */}
-                    <div className="w-full max-w-xs">
-                      <Geldfeld
-                        beschriftung="Pfand für diese Zeile (freiwillig)"
-                        enterKeyHint="next"
-                        wert={zeile.pfand.feldtext}
-                        fehler={zeile.text.pfandFehler}
-                        disabled={laeuft}
-                        erklaerung={pfandZeile}
-                        onWert={(neu) => {
-                          // Getippt ist nur, was den Text aendert, wie beim
-                          // Preis: Geldfeld ruft onWert auch beim Verlassen
-                          // auf, und ein blosses Hindurchtabben machte sonst
-                          // aus dem gerechneten Pfand ein getipptes. Es
-                          // rechnete dann nicht mehr mit, und die Zeile
-                          // zaehlte beim Kassenzettel als angefangen.
-                          if (neu === zeile.pfand.feldtext) return
-                          // Eine echte Aenderung schreibt beide Ablagen und
-                          // die Herkunft zusammen. Ein geleertes Feld ist
-                          // bewusst „nicht eingetragen“, kein Rueckweg zum
-                          // Getraenk; der ist der Knopf darunter.
-                          setzeText(zeilenId, { pfand: neu, pfandHerkunft: 'hand' })
-                          verteile({ art: 'pfandSetzen', zeilenId, pfandCent: lesePreis(neu) })
-                        }}
-                        onFehler={(satz) => {
-                          setzeText(zeilenId, { pfandFehler: satz })
+                        symbol="loeschen"
+                        onClick={() => {
+                          if (traegtEingaben(zeile.position, zeile.text)) {
+                            setEntfernenFrage({ zeilenId, nummer: nummer + 1 })
+                            return
+                          }
+                          verteile({ art: 'entfernen', zeilenId })
                         }}
                       >
-                        {/* Nur der Knopf steht eigens unter der Zeile: Er
-                            gehoert nicht in die Beschreibung des Feldes und
-                            verweist selbst auf seinen Satz darin. */}
-                        {zeile.pfand.abgleichCent !== null && (
-                          <div>
-                            <Knopf
-                              type="button"
-                              disabled={laeuft}
-                              aria-describedby={abgleichSatzId}
-                              onClick={() => {
-                                // Zurueck zur Herkunft 'getraenk', samt
-                                // Invariante: keine Werte in den Ablagen.
-                                setzeText(zeilenId, { pfand: '', pfandFehler: null, pfandHerkunft: 'getraenk' })
-                                verteile({ art: 'pfandSetzen', zeilenId, pfandCent: null })
-                              }}
-                            >
-                              Gerechneten Betrag nehmen
-                            </Knopf>
-                          </div>
-                        )}
-                      </Geldfeld>
+                        Entfernen
+                      </Knopf>
                     </div>
-
-                    {/* Spez 3.31: die Nummer des Geschaefts vom Kassenzettel.
-                        „Übernehmen“ traegt sie ein; hier laesst sie sich vor dem
-                        Speichern berichtigen, denn danach ist der Einkauf
-                        unveraenderlich. Mehrere mit Komma. */}
-                    <label className="flex flex-col gap-1">
-                      <span>Nummer vom Kassenzettel (freiwillig)</span>
-                      <input
-                        type="text"
-                        autoComplete="off"
-                        enterKeyHint="next"
-                        disabled={laeuft}
-                        className="min-h-touch w-40 rounded-kachel border border-rand bg-flaeche px-3"
-                        value={zeile.text.nummern}
-                        onChange={(e) => {
-                          setzeText(zeilenId, { nummern: e.target.value })
-                        }}
-                      />
-                    </label>
-
-                    <Knopf
-                      type="button"
-                      // Ein Name mit Nummer, sonst heissen zwanzig Knoepfe gleich.
-                      aria-label={`Position ${String(nummer + 1)} entfernen`}
-                      // Die letzte Zeile bleibt stehen (positionenReducer): Ein
-                      // Formular ohne Eingabefeld ist eine leere Flaeche. Der
-                      // Knopf verschwindet dann, statt folgenlos zu klicken.
-                      hidden={zeilen.length <= 1}
-                      disabled={laeuft}
-                      symbol="loeschen"
-                      onClick={() => {
-                        if (traegtEingaben(zeile.position, zeile.text)) {
-                          setEntfernenFrage({ zeilenId, nummer: nummer + 1 })
-                          return
-                        }
-                        verteile({ art: 'entfernen', zeilenId })
-                      }}
-                    >
-                      Entfernen
-                    </Knopf>
                   </div>
                   {/* Live, damit die Stueckzahl nach dem Tippen der Anzahl
                       auch ohne Blick auf den Bildschirm ankommt. */}
                   {vorschau !== '' && (
-                    <p aria-live="polite" className="mt-2 text-sm text-text-schwach">
+                    <p aria-live="polite" className={`mt-2 text-sm text-text-schwach ${zu ? 'max-md:hidden' : ''}`}>
                       {vorschau}
                     </p>
                   )}
@@ -1594,7 +1830,9 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                 disabled={laeuft}
                 symbol="neu"
                 onClick={() => {
+                  klappeFertigeEin()
                   verteile({ art: 'hinzufuegen' })
+                  setFokus({ ziel: 'neuePosition' })
                 }}
               >
                 Position hinzufügen
@@ -1623,11 +1861,14 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
                 beschriftung="Leergut zurück (freiwillig)"
                 enterKeyHint="done"
                 wert={leergutText}
-                fehler={leergutFehler}
+                fehler={leergutFehler ?? (istRot('leergut') ? ANGABE_SATZ.leergut : null)}
                 disabled={laeuft}
                 erklaerung={leergutHinweis ? SATZ_LEERGUT_NULL : undefined}
-                onWert={setLeergutText}
-                onFehler={setLeergutFehler}
+                onWert={(neu) => {
+                  if (neu !== leergutText) nimmZurueck('leergut')
+                  setLeergutText(neu)
+                }}
+                onFehler={(satz) => setLeergutFehler(satz === null ? null : ANGABE_SATZ.leergut)}
               />
             </div>
 
@@ -1656,32 +1897,37 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
             {/* Spez 3.79: woher das Geld kam, Pflicht und ohne Vorwahl (wie
                 „bitte wählen“ beim Geschaeft: Eine Vorwahl buchte still auf
                 die falsche Quelle, und der Einkauf ist unveraenderlich). Nach
-                Leergut und Summe, direkt vor dem Knopf. Ohne Wahl verweist
-                die Gruppe auf den Sperrgrund (Praezedenz Abschluss.tsx,
-                „Wofür?“), bei „Kasse“ auf den Hinweis zur Buchung. Radios
-                sind nicht textartig, die Eingabetaste springt nicht hierher. */}
+                Leergut und Summe, direkt vor dem Knopf. Bei „Kasse“ verweist
+                die Gruppe auf den Hinweis zur Buchung. Fehlt die Wahl beim
+                Speichern, bekommt der erste Punkt den Fokus und verweist
+                selbst auf den Satz; an der Gruppe laese ihn nicht jeder
+                Screenreader vor. Radios sind nicht textartig, die
+                Eingabetaste springt nicht hierher. */}
             <fieldset
-              className="flex flex-col"
-              aria-describedby={
-                bezahltAus === null ? sperrgrundId : bezahltAus === 'kasse' ? kasseHinweisId : undefined
-              }
+              className="flex min-w-0 flex-col"
+              aria-describedby={bezahltAus === 'kasse' ? kasseHinweisId : undefined}
             >
-              <legend>Bezahlt aus</legend>
-              {(['kasse', 'tresor'] as const).map((quelle) => (
-                <label key={quelle} className="flex min-h-touch items-center gap-2">
-                  <input
-                    type="radio"
-                    name="bezahlt-aus"
-                    value={quelle}
-                    checked={bezahltAus === quelle}
-                    disabled={laeuft}
-                    onChange={() => {
-                      setBezahltAus(quelle)
-                    }}
-                  />
-                  {BEZAHLQUELLE_NAME[quelle]}
-                </label>
-              ))}
+              <legend className="max-md:mb-1">Bezahlt aus</legend>
+              <div className={WAHLREIHE}>
+                {(['kasse', 'tresor'] as const).map((quelle, stelle) => (
+                  <label key={quelle} className={`${WAHLFLAECHE} ${istRot('bezahltAus') ? 'max-md:border-gefahr' : 'max-md:border-rand'}`}>
+                    <input
+                      type="radio"
+                      name="bezahlt-aus"
+                      value={quelle}
+                      data-offen={(istRot('bezahltAus') && stelle === 0) || undefined}
+                      aria-describedby={istRot('bezahltAus') ? `${satzId}-bezahltAus` : undefined}
+                      checked={bezahltAus === quelle}
+                      disabled={laeuft}
+                      onChange={() => {
+                        setBezahltAus(quelle)
+                      }}
+                    />
+                    {BEZAHLQUELLE_NAME[quelle]}
+                  </label>
+                ))}
+              </div>
+              {istRot('bezahltAus') && <Feldsatz id={`${satzId}-bezahltAus`}>{ANGABE_SATZ.bezahltAus}</Feldsatz>}
               {bezahltAus === 'kasse' && (
                 <p id={kasseHinweisId} className="text-sm text-text-schwach">
                   {geldHeraus ? SATZ_KASSE_HERAUS : SATZ_KASSE}
@@ -1703,44 +1949,24 @@ export function EinkaufNeu({ client }: { client: Kassenclient }) {
               <Knopf
                 type="button"
                 betonung="haupt"
-                // GESPERRT, ABER NICHT `disabled` (Ruling R84): Der Knopf ist
-                // nach JEDEM erfolgreichen Buchen gesperrt — die geleerte Liste
-                // traegt wieder eine leere Zeile. Mit `disabled` naehme der
-                // Browser ihm im selben Zug den Fokus (Focus-Fixup) und truege
-                // ihn aus der Tabreihenfolge aus: Wer mit der Tastatur erfasst,
-                // staende nach jedem Beleg wieder am Seitenanfang. aria-disabled
-                // sagt denselben Zustand an und laesst ihn fokussierbar;
-                // gesperrt wird er durch die Wache in buchen().
-                //
-                // Zwei Attribute und nicht eines, weil es zwei Auskuenfte sind:
-                // aria-disabled heisst „hier fehlt noch etwas“ (der Sperrgrund
-                // daneben nennt es), aria-busy heisst „es laeuft gerade“.
-                // `|| undefined` bei beiden, damit nicht dauerhaft
-                // aria-…="false" im Baum der Barrierefreiheit steht.
-                aria-disabled={gesperrt || undefined}
+                // IMMER ANTIPPBAR (Spez 3.97): Mit offenen Angaben speichert der
+                // Tipp nichts, er zeigt sie (siehe buchen). Waehrend des
+                // Speicherns aria-busy statt `disabled` (Ruling R84), sonst
+                // naehme der Browser dem Knopf den Fokus. `|| undefined`,
+                // damit nicht dauerhaft aria-busy="false" dasteht.
                 aria-busy={laeuft || undefined}
-                aria-describedby={gesperrt ? sperrgrundId : undefined}
+                aria-describedby={offene.length > 0 ? offenId : undefined}
                 symbol="speichern"
                 onClick={() => void buchen()}
               >
                 Einkauf speichern
               </Knopf>
 
-              {/* KEIN Hinweis-Kasten: Der Satz gehoert neben seinen Knopf und
-                  nicht in einen Rahmen weiter oben.
-
-                  role="status" und NICHT "alert" (Ruling R40): Dieser Satz
-                  entsteht nicht erst durch eine Handlung, die sonst stumm
-                  endete — er steht schon im Ruhezustand da, und ein alert wuerde
-                  beim blossen Oeffnen der Maske vorgelesen. Das entwertete
-                  genau die Meldungen, auf die es ankommt. Den Screenreader
-                  erreicht der Grund trotzdem, und zwar ueber die FELDER und
-                  ueber den Knopf: Das Feld mit der Luecke (Getraenk, Flaschen
-                  je Packung, Anzahl oder Preis) und der Knopf zeigen mit
-                  aria-describedby hierher und sind fokussierbar. */}
-              {gesperrt && (
-                <p id={sperrgrundId} role="status" className="text-sm text-text-schwach">
-                  {gruende.join(' ')}
+              {/* Keine Live-Region: Die Zahl wuerde sonst nach jedem
+                  ausgefuellten Feld vorgelesen. Der Knopf verweist auf sie. */}
+              {offene.length > 0 && (
+                <p id={offenId} className="text-sm text-text-schwach">
+                  {offenSatz(offene.length)}
                 </p>
               )}
             </div>

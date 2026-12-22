@@ -797,7 +797,8 @@ export const HILFE = {
         <li>
           Fehlendes mit „Position hinzufügen“ ergänzen und bei „Bezahlt aus“
           „Kasse“ oder „Tresor“ wählen. Gespeichert wird erst mit „Einkauf
-          speichern“.
+          speichern“; fehlt noch etwas, werden die Felder rot. Am Handy sind
+          fertige Positionen eingeklappt, ein Tipp öffnet sie.
         </li>
         <li>
           Bei „Kasse“ das Geld auch unter „Geld ein- oder austragen“ als „Geld
@@ -808,7 +809,7 @@ export const HILFE = {
     beispiel: (
       <p>
         Bier vom Getränkehaus: „Scannen“, die Zeile Bier zuordnen, „Merken“
-        anhaken, „Übernehmen“. Unter der Position steht bei 3 Kästen oder Kartons zu 20 Flaschen, dass
+        anhaken, „Übernehmen“. An der Position steht bei 3 Kästen oder Kartons zu 20 Flaschen, dass
         60 Stück in den Bestand kommen. Dann bei „Bezahlt aus“ „Tresor“ wählen
         und „Einkauf speichern“; beim nächsten Kassenzettel vom Getränkehaus ist
         Bier schon zugeordnet.

@@ -50,6 +50,7 @@ export function Dateiknopf({
   accept,
   disabled = false,
   kamera = false,
+  hauptAmTelefon = false,
   onDatei,
   onNichtGeoeffnet,
   onAngetippt,
@@ -59,6 +60,8 @@ export function Dateiknopf({
   accept: string
   disabled?: boolean
   kamera?: boolean
+  /** Unter 48rem in der Hauptfarbe (Spez 3.97), darueber wie sonst. */
+  hauptAmTelefon?: boolean
   onDatei: (datei: File) => void
   onNichtGeoeffnet?: () => void
   onAngetippt?: () => void
@@ -123,9 +126,10 @@ export function Dateiknopf({
     <label
       className={
         'inline-flex min-h-touch cursor-pointer items-center justify-center gap-2 rounded-kachel ' +
-        'border border-rand bg-flaeche px-4 font-medium text-text ' +
+        'border border-rand bg-flaeche px-4 font-medium text-text max-md:px-2 ' +
         'has-disabled:cursor-not-allowed has-disabled:opacity-50 ' +
-        'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primaer'
+        'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primaer' +
+        (hauptAmTelefon ? ' max-md:border-primaer max-md:bg-primaer max-md:text-primaer-text' : '')
       }
     >
       {symbol !== undefined && <Handlungssymbol name={symbol} />}
