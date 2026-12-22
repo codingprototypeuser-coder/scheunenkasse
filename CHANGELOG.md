@@ -2,6 +2,16 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.15.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.14.0...v1.15.0) (2026-12-22)
+
+### Neu
+
+* **umsaetze:** show the total first and bars per drink on phones ([faa75d9](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/faa75d96ecbc59f4bf892eff53c29d302aab6c13))
+
+### Behoben
+
+* **umsaetze:** keep names readable beside partial profits and close review findings ([e0b1098](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/e0b109860379b3229784c1ccbc877f79644fe61a))
+
 ## [1.14.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.13.0...v1.14.0) (2026-12-22)
 
 ### Neu

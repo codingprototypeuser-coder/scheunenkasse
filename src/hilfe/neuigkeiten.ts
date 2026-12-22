@@ -35,12 +35,17 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Unter „Umsätze“ steht die Gesamtsumme jetzt ganz oben.",
-    "Am Handy zeigen Balken, welches Getränk am meisten eingebracht hat.",
-    "Ein Tipp zeigt die Umsätze des ganzen Vormonats."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.15.0",
+      "datum": "2026-12-22",
+      "punkte": [
+        "Unter „Umsätze“ steht die Gesamtsumme jetzt ganz oben.",
+        "Am Handy zeigen Balken, welches Getränk am meisten eingebracht hat.",
+        "Ein Tipp zeigt die Umsätze des ganzen Vormonats."
+      ]
+    },
     {
       "version": "1.14.0",
       "datum": "2026-12-22",
