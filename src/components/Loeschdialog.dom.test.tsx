@@ -119,6 +119,24 @@ describe('Loeschdialog', () => {
     expect(document.activeElement).toBe(feld)
   })
 
+  it('verliert den Fokus nicht, wenn der Eintrag erst beim Loeschen gesperrt wird (Spez 3.104)', () => {
+    const teil = {
+      offen: true,
+      titel: 'Einkauf löschen?',
+      laedt: false,
+      ladefehler: null,
+      laeuft: false,
+      fehler: null,
+      beiErneutLaden: vi.fn(),
+      beiLoeschen: vi.fn(),
+      beiSchliessen: vi.fn(),
+    }
+    const { rerender } = render(<MitBegruendung {...teil} uebersicht={uebersicht()} />)
+    screen.getByRole('button', { name: 'Endgültig löschen' }).focus()
+    rerender(<MitBegruendung {...teil} uebersicht={uebersicht({ loeschbar: false })} />)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Schließen' }))
+  })
+
   it('nennt Warenwert und Zahlquelle getrennt (Spez 3.104)', () => {
     zeige({ uebersicht: uebersicht({ bezahltAus: 'tresor', betragCent: 1234 }) })
     expect(screen.getByText(/^Warenwert:/).textContent?.replace(/\s/g, ' ')).toBe('Warenwert: 12,34 €')

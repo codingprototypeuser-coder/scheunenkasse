@@ -290,10 +290,13 @@ export function Loeschdialog({
   // klappte am Telefon ungefragt die Tastatur auf.
   const inhaltRef = useRef<HTMLDivElement>(null)
   const zustand = uebersicht !== null && ladefehler === null ? 'uebersicht' : laedt ? 'laedt' : 'fehler'
+  // Auch loeschbar: Wird der Eintrag erst beim Loeschen gesperrt (SK161),
+  // verschwindet der gerade getippte Knopf bei gleichem Zustand.
+  const loeschbar = uebersicht?.loeschbar
   useEffect(() => {
     if (!offen || document.activeElement !== document.body) return
     inhaltRef.current?.querySelector('button')?.focus({ preventScroll: true })
-  }, [offen, zustand])
+  }, [offen, zustand, loeschbar])
 
   if (!offen) return null
 
