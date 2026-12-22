@@ -19,6 +19,7 @@ import type { ReactNode } from 'react'
  *   der Hintergrund bis an den Rand deckt; die Knoepfe stehen dabei, wo sie vorher standen.
  * - `-mb-6 pb-6`: Am Ende des Scrollwegs fuellt die Leiste das untere
  *   Padding selbst, statt einen Streifen Inhalt darunter stehen zu lassen.
+ * - `in-data-leiste-frei:static`: Fehlt die Hoehe, klebt sie nicht (Dialog).
  * - `quer:`: Am Telefon quer ist die Hoehe knapp, die Leiste wird flacher.
  * - `bg-flaeche`: der Grund des Dialogs; sonst schiene der darunter
  *   scrollende Inhalt durch.
@@ -30,7 +31,7 @@ export function DialogKnoepfe({ children }: { children: ReactNode }) {
   return (
     <div
       data-dialog-knoepfe=""
-      className="sticky -bottom-6 -mx-[min(1.5rem,7.5vw)] -mb-6 border-t border-rand bg-flaeche px-[min(1.5rem,7.5vw)] pt-4 pb-6 quer:pt-2 quer:pb-3"
+      className="sticky in-data-leiste-frei:static -bottom-6 -mx-[min(1.5rem,7.5vw)] -mb-6 border-t border-rand bg-flaeche px-[min(1.5rem,7.5vw)] pt-4 pb-6 quer:pt-2 quer:pb-3"
     >
       {children}
     </div>

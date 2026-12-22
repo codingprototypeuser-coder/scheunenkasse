@@ -476,7 +476,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
               <th scope="col" role="columnheader" className="py-2">
                 Bezeichnung
               </th>
-              <th scope="col" role="columnheader" className="py-2">
+              <th scope="col" role="columnheader" className="zahl py-2">
                 Sortierung
               </th>
               <th scope="col" role="columnheader" className="py-2">
@@ -491,7 +491,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
             {zustand.daten.map((k) => (
               <tr role="row" key={k.id} data-offen={offen.has(k.id)} className="border-b border-rand">
                 <td role="cell" data-label="Bezeichnung" className="py-2">{k.bezeichnung}</td>
-                <td role="cell" data-label="Sortierung" className="unter benannt py-2">{k.sortierung}</td>
+                <td role="cell" data-label="Sortierung" className="zahl unter benannt py-2">{k.sortierung}</td>
                 <td role="cell" id={`gruppe-${k.id}-aktiv`} data-label="Aktiv" className={`${k.aktiv ? 'mehr' : 'unter benannt'} py-2`}>{k.aktiv ? 'Ja' : 'Nein'}</td>
                 <td role="cell" id={`gruppe-${k.id}-aktionen`} data-label="Aktionen" className="py-2">
                   <Zeilenschalter

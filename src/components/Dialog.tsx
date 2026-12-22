@@ -252,17 +252,37 @@ export function Dialog({
     const element: HTMLDialogElement = dialogRef.current
     const sicht: VisualViewport = ausschnitt
     let letzteHoehe = sicht.height
+    const leiste = element.querySelector<HTMLElement>('[data-dialog-knoepfe]')
+
+    /**
+     * Bleibt ueber der Leiste kein Platz fuer ein Feld samt Beschriftung
+     * (5.5rem), klebt sie nicht mehr, sondern steht am Ende des Formulars:
+     * bei 200 % Schrift oder am Telefon quer mit offener Tastatur deckte sie
+     * sonst das Feld zu, in das jemand gerade tippt (Spez 3.105).
+     */
+    function pruefeLeiste() {
+      // Hoehe 0 heisst: kein Layout (jsdom), dann gibt es nichts zu entscheiden.
+      if (leiste === null || element.clientHeight === 0) return
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+      const frei = element.clientHeight - leiste.offsetHeight < 5.5 * rem
+      if (frei === element.hasAttribute('data-leiste-frei')) return
+      element.toggleAttribute('data-leiste-frei', frei)
+      const fokus = document.activeElement
+      if (fokus !== null && element.contains(fokus)) feldZeigen(fokus)
+    }
 
     function feldZeigen(feld: Element) {
       if (
         !(
           feld instanceof HTMLInputElement ||
           feld instanceof HTMLTextAreaElement ||
-          feld instanceof HTMLSelectElement
+          feld instanceof HTMLSelectElement ||
+          (feld.matches(':focus-visible') && feld.closest('[data-dialog-knoepfe]') === null)
         )
       ) {
-        // Knoepfe nicht: Ein Tipp auf einen Umschalter soll den Dialog nicht
-        // verschieben.
+        // Knoepfe nur bei Tastaturbedienung (Tab): „Loeschen“ lag sonst mit
+        // Fokus unsichtbar hinter der Leiste. Ein Tipp auf einen Umschalter
+        // soll den Dialog dagegen nicht verschieben.
         return
       }
       // Die klebende Knopfreihe verdeckt den unteren Rand des Scrollbereichs.
@@ -274,13 +294,13 @@ export function Dialog({
       // ohne `behavior: 'smooth'` rollt synchron und liest scroll-padding
       // dabei. Danach geht es wieder weg, damit kein style-Attribut stehen
       // bleibt, wenn die Tastatur laengst zu ist (Review 01.12.2026).
-      const leiste = element.querySelector<HTMLElement>('[data-dialog-knoepfe]')
-      if (leiste !== null) {
+      const klebt = leiste !== null && !element.hasAttribute('data-leiste-frei')
+      if (klebt) {
         element.style.scrollPaddingBottom = `${leiste.offsetHeight + AUSSCHNITT_ABSTAND_PX}px`
       }
       // 'nearest': Ein Feld, das schon ganz zu sehen ist, bleibt stehen.
       feld.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-      if (leiste !== null) {
+      if (klebt) {
         element.style.removeProperty('scroll-padding-bottom')
         if (element.style.length === 0) element.removeAttribute('style')
       }
@@ -312,6 +332,7 @@ export function Dialog({
 
     function beiGroesse() {
       anpassen()
+      pruefeLeiste()
       // Nur wenn sich die HOEHE geaendert hat (Tastatur auf, zu, anders hoch),
       // nicht bei jedem Melden: Kein Springen, waehrend jemand tippt.
       if (sicht.height === letzteHoehe) return
@@ -327,10 +348,17 @@ export function Dialog({
     // Steht die Tastatur schon offen, wenn der Dialog aufgeht, gilt das
     // sofort und nicht erst beim naechsten Melden.
     anpassen()
+    pruefeLeiste()
+    // Die Leiste waechst auch beim Tippen, wenn „Rueckgeld“ dazukommt. jsdom
+    // kennt keinen ResizeObserver.
+    const waechter = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(pruefeLeiste)
+    if (leiste !== null) waechter?.observe(leiste)
     sicht.addEventListener('resize', beiGroesse)
     sicht.addEventListener('scroll', anpassen)
     element.addEventListener('focusin', beiFokus)
     return () => {
+      waechter?.disconnect()
+      element.removeAttribute('data-leiste-frei')
       sicht.removeEventListener('resize', beiGroesse)
       sicht.removeEventListener('scroll', anpassen)
       element.removeEventListener('focusin', beiFokus)

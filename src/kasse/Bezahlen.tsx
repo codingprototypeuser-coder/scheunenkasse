@@ -273,43 +273,47 @@ export function Bezahlen({
 
         {/* Rueckgeld und „Es fehlen“ stehen bei den Knoepfen (3.94): Die Reihe
             klebt am unteren Dialogrand, das Rueckgeld bleibt also auch bei
-            offener Tastatur und quer im Bild. */}
+            offener Tastatur und quer im Bild. Quer in EINER Zeile mit den
+            Knoepfen, sonst deckte die hoehere Leiste „Gegeben“ wieder zu
+            (Spez 3.105). */}
         <DialogKnoepfe>
-          {rueckgeld !== null && (
-            <p className="mb-3 flex items-baseline justify-between text-bon font-semibold">
-              Rückgeld{' '}
-              <span className="text-[2.5rem] leading-none font-bold">
-                <Betrag cent={rueckgeld} />
-              </span>
-            </p>
-          )}
+          <div className="quer:flex quer:items-center quer:gap-4">
+            {rueckgeld !== null && (
+              <p className="mb-3 flex items-baseline justify-between text-bon font-semibold quer:mb-0 quer:shrink-0 quer:gap-2">
+                Rückgeld{' '}
+                <span className="text-[2.5rem] leading-none font-bold quer:text-[1.75rem]">
+                  <Betrag cent={rueckgeld} />
+                </span>
+              </p>
+            )}
 
-          {fehltCent > 0 && (
-            <p id={sperrgrundId} role="status" className="mb-3 text-bon text-gefahr">
-              Es fehlen <Betrag cent={fehltCent} />
-            </p>
-          )}
+            {fehltCent > 0 && (
+              <p id={sperrgrundId} role="status" className="mb-3 text-bon text-gefahr quer:mb-0 quer:shrink-0">
+                Es fehlen <Betrag cent={fehltCent} />
+              </p>
+            )}
 
-          {/* Zwei gleiche Rasterspalten wie an jedem Knopfpaar der Kasse
-              (Begruendung am ersten Paar in Bonbereich.tsx). */}
-          <div className="grid grid-cols-paar gap-2">
-            {/* disabled hier ist die eine Ausnahme unter src/kasse/: „Zurueck“
-                traegt nach seiner Handlung keinen Fokus, der Dialog gibt ihn an
-                „Kassieren“ zurueck (R14) — wie „Abbrechen“ in den Verwaltermasken. */}
-            <Knopf type="button" symbol="zurueck" disabled={laeuft} className="min-h-touch-kasse" onClick={onZurueck}>
-              Zurück
-            </Knopf>
-            <Knopf
-              ref={buchenRef}
-              type="submit"
-              betonung="haupt"
-              aria-busy={laeuft || undefined}
-              aria-disabled={buchenGesperrt || undefined}
-              aria-describedby={fehltCent > 0 ? sperrgrundId : undefined}
-              className="min-h-touch-kasse"
-            >
-              Buchen
-            </Knopf>
+            {/* Zwei gleiche Rasterspalten wie an jedem Knopfpaar der Kasse
+                (Begruendung am ersten Paar in Bonbereich.tsx). */}
+            <div className="grid grid-cols-paar gap-2 quer:min-w-0 quer:flex-1">
+              {/* disabled hier ist die eine Ausnahme unter src/kasse/: „Zurueck“
+                  traegt nach seiner Handlung keinen Fokus, der Dialog gibt ihn an
+                  „Kassieren“ zurueck (R14) — wie „Abbrechen“ in den Verwaltermasken. */}
+              <Knopf type="button" symbol="zurueck" disabled={laeuft} className="min-h-touch-kasse" onClick={onZurueck}>
+                Zurück
+              </Knopf>
+              <Knopf
+                ref={buchenRef}
+                type="submit"
+                betonung="haupt"
+                aria-busy={laeuft || undefined}
+                aria-disabled={buchenGesperrt || undefined}
+                aria-describedby={fehltCent > 0 ? sperrgrundId : undefined}
+                className="min-h-touch-kasse"
+              >
+                Buchen
+              </Knopf>
+            </div>
           </div>
         </DialogKnoepfe>
       </form>

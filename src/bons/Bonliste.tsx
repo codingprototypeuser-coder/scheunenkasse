@@ -102,7 +102,7 @@ export function Bonliste({
               <td role="cell" data-label="Nummer" className="py-2 md:whitespace-nowrap">
                 {zeile.nummer}/{zeile.jahr}
               </td>
-              <td role="cell" data-label="Zeit" className="unter py-2 md:whitespace-nowrap">
+              <td role="cell" data-label="Zeit" className="unter py-2 lg:whitespace-nowrap">
                 {/* formatiereZeitpunkt und nichts sonst: Die Liste laeuft ueber
                     Mitternacht und die Suche ueber Jahresgrenzen; ein
                     toLocaleString() verliesse still die Zeitzonenregel. */}

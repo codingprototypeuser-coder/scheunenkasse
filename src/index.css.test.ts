@@ -110,6 +110,8 @@ describe('Fokusrahmen, Bindestrich und Zahlenspalten (index.css)', () => {
   it('stellt ein Knopfpaar untereinander, sobald eine Spalte unter 7rem faellt', () => {
     const paar = css.match(/@utility grid-cols-paar \{([^}]*)\}/)?.[1] ?? ''
     expect(paar).toContain('repeat(auto-fill, minmax(min(100%, max(7rem, calc(50% - 0.25rem))), 1fr))')
+    // Ohne die Breite stapelt ein Dialog ohne feste Breite immer.
+    for (const zeile of ['width: 18rem;', 'min-width: 100%;', 'max-width: 100%;']) expect(paar).toContain(zeile)
   })
 
   it('stellt Zahlen in Listen erst ab 48rem rechtsbuendig, auf Drucktabellen immer', () => {

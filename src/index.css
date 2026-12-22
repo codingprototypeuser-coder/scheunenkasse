@@ -231,9 +231,18 @@
  * Spalte schmaler als 7rem, stehen die Knoepfe untereinander: Bei 200 %
  * Schrift lief „Speichern“ sonst aus seinem Knopf heraus. auto-fill und nicht
  * auto-fit, damit ein einzelner Knopf seine halbe Breite behaelt.
+ *
+ * Die drei Breiten: Ein Dialog ohne feste Breite richtet sich nach seinem
+ * Inhalt, und dabei zaehlt auto-fill nur EINE Spalte; „Abbrechen“ stand dann
+ * schon bei normaler Schrift ueber „Speichern“ (gemessen in Chromium und
+ * WebKit). 18rem meldet dem Dialog den Platz fuer beide, die Prozente fuellen
+ * und begrenzen danach auf den wirklichen Platz.
  */
 @utility grid-cols-paar {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, max(7rem, calc(50% - 0.25rem))), 1fr));
+  width: 18rem;
+  min-width: 100%;
+  max-width: 100%;
 }
 
 /* Dunkles Thema: Nur die Tokens werden umdefiniert, nie einzelne Komponenten.

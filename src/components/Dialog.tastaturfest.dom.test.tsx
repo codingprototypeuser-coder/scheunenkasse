@@ -267,6 +267,34 @@ describe('Dialog tastaturfest', () => {
     }
   })
 
+  it('loest die Leiste, wenn ueber ihr kein Platz fuer ein Feld bleibt (Spez 3.105)', () => {
+    // 200 % Schrift: gestapelte Knoepfe und Rueckgeld brauchen rund 300 px,
+    // mit offener Tastatur bleiben dem Dialog 356.
+    let dialogHoehe = 617
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(300)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => dialogHoehe)
+    render(
+      <Dialog offen titel="Titel" tastaturfest onSchliessen={() => {}}>
+        <input aria-label="Betrag" />
+        <DialogKnoepfe>
+          <button>Buchen</button>
+        </DialogKnoepfe>
+      </Dialog>,
+    )
+    expect(dialogElement().hasAttribute('data-leiste-frei')).toBe(false)
+
+    dialogHoehe = 356
+    tastaturAuf()
+    expect(dialogElement().hasAttribute('data-leiste-frei')).toBe(true)
+    expect(screen.getByText('Buchen').closest('[data-dialog-knoepfe]')?.className).toContain(
+      'in-data-leiste-frei:static',
+    )
+
+    dialogHoehe = 617
+    tastaturZu()
+    expect(dialogElement().hasAttribute('data-leiste-frei')).toBe(false)
+  })
+
   it('rollt keinen Knopf in den Blick', () => {
     const rollen = vi.fn()
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {

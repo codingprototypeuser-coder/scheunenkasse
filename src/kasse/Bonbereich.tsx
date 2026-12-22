@@ -242,9 +242,11 @@ export function Bonbereich({
                       bei 296 px; steht der laengste Fehlersatz darunter, bricht
                       er um und alles bleibt bei 387 px im Bild (beides am
                       gebauten CSS nachgemessen). Drei Ziffern sind die groesste
-                      Menge, die der Bon kennt (MENGE_MAX = 999). */}
+                      Menge, die der Bon kennt (MENGE_MAX = 999); bei
+                      grosser Schrift gibt der Innenabstand fuer sie nach
+                      (2rem, Spez 3.105). */}
                   <Ganzzahlfeld
-                    className="w-[min(5rem,30cqw)] min-h-touch-kasse touch-manipulation"
+                    className="w-[min(5rem,30cqw)] px-[min(0.75rem,calc((30cqw-2px-2rem)/2))]! min-h-touch-kasse touch-manipulation"
                     beschriftung="Menge"
                     beschriftungVerborgen
                     wert={mengenText[p.artikelId] ?? String(p.menge)}
