@@ -851,7 +851,7 @@ export function Bestand({ client }: { client: Kassenclient }) {
                   // gemeldet. `|| undefined`, siehe der Knopf oben.
                   aria-busy={vorschlag.laedtNach || undefined}
                   role="table"
-                  className="kartenliste w-full border-collapse text-left"
+                  className="kartenliste kompaktliste w-full border-collapse text-left"
                 >
                   <thead>
                     <tr role="row" className="border-b border-rand">
@@ -893,13 +893,13 @@ export function Bestand({ client }: { client: Kassenclient }) {
                         <td role="cell" data-label="Getränk" className="py-2">
                           <Getraenkename bezeichnung={zeile.bezeichnung} groesse={zeile.groesse} />
                         </td>
-                        <td role="cell" data-label="Bestand" className="py-2">
+                        <td role="cell" data-label="Bestand" className="unter benannt py-2">
                           {zeile.bestand} Stück
                         </td>
-                        <td role="cell" data-label="Nachbestellen ab (Stück)" className="py-2">
+                        <td role="cell" data-label="Nachbestellen ab (Stück)" className="unter benannt py-2">
                           {zeile.mindestbestand}
                         </td>
-                        <td role="cell" data-label="Auffüllen auf (Stück)" className="py-2">
+                        <td role="cell" data-label="Auffüllen auf (Stück)" className="unter benannt py-2">
                           {zeile.zielbestand}
                         </td>
                         {/* Spez 3.78: Bei einem eingeschenkten Getraenk
@@ -916,7 +916,8 @@ export function Bestand({ client }: { client: Kassenclient }) {
                         <td
                           role="cell"
                           data-label={zeile.glaeserJeFlasche > 1 ? 'Gläser je Flasche' : 'Flaschen je Kasten oder Karton'}
-                          className="py-2"
+                          // „16 Gläser je Flasche“ nennt seine Beschriftung selbst.
+                          className={`unter py-2 ${zeile.glaeserJeFlasche > 1 ? '' : 'benannt'}`}
                         >
                           {/* Ein eingeschenktes Getraenk hat keinen Kasten
                               (gebindeGroesse ist dort 1, Bedingung
@@ -929,7 +930,10 @@ export function Bestand({ client }: { client: Kassenclient }) {
                         <td
                           role="cell"
                           data-label={zeile.glaeserJeFlasche > 1 ? 'Kaufen (Flaschen)' : 'Kaufen (Kästen oder Kartons)'}
-                          className="py-2"
+                          // Am Telefon oben rechts und gross genug fuer den Laden
+                          // (Spez 3.99): „Kaufen: 4“.
+                          data-kurz={zeile.bestellmengeGebinde === null ? undefined : 'Kaufen'}
+                          className="wert py-2"
                         >
                           {/* `null` HEISST "NICHT BERECHENBAR" UND WIRD BEIM
                               NAMEN GENANNT. Eine 0 waere die bequeme Fuellung

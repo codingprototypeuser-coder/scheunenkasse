@@ -6,6 +6,7 @@ import { formatiereZeitpunkt } from '../lib/datetime'
 import { Bonliste } from './Bonliste'
 import type { Bonposition, Bonzeile, Gegenbonhinweis } from './typen'
 import { artikelZelle } from './zeilenzustand'
+import { pruefeZeilenschalter } from '../test/zeilenschalter'
 
 /**
  * Geprueft wird der Baustein, nicht die Seite: Die Zeilen kommen als Prop
@@ -227,6 +228,20 @@ describe('Bonliste', () => {
     expect(screen.getByRole('button', { name: 'Bon zurücknehmen (Nr. 47)' }).textContent).toBe(
       'Bon zurücknehmen',
     )
+  })
+
+  it('klappt nur auf, wo sich etwas zurücknehmen lässt (Spez 3.99)', () => {
+    baue({ zeilen: [BON_47, BON_49, BON_GEGENBON] })
+    expect(screen.getByText('Bon antippen, um ihn zurückzunehmen.')).toBeDefined()
+    pruefeZeilenschalter(2)
+    const gegenbon = [...document.querySelectorAll('tbody tr')].at(-1)
+    expect(gegenbon?.hasAttribute('data-offen')).toBe(false)
+  })
+
+  it('fordert niemanden zum Antippen auf, der nichts zurücknehmen darf (Spez 3.99)', () => {
+    baue({ darfStornieren: false })
+    expect(screen.queryByText('Bon antippen, um ihn zurückzunehmen.')).toBeNull()
+    pruefeZeilenschalter(0)
   })
 
   it('stellt „Bon zurücknehmen“ mit Symbol in die Zeilenaktionen (Spezifikation 3.7)', () => {

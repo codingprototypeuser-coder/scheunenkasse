@@ -17,6 +17,7 @@ import type { Kategorie } from '../../data/kategorie'
 import { AppError, zuAppError } from '../../lib/errors'
 import { formatCent } from '../../lib/money'
 import type { Kassenclient } from '../../lib/supabase'
+import { pruefeZeilenschalter } from '../../test/zeilenschalter'
 
 /**
  * Geprueft wird die SEITE, nicht PostgREST: Die beiden Datenmodule sind
@@ -3648,19 +3649,25 @@ describe('Artikel — Pfand am Getränk (Spezifikation 3.79)', () => {
       }
     })
 
-    it('trennt die Pfandzeile in der Tabelle nach Silben und richtet sie in der Karte rechts aus', async () => {
+    it('trennt die Pfandzeile in der Tabelle nach Silben und zeigt sie am Telefon erst nach dem Aufklappen', async () => {
       // BEIDES TRAGEND UND IN JSDOM UNSICHTBAR, wie `kartenliste` oben.
       // Ohne `md:hyphens-auto` verbreitert „eingetragen“ (79 px in text-sm)
       // die Spalte „Größe“: gemessen am 08.12.2026 bei 768 px 758,4 statt
-      // 737,9 px Mindestbreite, also Ueberlauf bei 736 px Inhalt. Ohne
-      // `text-right` stuende der Wert als einziger der Karte links.
+      // 737,9 px Mindestbreite, also Ueberlauf bei 736 px Inhalt.
       await baueMitListe(GETRAENKE)
 
       const zelle = screen.getByRole('cell', { name: 'Cola' }).closest('tr')?.querySelectorAll('td')[1]
       const huelle = zelle?.firstElementChild
-      expect(huelle?.classList.contains('text-right')).toBe(true)
-      expect(huelle?.classList.contains('md:text-left')).toBe(true)
       expect(huelle?.children[1]?.classList.contains('md:hyphens-auto')).toBe(true)
+      expect(huelle?.children[1]?.classList.contains('nur-offen')).toBe(true)
+    })
+
+    it('zeigt am Telefon je Zeile Name, Größe und Preis und klappt den Rest auf (Spez 3.99)', async () => {
+      await baueMitListe(GETRAENKE)
+      pruefeZeilenschalter(GETRAENKE.length)
+      const zellen = [...screen.getByRole('cell', { name: 'Cola' }).closest('tr')!.querySelectorAll('td')]
+      const zu = zellen.filter((z) => !z.classList.contains('mehr')).map((z) => z.dataset.label)
+      expect(zu).toEqual(['Bezeichnung', 'Größe', 'Normaler Preis', 'Aktionen'])
     })
   })
 })

@@ -1,7 +1,8 @@
-import { Fragment } from 'react'
+import { useState, Fragment } from 'react'
 import { Knopf } from '../components/Knopf'
 import { Pfeilsymbol } from '../components/Pfeilsymbol'
 import { Zeilenaktionen } from '../components/Zeilenaktionen'
+import { Zeilenschalter } from '../components/Zeilenschalter'
 import { formatiereZeitpunkt } from '../lib/datetime'
 import {
   istEmpfaenger,
@@ -86,6 +87,7 @@ export function NutzerZeile({
   onTestmail: () => void
   onBestaetigung: () => void
 }) {
+  const [offen, setOffen] = useState(false)
   const ohneHandlung = zeile.istIch || !zeile.kontoVorhanden
   // Nur, wo sie gehen kann: Ohne Adresse weist SK131 ab, ohne Passwort
   // SK152, ein deaktiviertes Konto SK156 (bis 3.66 SK114); eine bestaetigte Adresse braucht
@@ -96,7 +98,7 @@ export function NutzerZeile({
   const stand = mailStandSatz(zeile.mailLetzte)
 
   return (
-    <tr role="row" aria-label={zeile.anzeigename} className={`border-b border-rand ${gedaempft}`}>
+    <tr role="row" aria-label={zeile.anzeigename} data-offen={offen} className={`border-b border-rand ${gedaempft}`}>
       <td role="cell" data-label="Anzeigename" className="py-2">
         <MitUmbruchstellen text={zeile.anzeigename} />
       </td>
@@ -104,7 +106,7 @@ export function NutzerZeile({
           nichts hinterlegt ist oder etwas fehlt.
           Umbruch nur an den Stellen aus MitUmbruchstellen (oben), damit die
           Tabelle in 768 px passt, ohne Adressen mitten im Wort zu teilen. */}
-      <td role="cell" data-label="Anmeldename" className="py-2">
+      <td role="cell" data-label="Anmeldename" className="unter py-2">
         {zeile.kontoVorhanden
           ? zeile.anmeldename === null ? 'keine Angabe' : <MitUmbruchstellen text={zeile.anmeldename} />
           : 'kein Anmeldekonto'}
@@ -112,7 +114,7 @@ export function NutzerZeile({
       {/* Der Stand der Adresse unter ihr (Spezifikation 3.66): Codes gehen
           nur an eine bestaetigte. „keine Adresse“ statt „keine Angabe“,
           weil der Satz zugleich der Stand ist. */}
-      <td role="cell" data-label="E-Mail" className="py-2">
+      <td role="cell" id={`konto-${zeile.id}-email`} data-label="E-Mail" className="mehr py-2">
         {zeile.email === null ? (
           'keine Adresse'
         ) : (
@@ -126,7 +128,9 @@ export function NutzerZeile({
           </>
         )}
       </td>
-      <td role="cell" data-label="Rolle" className="py-2">
+      {/* Am Telefon oben rechts (Spez 3.99): zu als Wort, offen als Feld,
+          damit ein Tipp auf die Zeile keine Rolle aendert. */}
+      <td role="cell" data-label="Rolle" className="wert py-2">
         {ohneHandlung ? (
           ROLLEN_TITEL[zeile.rolle]
         ) : (
@@ -136,7 +140,9 @@ export function NutzerZeile({
           // ist `inline-block` und nicht `w-full`: Die Zelle ist keine
           // Flex-Spalte, die den Wert stretcht, das Feld soll seine
           // inhaltsbestimmte Breite behalten.
-          <div className="relative inline-block">
+          <>
+          <span aria-hidden="true" className="nur-zu md:hidden">{ROLLEN_TITEL[zeile.rolle]}</span>
+          <div className="nur-offen relative inline-block">
             <select
               aria-label={`Rolle von ${zeile.anzeigename}`}
               className="min-h-touch appearance-none rounded-kachel border border-rand bg-flaeche px-2 pr-8"
@@ -154,10 +160,11 @@ export function NutzerZeile({
               <Pfeilsymbol offen={false} />
             </span>
           </div>
+          </>
         )}
       </td>
-      <td role="cell" data-label="Status" className="py-2">{zeile.aktiv ? 'Aktiv' : 'Deaktiviert'}</td>
-      <td role="cell" data-label="Letzte Anmeldung" className="py-2">
+      <td role="cell" id={`konto-${zeile.id}-status`} data-label="Status" className={`${zeile.aktiv ? 'mehr' : 'unter'} py-2`}>{zeile.aktiv ? 'Aktiv' : 'Deaktiviert'}</td>
+      <td role="cell" id={`konto-${zeile.id}-anmeldung`} data-label="Letzte Anmeldung" className="mehr py-2">
         {zeile.letzteAnmeldung === null ? 'nie' : formatiereZeitpunkt(zeile.letzteAnmeldung)}
       </td>
       {/* Spalte „Mails“ (Spezifikation 3.23). Am Rechner so schmal wie der
@@ -168,7 +175,7 @@ export function NutzerZeile({
           Eine Checkbox und kein Umschaltknopf: Die Regel „Name XOR
           aria-pressed“ greift hier nicht, den Zustand traegt `checked`. Der
           zugaengliche Name nennt die Person, wie bei jeder Handlung der Zeile. */}
-      <td role="cell" data-label="Mails" className="py-2">
+      <td role="cell" id={`konto-${zeile.id}-mails`} data-label="Mails" className="mehr py-2">
         <div className="flex flex-col items-start gap-1 lg:max-w-40">
           {spalte === 'schalter' && (
             <label className="flex min-h-touch items-center gap-2">
@@ -204,7 +211,13 @@ export function NutzerZeile({
           )}
         </div>
       </td>
-      <td role="cell" data-label="Aktionen" className="py-2">
+      <td role="cell" id={`konto-${zeile.id}-aktionen`} data-label="Aktionen" className="py-2">
+        <Zeilenschalter
+          name={`${zeile.anzeigename}: Einzelheiten`}
+          offen={offen}
+          steuert={['email', 'status', 'anmeldung', 'mails', 'aktionen'].map((teil) => `konto-${zeile.id}-${teil}`).join(' ')}
+          onClick={() => setOffen(!offen)}
+        />
         {/* Am Rechner schmal wie die Symbolknoepfe: Sonst zoege der Satz die
             Spalte in jeder Zeile auf seine volle Laenge. */}
         {zeile.istIch && (

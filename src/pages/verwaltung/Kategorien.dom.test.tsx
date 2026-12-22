@@ -6,6 +6,7 @@ import { ladeKategorien, loescheKategorie, speichereKategorie } from '../../data
 import type { Kategorie } from '../../data/kategorie'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
+import { pruefeZeilenschalter } from '../../test/zeilenschalter'
 
 /**
  * Geprueft wird die SEITE, nicht PostgREST: Das Datenmodul ist ersetzt und
@@ -1097,5 +1098,12 @@ describe('Kategorien — die Rueckfrage vor dem Loeschen (Spezifikation 3.7)', (
       screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('data-symbol')
     expect(symbol('Bier bearbeiten')).toBe('bearbeiten')
     expect(symbol('Bier löschen')).toBe('loeschen')
+  })
+})
+
+describe('Kategorien — kompakte Zeile am Telefon (Spez 3.99)', () => {
+  it('klappt je Zeile Einzelheiten und Knöpfe auf', async () => {
+    await baueMitListe([BIER, { ...BIER, id: 'k2', bezeichnung: 'Wein' }])
+    pruefeZeilenschalter(2)
   })
 })

@@ -791,7 +791,7 @@ export function Nutzer({ client }: { client: Kassenclient }) {
           index.css). `kartenliste` bleibt daneben stehen, fuer alles, was
           die Kartenansicht an dieser Klasse erkennt. */}
       {zustand.phase === 'bereit' && zeilen.length > 0 && (
-        <table aria-busy={zustand.laedtNach || undefined} role="table" className="kartenliste kartenliste-lg w-full border-collapse text-left">
+        <table aria-busy={zustand.laedtNach || undefined} role="table" className="kartenliste kartenliste-lg kompaktliste w-full border-collapse text-left">
           <thead>
             <tr role="row" className="border-b border-rand">
               {/* WEICHE TRENNZEICHEN (U+00AD), Muster aus Bestand.tsx: unsichtbar,

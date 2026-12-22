@@ -27,6 +27,9 @@ export const SUCHEN = 'Suchen'
 export const ALLE_ZEIGEN = 'Alle zeigen'
 export const WEITERE_LADEN = 'Weitere laden'
 
+/** Nur unter 48rem, wo der Knopf erst nach einem Tipp dasteht (Spez 3.99). */
+export const ANTIPPEN_SATZ = 'Bon antippen, um ihn zurückzunehmen.'
+
 export const STORNIEREN = 'Bon zurücknehmen'
 export const DIALOG_TITEL = 'Bon zurücknehmen?'
 export const BARGELD_FRAGE = 'Ist das Geld zurückgegeben worden?'

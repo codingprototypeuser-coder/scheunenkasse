@@ -5,7 +5,9 @@ import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Rueckfrage } from '../../components/Rueckfrage'
 import { Warten } from '../../components/Warten'
+import { useOffeneZeilen } from '../../components/useOffeneZeilen'
 import { Zeilenaktionen } from '../../components/Zeilenaktionen'
+import { Zeilenschalter } from '../../components/Zeilenschalter'
 import { ladeLieferanten, loescheLieferant, speichereLieferant } from '../../data/lieferant'
 import type { Lieferant } from '../../data/lieferant'
 import { zuAppError } from '../../lib/errors'
@@ -43,6 +45,7 @@ const NEUER_ENTWURF: Entwurf = { name: '', kontakt: '', aktiv: true }
 export function Lieferanten({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeLieferanten(client), [client])
 
+  const { offen, klappe } = useOffeneZeilen()
   const [entwurf, setEntwurf] = useState<Entwurf | null>(null)
   const [speicherFehler, setSpeicherFehler] = useState<string | null>(null)
   const [speichert, setSpeichert] = useState(false)
@@ -330,7 +333,7 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
           // Ruling R85, wie in der Kategorienmaske.
           aria-busy={zustand.laedtNach || undefined}
           role="table"
-          className="kartenliste w-full border-collapse text-left"
+          className="kartenliste kompaktliste w-full border-collapse text-left"
         >
           <thead>
             <tr role="row" className="border-b border-rand">
@@ -350,14 +353,20 @@ export function Lieferanten({ client }: { client: Kassenclient }) {
           </thead>
           <tbody>
             {zustand.daten.map((l) => (
-              <tr role="row" key={l.id} className="border-b border-rand">
+              <tr role="row" key={l.id} data-offen={offen.has(l.id)} className="border-b border-rand">
                 <td role="cell" data-label="Name" className="py-2">{l.name}</td>
                 {/* "keine Angabe" statt einer leeren Zelle: Eine leere
                     Flaeche laesst offen, ob nichts hinterlegt ist oder etwas
                     fehlt. */}
-                <td role="cell" data-label="Kontakt" className="py-2">{l.kontakt ?? 'keine Angabe'}</td>
-                <td role="cell" data-label="Aktiv" className="py-2">{l.aktiv ? 'Ja' : 'Nein'}</td>
-                <td role="cell" data-label="Aktionen" className="py-2">
+                <td role="cell" data-label="Kontakt" className={`${l.kontakt === null ? 'unter benannt' : 'unter'} py-2`}>{l.kontakt ?? 'keine Angabe'}</td>
+                <td role="cell" id={`geschaeft-${l.id}-aktiv`} data-label="Aktiv" className={`${l.aktiv ? 'mehr' : 'unter benannt'} py-2`}>{l.aktiv ? 'Ja' : 'Nein'}</td>
+                <td role="cell" id={`geschaeft-${l.id}-aktionen`} data-label="Aktionen" className="py-2">
+                  <Zeilenschalter
+                    name={`${l.name}: Einzelheiten`}
+                    offen={offen.has(l.id)}
+                    steuert={`geschaeft-${l.id}-aktiv geschaeft-${l.id}-aktionen`}
+                    onClick={() => klappe(l.id)}
+                  />
                   {/* Gleich breit untereinander statt umbrechend
                       (Spezifikation 3.7, Handabnahme 25.11.2026). */}
                   <Zeilenaktionen>

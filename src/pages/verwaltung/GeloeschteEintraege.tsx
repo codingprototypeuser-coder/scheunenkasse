@@ -51,24 +51,27 @@ export function GeloeschteEintraege({ client }: { client: Kassenclient }) {
         // Begruendung steht klein unter dem Eintrag.
         <table
           aria-busy={zustand.laedtNach || undefined}
-          className="w-full border-collapse text-left text-sm"
+          role="table"
+          className="kartenliste kompaktliste w-full border-collapse text-left text-sm"
         >
           <thead>
-            <tr className="border-b border-rand">
-              <th scope="col" className="py-2 pr-2">Gelöscht am</th>
-              <th scope="col" className="py-2 pr-2">Eintrag</th>
-              <th scope="col" className="py-2">Von</th>
+            <tr role="row" className="border-b border-rand">
+              <th scope="col" role="columnheader" className="py-2 pr-2">Gelöscht am</th>
+              <th scope="col" role="columnheader" className="py-2 pr-2">Eintrag</th>
+              <th scope="col" role="columnheader" className="py-2">Von</th>
             </tr>
           </thead>
           <tbody>
             {liste.map((e) => (
-              <tr key={e.id} className="border-b border-rand">
-                <td className="whitespace-nowrap py-2 pr-2 align-top">{formatiereZeitpunkt(e.geloeschtAm)}</td>
-                <td className="py-2 pr-2 align-top">
-                  {e.bezeichnung}
-                  <span className="block text-xs text-text-schwach">{e.begruendung}</span>
+              <tr role="row" key={e.id} className="border-b border-rand">
+                <td role="cell" data-label="Gelöscht am" className="whitespace-nowrap py-2 pr-2 align-top">{formatiereZeitpunkt(e.geloeschtAm)}</td>
+                <td role="cell" data-label="Eintrag" className="unter py-2 pr-2 align-top">
+                  <span>
+                    {e.bezeichnung}
+                    <span className="block text-xs text-text-schwach">{e.begruendung}</span>
+                  </span>
                 </td>
-                <td className="py-2 align-top">{e.geloeschtVon}</td>
+                <td role="cell" data-label="Von" className="unter benannt py-2 align-top">{e.geloeschtVon}</td>
               </tr>
             ))}
           </tbody>

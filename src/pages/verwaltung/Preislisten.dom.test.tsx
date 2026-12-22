@@ -13,6 +13,7 @@ import {
 } from '../../data/preisliste'
 import { AppError } from '../../lib/errors'
 import { geraetezeitJetzt } from '../../lib/datetime'
+import { pruefeZeilenschalter } from '../../test/zeilenschalter'
 
 /**
  * Geprueft wird die SEITE, nicht PostgREST: Das Datenmodul ist ersetzt: seine
@@ -723,9 +724,17 @@ describe('Preislisten', () => {
         'Bezeichnung', 'Gültigkeit', 'Aktionen',
       ])
       for (const zelle of document.querySelectorAll('td[data-label="Aktionen"]')) {
-        // Zeilenaktionen statt der alten umbrechenden Flexzeile.
-        expect(zelle.firstElementChild?.className).toContain('grid')
+        // Zeilenaktionen statt der alten umbrechenden Flexzeile; davor steht
+        // seit 3.99 der Schalter der Zeile.
+        expect(zelle.lastElementChild?.className).toContain('grid')
       }
+    })
+
+    it('klappt am Telefon die Knöpfe je Zeile auf, auch unter „Ausgeblendete“ (Spez 3.99)', async () => {
+      vi.mocked(ladeSonderlisten).mockResolvedValue([SOMMERFEST, ALT])
+      await baue()
+      fireEvent.click(screen.getByRole('button', { name: 'Ausgeblendete anzeigen' }))
+      pruefeZeilenschalter(3)
     })
 
     it('zeigt vor jedem wiederkehrenden Knopf sein Symbol', async () => {

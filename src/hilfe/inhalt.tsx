@@ -657,7 +657,7 @@ export const HILFE = {
     ),
     soGehtEs: (
       <ol>
-        <li>„Neu“ antippen oder in der Zeile „Bearbeiten“.</li>
+        <li>„Neu“ antippen oder in der Zeile „Bearbeiten“, am Handy erst die Zeile antippen.</li>
         <li>„Bezeichnung“ eintragen, „Gruppe“ wählen, dazu die Mengen in Flaschen.</li>
         <li>„Verkaufspreis“ eintragen, bei einer ganzen Flasche auch „Einkaufspreis je Flasche“.</li>
         <li>„Speichern“.</li>
@@ -701,7 +701,7 @@ export const HILFE = {
     ),
     soGehtEs: (
       <ol>
-        <li>„Neu“ antippen oder in der Zeile „Bearbeiten“.</li>
+        <li>„Neu“ antippen oder in der Zeile „Bearbeiten“, am Handy erst die Zeile antippen.</li>
         <li>„Bezeichnung“ und „Sortierung“ eintragen. Der Haken „Aktiv“ ist gesetzt.</li>
         <li>„Speichern“.</li>
       </ol>
@@ -775,7 +775,7 @@ export const HILFE = {
           Ein Bon, der vorher kassiert wurde, behält den Festpreis; wer zu früh beendet hat, schaltet die
           Liste mit „Einschalten bis …“ wieder ein.
         </li>
-        <li>„Preise“ in der Zeile der Liste öffnet „Festpreise: …“, „Bearbeiten“ öffnet „Festpreise bearbeiten“.</li>
+        <li>„Preise“ in der Zeile der Liste öffnet „Festpreise: …“, „Bearbeiten“ öffnet „Festpreise bearbeiten“. Am Handy erst die Zeile antippen.</li>
         <li>
           Sobald ein Preis eingetragen ist, gibt es statt „Löschen“ nur „Ausblenden“, zurück über
           „Ausgeblendete anzeigen“ und „Einblenden“.
@@ -1068,7 +1068,7 @@ export const HILFE = {
     soGehtEs: (
       <ol>
         <li>„Bonnummer“ eintragen und „Suchen“.</li>
-        <li>In der Zeile „Bon zurücknehmen“ tippen.</li>
+        <li>In der Zeile „Bon zurücknehmen“ tippen, am Handy erst den Bon antippen.</li>
         <li>
           „Ist das Geld zurückgegeben worden?“ beantworten: „Ja, … zurückgegeben“
           oder „Nein, es lag nie Geld dafür in der Kasse“.
@@ -1149,7 +1149,7 @@ export const HILFE = {
         <li>„Anlegen“, dann „Anmeldename“, „Anzeigename“, „Rolle“ und „E-Mail-Adresse“ ausfüllen.</li>
         <li>Benutzer: „Anlegen und Startcode schicken“ schickt den Code per Mail.</li>
         <li>Verwalter und Admin: „Anlegen und Code zeigen“, Code vorlesen, „Fertig“.</li>
-        <li>Zum Sperren in der Zeile „Deaktivieren“ tippen. Konten werden nie gelöscht.</li>
+        <li>Zum Sperren in der Zeile „Deaktivieren“ tippen, am Handy erst das Konto antippen. Konten werden nie gelöscht.</li>
       </ol>
     ),
     beispiel: (

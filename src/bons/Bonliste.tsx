@@ -3,9 +3,12 @@ import type { ReactElement } from 'react'
 import { Betrag } from '../components/Betrag'
 import { Hinweis } from '../components/Hinweis'
 import { Knopf } from '../components/Knopf'
+import { useOffeneZeilen } from '../components/useOffeneZeilen'
 import { Zeilenaktionen } from '../components/Zeilenaktionen'
+import { Zeilenschalter } from '../components/Zeilenschalter'
 import { formatiereZeitpunkt } from '../lib/datetime'
 import {
+  ANTIPPEN_SATZ,
   KEIN_TREFFER_TITEL,
   LEER_SATZ,
   LEER_TITEL,
@@ -20,10 +23,10 @@ import { artikelZelle, zeilenzustand } from './zeilenzustand'
 /**
  * Die Bonliste (Etappe 6, F-14).
  *
- * `kartenliste`: siehe src/index.css:136 — unterhalb von 48 rem wird aus jeder
- * Zeile ein Kasten und aus jeder Zelle eine Zeile mit ihrer Beschriftung aus
- * `data-label`. NICHT 40 rem: Der Unterschied ist dort gemessen und begruendet
- * (Ruling R183).
+ * `kartenliste kompaktliste`: siehe src/index.css. Unterhalb von 48 rem wird
+ * aus jeder Zeile der Tabelle ein kurzer Block (Spez 3.99): Nummer und Summe,
+ * darunter Zeit, Getraenke und Zustand; ein Tipp zeigt „Bon zurücknehmen“.
+ * NICHT 40 rem: Der Unterschied ist dort gemessen und begruendet (Ruling R183).
  *
  * DIE ROLLEN STEHEN AUSGESCHRIEBEN, obwohl ein <table> sie ohnehin traegt:
  * Unter der Kartenbreite macht `display: block` aus jeder Zelle einen Kasten
@@ -46,6 +49,7 @@ export function Bonliste({
   darfStornieren: boolean
   beiStorno: (zeile: Bonzeile) => void
 }): ReactElement {
+  const { offen, klappe } = useOffeneZeilen()
   if (zeilen.length === 0) {
     // Zwei verschiedene Leerzustaende, und der Unterschied ist keine Feinheit:
     // "noch nichts gebucht" und "diese Nummer gibt es nicht" verlangen
@@ -61,13 +65,17 @@ export function Bonliste({
     )
   }
 
+  const etwasOffen = darfStornieren && zeilen.some((zeile) => zeilenzustand(zeile, gegenbons).art === 'offen')
+
   return (
+    <>
+    {etwasOffen && <p className="text-sm text-text-schwach md:hidden">{ANTIPPEN_SATZ}</p>}
     <table
       // Ruling R85: waehrend des Nachladens als beschaeftigt gemeldet — die
       // Tabelle steht ja weiter da.
       aria-busy={laedtNach || undefined}
       role="table"
-      className="kartenliste w-full border-collapse text-left"
+      className="kartenliste kompaktliste w-full border-collapse text-left"
     >
       <thead>
         <tr role="row" className="border-b border-rand">
@@ -82,37 +90,52 @@ export function Bonliste({
       <tbody>
         {zeilen.map((zeile) => {
           const zustand = zeilenzustand(zeile, gegenbons)
+          const ruecknehmbar = darfStornieren && zustand.art === 'offen'
+          const istOffen = offen.has(zeile.id)
           return (
-            <tr role="row" key={zeile.id} className="border-b border-rand">
+            <tr
+              role="row"
+              key={zeile.id}
+              data-offen={ruecknehmbar ? istOffen : undefined}
+              className="border-b border-rand"
+            >
               <td role="cell" data-label="Nummer" className="py-2">
                 {zeile.nummer}/{zeile.jahr}
               </td>
-              <td role="cell" data-label="Zeit" className="py-2">
+              <td role="cell" data-label="Zeit" className="unter py-2">
                 {/* formatiereZeitpunkt und nichts sonst: Die Liste laeuft ueber
                     Mitternacht und die Suche ueber Jahresgrenzen; ein
                     toLocaleString() verliesse still die Zeitzonenregel. */}
                 {formatiereZeitpunkt(zeile.kassiertAm)}
               </td>
-              <td role="cell" data-label="Summe" className="py-2">
+              <td role="cell" data-label="Summe" className="wert py-2">
                 <Betrag cent={zeile.summeCent} />
               </td>
-              <td role="cell" data-label="Getränke" className="py-2">
+              <td role="cell" data-label="Getränke" className="unter py-2">
                 {/* EIN Text, keine Liste von Elementen: Unter 48 rem wird die
                     Zelle eine Flexzeile mit space-between. */}
                 {artikelZelle(zeile.positionen)}
               </td>
-              <td role="cell" data-label="Zustand" className="py-2">
+              <td role="cell" data-label="Zustand" className="unter py-2">
                 {zustand.art === 'gegenbon' && MERKMAL_GEGENBON}
                 {zustand.art === 'storniert' &&
                   merkmalStorniert(zustand.gegenbon.nummer, zustand.gegenbon.bargeldZurueck)}
               </td>
-              <td role="cell" data-label="Aktionen" className="py-2">
+              <td role="cell" id={`bon-${zeile.id}-aktionen`} data-label="Aktionen" className="py-2">
                 {/* PLURAL. Die Regeln `.kartenliste td[data-label='Aktionen']`
                     in src/index.css binden volle Breite und das Unterdruecken
                     der Beschriftung an genau diesen Wert. */}
                 {/* In <Zeilenaktionen> wie jede Zeilenhandlung (Spezifikation
                     3.7): am Telefon in voller Kartenbreite. */}
-                {darfStornieren && zustand.art === 'offen' && (
+                {ruecknehmbar && (
+                  <Zeilenschalter
+                    name={`Bon ${String(zeile.nummer)}/${String(zeile.jahr)}: Handlungen`}
+                    offen={istOffen}
+                    steuert={`bon-${zeile.id}-aktionen`}
+                    onClick={() => klappe(zeile.id)}
+                  />
+                )}
+                {ruecknehmbar && (
                   <Zeilenaktionen>
                     <Knopf
                       symbol="zuruecknehmen"
@@ -137,5 +160,6 @@ export function Bonliste({
         })}
       </tbody>
     </table>
+    </>
   )
 }

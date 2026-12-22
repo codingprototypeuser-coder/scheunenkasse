@@ -13,7 +13,10 @@ import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Rueckfrage } from '../../components/Rueckfrage'
 import { Warten } from '../../components/Warten'
+import { useOffeneZeilen } from '../../components/useOffeneZeilen'
+import { WAHLFLAECHE, WAHLREIHE } from '../../components/wahlflaeche'
 import { Zeilenaktionen } from '../../components/Zeilenaktionen'
+import { Zeilenschalter } from '../../components/Zeilenschalter'
 import {
   ladeArtikel,
   ladeEinkaufspreise,
@@ -499,6 +502,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
     return { artikel, verkaufspreise, einkaufspreise, glaspreisHerkunft, kategorien }
   }, [client])
 
+  const { offen, klappe } = useOffeneZeilen()
   const [entwurf, setEntwurf] = useState<Entwurf | null>(null)
   const [speicherFehler, setSpeicherFehler] = useState<string | null>(null)
   const [speichert, setSpeichert] = useState(false)
@@ -1455,11 +1459,12 @@ export function Artikel({ client }: { client: Kassenclient }) {
           // dem Baum der Barrierefreiheit dabei still die ganze
           // Tabellensemantik. Ausgeschrieben ueberlebt sie das.
           role="table"
-          // `kartenliste`: siehe index.css — unter 48rem wird aus jeder Zeile eine
-          // Karte, weil acht Spalten auf ein Handy nicht passen. Eine neunte
+          // `kartenliste kompaktliste`: siehe index.css. Unter 48rem stehen von
+          // den acht Spalten Name, Groesse und Verkaufspreis da, der Rest nach
+          // einem Tipp (Spez 3.99). Eine neunte
           // passt auch darueber nicht (siehe pfandInDerListe); das Pfand
           // (Spez 3.79) steht deshalb als zweite Zeile in der Zelle „Größe“.
-          className="kartenliste w-full border-collapse text-left"
+          className="kartenliste kompaktliste w-full border-collapse text-left"
         >
           <thead>
             <tr role="row" className="border-b border-rand">
@@ -1491,17 +1496,17 @@ export function Artikel({ client }: { client: Kassenclient }) {
           </thead>
           <tbody>
             {zustand.daten.artikel.map((a) => (
-              <tr role="row" key={a.id} className="border-b border-rand">
+              <tr role="row" key={a.id} data-offen={offen.has(a.id)} className="border-b border-rand">
                 <td role="cell" data-label="Bezeichnung" className="py-2">{a.bezeichnung}</td>
-                <td role="cell" data-label="Größe" className="py-2">
+                <td role="cell" data-label="Größe" className="unter py-2">
                   {/* Spez 3.79: Groesse und Pfand in EINEM Element. Unter 48rem
                       ist die Zelle flex mit space-between (index.css), zwei
                       Kinder stuenden an den beiden Raendern. Das Leerzeichen
                       haelt die Zeilen im Text der Zelle auseinander, wie in
                       mitUmstellungssatz.
 
-                      In der Karte rechtsbuendig wie jeder andere Wert dort,
-                      in der Tabelle linksbuendig wie die Spalte.
+                      Am Telefon steht das Pfand erst nach dem Aufklappen da
+                      (`nur-offen`, Spez 3.99).
 
                       `md:hyphens-auto` (Silbentrennung nach lang="de" in
                       index.html), weil die Pfandzeile sonst die Tabelle
@@ -1513,27 +1518,33 @@ export function Artikel({ client }: { client: Kassenclient }) {
                       ganz ohne Pfandzeile. Bei 1024 px trennte keine Zeile.
                       In der Karte drueckt keine Breite, dort bleibt es bei
                       Umbruechen an Leerzeichen. */}
-                  <span className="block text-right md:text-left">
+                  <span className="block">
                     <span className="block">{groesseInDerListe(a)}</span>{' '}
-                    <span className="block text-sm text-text-schwach md:hyphens-auto">
+                    <span className="nur-offen block text-sm text-text-schwach md:hyphens-auto">
                       {pfandInDerListe(a)}
                     </span>
                   </span>
                 </td>
-                <td role="cell" data-label="Gruppe" className="py-2">{a.kategorieName}</td>
-                <td role="cell" data-label="Normaler Preis" className="py-2">
+                <td role="cell" id={`getraenk-${a.id}-gruppe`} data-label="Gruppe" className="mehr py-2">{a.kategorieName}</td>
+                <td role="cell" data-label="Normaler Preis" className="wert py-2">
                   {/* Kein Eintrag in der Map heisst "kein Preisstand", und
                       genau das steht dann da. Ein `?? 0` waere die falsche
                       Aussage: die 0 ist ein Preis. */}
                   <Betrag cent={zustand.daten.verkaufspreise.get(a.id) ?? null} unbekannt="kein Preis" />
                 </td>
-                <td role="cell" data-label="Einkaufspreis" className="py-2">
+                <td role="cell" id={`getraenk-${a.id}-einkauf`} data-label="Einkaufspreis" className="mehr py-2">
                   {/* null heisst hier UNBEKANNT (F-62), 0 heisst kostenlos. */}
                   <Betrag cent={zustand.daten.einkaufspreise.get(a.id) ?? null} />
                 </td>
-                <td role="cell" data-label="Nachbestellen ab (Stück)" className="py-2">{a.mindestbestand}</td>
-                <td role="cell" data-label="Aktiv" className="py-2">{a.aktiv ? 'Ja' : 'Nein'}</td>
-                <td role="cell" data-label="Aktionen" className="py-2">
+                <td role="cell" id={`getraenk-${a.id}-ab`} data-label="Nachbestellen ab (Stück)" className="mehr py-2">{a.mindestbestand}</td>
+                <td role="cell" data-label="Aktiv" className={`${a.aktiv ? 'mehr' : 'unter benannt'} py-2`}>{a.aktiv ? 'Ja' : 'Nein'}</td>
+                <td role="cell" id={`getraenk-${a.id}-aktionen`} data-label="Aktionen" className="py-2">
+                  <Zeilenschalter
+                    name={`${artikelName(a.bezeichnung, a.groesse)}: Einzelheiten`}
+                    offen={offen.has(a.id)}
+                    steuert={['gruppe', 'einkauf', 'ab', 'aktionen'].map((teil) => `getraenk-${a.id}-${teil}`).join(' ')}
+                    onClick={() => klappe(a.id)}
+                  />
                   {/* Der Name im aria-label, weil sonst jede Zeile denselben
                       Knopf "Bearbeiten" haette — am Bildschirm unterscheidet
                       die Zeile sie, fuer einen Screenreader und fuer einen
@@ -1630,6 +1641,8 @@ export function Artikel({ client }: { client: Kassenclient }) {
               />
             </label>
 
+            {/* Groesse und Gruppe am Telefon nebeneinander (Spez 3.99). */}
+            <div className="flex flex-col gap-4 max-md:grid max-md:grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))]">
             <label className="flex flex-col gap-1">
               <span>Größe</span>
               {/* Freitext und keine Zahl: "0,5 l", "Glas", "Flasche" — siehe
@@ -1680,6 +1693,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 </span>
               </div>
             </label>
+            </div>
 
             {/* Spez 3.78: ganze Flasche oder eingeschenkt. Gebaut wie die
                 Gruppe „Einheit“ in EinkaufNeu.tsx: Der Name sitzt am
@@ -1694,7 +1708,8 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 dieser Maske; nur die Knoepfe tragen `beschaeftigt`. */}
             <fieldset className="flex flex-col">
               <legend>Verkauft als</legend>
-              <label className="flex min-h-touch items-center gap-2">
+              <div className={`${WAHLREIHE} max-md:pt-1`}>
+              <label className={`${WAHLFLAECHE} max-md:border-rand`}>
                 <input
                   type="radio"
                   name="verkauft-als"
@@ -1706,7 +1721,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 />
                 <span>Ganze Flasche</span>
               </label>
-              <label className="flex min-h-touch items-center gap-2">
+              <label className={`${WAHLFLAECHE} max-md:border-rand`}>
                 <input
                   type="radio"
                   name="verkauft-als"
@@ -1716,6 +1731,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 />
                 <span>Aus der Flasche eingeschenkt</span>
               </label>
+              </div>
             </fieldset>
 
             {/* Keine Grenze am FELD, aber eine im LESER (Rulings R99 und
@@ -1812,8 +1828,9 @@ export function Artikel({ client }: { client: Kassenclient }) {
                   {PFAND_OFFEN_SATZ}
                 </p>
               )}
+              <div className={`${WAHLREIHE} max-md:pt-1`}>
               {PFAND_FLASCHE_CENT.map((cent) => (
-                <label key={cent} className="flex min-h-touch items-center gap-2">
+                <label key={cent} className={`${WAHLFLAECHE} max-md:border-rand`}>
                   <input
                     type="radio"
                     name="pfand-flasche"
@@ -1824,6 +1841,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
                   {cent === 0 ? <span>Kein Pfand</span> : <Betrag cent={cent} />}
                 </label>
               ))}
+              </div>
             </fieldset>
 
             {!entwurf.eingeschenkt && (
@@ -1839,8 +1857,9 @@ export function Artikel({ client }: { client: Kassenclient }) {
                 <p id={pfandKartonId} className="text-sm text-text-schwach">
                   {PFAND_KARTON_SATZ}
                 </p>
+                <div className={`${WAHLREIHE} max-md:pt-1`}>
                 {PFAND_KASTEN_CENT.map((cent) => (
-                  <label key={cent} className="flex min-h-touch items-center gap-2">
+                  <label key={cent} className={`${WAHLFLAECHE} max-md:border-rand`}>
                     <input
                       type="radio"
                       name="pfand-kasten"
@@ -1851,6 +1870,7 @@ export function Artikel({ client }: { client: Kassenclient }) {
                     {cent === 0 ? <span>Kein Pfand</span> : <Betrag cent={cent} />}
                   </label>
                 ))}
+                </div>
                 {pfandFehler !== null && (
                   // role="alert" wie der Satz unter einem Zahlenfeld
                   // (Ganzzahlfeld): ein Fehler, kein Hinweis-Kasten.

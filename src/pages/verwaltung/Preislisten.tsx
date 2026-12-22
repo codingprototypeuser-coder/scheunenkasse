@@ -8,7 +8,9 @@ import { Hinweis } from '../../components/Hinweis'
 import { Datumsfeld } from '../../components/Datumsfeld'
 import { Knopf } from '../../components/Knopf'
 import { Rueckfrage } from '../../components/Rueckfrage'
+import { useOffeneZeilen } from '../../components/useOffeneZeilen'
 import { Zeilenaktionen } from '../../components/Zeilenaktionen'
+import { Zeilenschalter } from '../../components/Zeilenschalter'
 import { Warten } from '../../components/Warten'
 import {
   beendeFestpreise, blendeFestpreiseAus, blendeFestpreiseEin, ladeAktivePreisliste, ladeBeendungen,
@@ -72,6 +74,9 @@ const STANDARDLISTE_BEZEICHNUNG = 'Normale Preise'
 const PREISE_LINK_KLASSEN =
   'inline-flex min-h-touch items-center justify-center gap-2 rounded-kachel border border-rand bg-flaeche px-4 font-medium text-text ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primaer'
+
+/** So viele Eintraege von „Eingeschaltet“ stehen ohne Nachfrage da (Spez 3.99). */
+const VERLAUF_KURZ = 5
 
 /** Der Weg auf die Preisseite einer Festpreisliste, fuer beide Tabellen. */
 function PreiseLink({ s }: { s: Sonderliste }) {
@@ -234,6 +239,8 @@ export function Preislisten({ client }: { client: Kassenclient }) {
   const [aktionLaeuft, setAktionLaeuft] = useState(false)
   const [aktionFehler, setAktionFehler] = useState<string | null>(null)
 
+  const { offen, klappe } = useOffeneZeilen()
+  const [ganzerVerlauf, setGanzerVerlauf] = useState(false)
   const [entwurf, setEntwurf] = useState<Entwurf | null>(null)
   const fensterGrundId = useId()
   const [speicherFehler, setSpeicherFehler] = useState<string | null>(null)
@@ -685,7 +692,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
       )}
 
       {listen.phase === 'bereit' && (
-        <table aria-busy={listen.laedtNach || undefined} role="table" className="kartenliste w-full border-collapse text-left">
+        <table aria-busy={listen.laedtNach || undefined} role="table" className="kartenliste kompaktliste w-full border-collapse text-left">
           <thead>
             <tr role="row" className="border-b border-rand">
               <th scope="col" role="columnheader" className="py-2">Bezeichnung</th>
@@ -694,10 +701,16 @@ export function Preislisten({ client }: { client: Kassenclient }) {
             </tr>
           </thead>
           <tbody>
-            <tr role="row" className="border-b border-rand">
+            <tr role="row" data-offen={offen.has(STANDARDLISTE_ID)} className="border-b border-rand">
               <td role="cell" data-label="Bezeichnung" className="py-2">{STANDARDLISTE_BEZEICHNUNG}</td>
-              <td role="cell" data-label="Gültigkeit" className="py-2">Gelten, wenn keine Festpreise gelten. Eingeschaltet haben die normalen Preise bis „Gilt&nbsp;bis“ Vorrang vor Festpreisen mit Zeitfenster oder Wiederholung.</td>
-              <td role="cell" data-label="Aktionen" className="py-2">
+              <td role="cell" data-label="Gültigkeit" className="unter py-2">Gelten, wenn keine Festpreise gelten. Eingeschaltet haben die normalen Preise bis „Gilt&nbsp;bis“ Vorrang vor Festpreisen mit Zeitfenster oder Wiederholung.</td>
+              <td role="cell" id={`liste-${STANDARDLISTE_ID}-aktionen`} data-label="Aktionen" className="py-2">
+                <Zeilenschalter
+                  name={`${STANDARDLISTE_BEZEICHNUNG}: Handlungen`}
+                  offen={offen.has(STANDARDLISTE_ID)}
+                  steuert={`liste-${STANDARDLISTE_ID}-aktionen`}
+                  onClick={() => klappe(STANDARDLISTE_ID)}
+                />
                 <Zeilenaktionen>
                   <Knopf
                     symbol="einschalten"
@@ -711,12 +724,19 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               </td>
             </tr>
             {eingeblendete.map((s) => (
-              <tr role="row" key={s.id} className="border-b border-rand">
+              <tr role="row" key={s.id} data-offen={offen.has(s.id)} className="border-b border-rand">
                 <td role="cell" data-label="Bezeichnung" className="py-2">
                   <Link to={`/verwaltung/preislisten/${s.id}`} className="underline">{s.bezeichnung}</Link>
                 </td>
-                <td role="cell" data-label="Gültigkeit" className="py-2">{beschreibung(s)}</td>
-                <td role="cell" data-label="Aktionen" className="py-2"><Zeilenaktionen>
+                <td role="cell" data-label="Gültigkeit" className="unter py-2">{beschreibung(s)}</td>
+                <td role="cell" id={`liste-${s.id}-aktionen`} data-label="Aktionen" className="py-2">
+                  <Zeilenschalter
+                    name={`${s.bezeichnung}: Handlungen`}
+                    offen={offen.has(s.id)}
+                    steuert={`liste-${s.id}-aktionen`}
+                    onClick={() => klappe(s.id)}
+                  />
+                  <Zeilenaktionen>
                   {/* Erstes Kind: der Weg zu den Festpreisen (Spezifikation 3.54). */}
                   <PreiseLink s={s} />
                   <Knopf
@@ -778,7 +798,7 @@ export function Preislisten({ client }: { client: Kassenclient }) {
             </Knopf>
           </div>
           {zeigeAusgeblendete && (
-            <table role="table" aria-label="Ausgeblendete Festpreise" className="kartenliste w-full border-collapse text-left">
+            <table role="table" aria-label="Ausgeblendete Festpreise" className="kartenliste kompaktliste w-full border-collapse text-left">
               <thead>
                 <tr role="row" className="border-b border-rand">
                   <th scope="col" role="columnheader" className="py-2">Bezeichnung</th>
@@ -788,12 +808,19 @@ export function Preislisten({ client }: { client: Kassenclient }) {
               </thead>
               <tbody>
                 {ausgeblendete.map((s) => (
-                  <tr role="row" key={s.id} className="border-b border-rand">
+                  <tr role="row" key={s.id} data-offen={offen.has(s.id)} className="border-b border-rand">
                     <td role="cell" data-label="Bezeichnung" className="py-2">
                       <Link to={`/verwaltung/preislisten/${s.id}`} className="underline">{s.bezeichnung}</Link>
                     </td>
-                    <td role="cell" data-label="Gültigkeit" className="py-2">{beschreibung(s)}</td>
-                    <td role="cell" data-label="Aktionen" className="py-2"><Zeilenaktionen>
+                    <td role="cell" data-label="Gültigkeit" className="unter py-2">{beschreibung(s)}</td>
+                    <td role="cell" id={`liste-${s.id}-aktionen`} data-label="Aktionen" className="py-2">
+                  <Zeilenschalter
+                    name={`${s.bezeichnung}: Handlungen`}
+                    offen={offen.has(s.id)}
+                    steuert={`liste-${s.id}-aktionen`}
+                    onClick={() => klappe(s.id)}
+                  />
+                  <Zeilenaktionen>
                       {/* Auch hier: Die Preisseite zeigt eine ausgeblendete Liste nur lesend. */}
                       <PreiseLink s={s} />
                       <Knopf symbol="einblenden" aria-label={`${s.bezeichnung}: Einblenden`} aria-busy={arbeitet || undefined}
@@ -843,12 +870,20 @@ export function Preislisten({ client }: { client: Kassenclient }) {
         )}
         {verlauf.phase === 'bereit' && verlaufsliste.length > 0 && (
           <ul className="flex flex-col gap-1">
-            {verlaufsliste.map((z) => (
+            {(ganzerVerlauf ? verlaufsliste : verlaufsliste.slice(0, VERLAUF_KURZ)).map((z) => (
               <li key={z.schluessel} className="text-sm text-text-schwach">
                 {z.text}
               </li>
             ))}
           </ul>
+        )}
+        {verlaufsliste.length > VERLAUF_KURZ && (
+          // Wechselnder Name und kein aria-pressed, wie bei „Ausgeblendete“.
+          <div>
+            <Knopf onClick={() => setGanzerVerlauf(!ganzerVerlauf)}>
+              {ganzerVerlauf ? 'Nur die neuesten zeigen' : `Alle ${String(verlaufsliste.length)} zeigen`}
+            </Knopf>
+          </div>
         )}
       </section>
 

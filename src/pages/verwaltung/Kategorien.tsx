@@ -6,7 +6,9 @@ import { Hinweis } from '../../components/Hinweis'
 import { Knopf } from '../../components/Knopf'
 import { Rueckfrage } from '../../components/Rueckfrage'
 import { Warten } from '../../components/Warten'
+import { useOffeneZeilen } from '../../components/useOffeneZeilen'
 import { Zeilenaktionen } from '../../components/Zeilenaktionen'
+import { Zeilenschalter } from '../../components/Zeilenschalter'
 import { ladeKategorien, loescheKategorie, speichereKategorie } from '../../data/kategorie'
 import type { Kategorie } from '../../data/kategorie'
 import { zuAppError } from '../../lib/errors'
@@ -78,6 +80,7 @@ function leseSortierung(text: string): number | null {
 export function Kategorien({ client }: { client: Kassenclient }) {
   const zustand = useAsync(() => ladeKategorien(client), [client])
 
+  const { offen, klappe } = useOffeneZeilen()
   const [entwurf, setEntwurf] = useState<Entwurf | null>(null)
   const [speicherFehler, setSpeicherFehler] = useState<string | null>(null)
   const [speichert, setSpeichert] = useState(false)
@@ -465,7 +468,7 @@ export function Kategorien({ client }: { client: Kassenclient }) {
           // dauerhaft aria-busy="false" im Baum steht.
           aria-busy={zustand.laedtNach || undefined}
           role="table"
-          className="kartenliste w-full border-collapse text-left"
+          className="kartenliste kompaktliste w-full border-collapse text-left"
         >
           <thead>
             <tr role="row" className="border-b border-rand">
@@ -485,11 +488,17 @@ export function Kategorien({ client }: { client: Kassenclient }) {
           </thead>
           <tbody>
             {zustand.daten.map((k) => (
-              <tr role="row" key={k.id} className="border-b border-rand">
+              <tr role="row" key={k.id} data-offen={offen.has(k.id)} className="border-b border-rand">
                 <td role="cell" data-label="Bezeichnung" className="py-2">{k.bezeichnung}</td>
-                <td role="cell" data-label="Sortierung" className="py-2">{k.sortierung}</td>
-                <td role="cell" data-label="Aktiv" className="py-2">{k.aktiv ? 'Ja' : 'Nein'}</td>
-                <td role="cell" data-label="Aktionen" className="py-2">
+                <td role="cell" data-label="Sortierung" className="unter benannt py-2">{k.sortierung}</td>
+                <td role="cell" id={`gruppe-${k.id}-aktiv`} data-label="Aktiv" className={`${k.aktiv ? 'mehr' : 'unter benannt'} py-2`}>{k.aktiv ? 'Ja' : 'Nein'}</td>
+                <td role="cell" id={`gruppe-${k.id}-aktionen`} data-label="Aktionen" className="py-2">
+                  <Zeilenschalter
+                    name={`${k.bezeichnung}: Einzelheiten`}
+                    offen={offen.has(k.id)}
+                    steuert={`gruppe-${k.id}-aktiv gruppe-${k.id}-aktionen`}
+                    onClick={() => klappe(k.id)}
+                  />
                   {/* Gleich breit untereinander statt umbrechend
                       (Spezifikation 3.7, Handabnahme 25.11.2026). */}
                   <Zeilenaktionen>

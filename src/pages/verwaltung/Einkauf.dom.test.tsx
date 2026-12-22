@@ -368,6 +368,20 @@ describe('Einkauf', () => {
   })
 })
 
+describe('Einkauf: Filter am Telefon (Spez 3.99)', () => {
+  it('ist zugeklappt, sagt den gezeigten Zeitraum und öffnet sich', async () => {
+    await baueMitListe()
+    const schalter = screen.getByRole('button', { name: 'Filter' })
+    const felder = document.getElementById(schalter.getAttribute('aria-controls')!)!
+    expect(felder.getAttribute('aria-label')).toBe('Einkauf filtern')
+    expect([felder.classList.contains('hidden'), felder.classList.contains('md:flex')]).toEqual([true, true])
+    expect(schalter.parentElement?.textContent).toMatch(/^\d{2}\.\d{2}\.\d{4} bis \d{2}\.\d{2}\.\d{4}/)
+    fireEvent.click(schalter)
+    expect(schalter.getAttribute('aria-expanded')).toBe('true')
+    expect(felder.classList.contains('hidden')).toBe(false)
+  })
+})
+
 describe('Einkauf: halbes Datum im Filter (Spez 3.55)', () => {
   it('meldet ein halb ausgefülltes Datum und filtert nicht still ohne diese Grenze', async () => {
     await baueMitListe()

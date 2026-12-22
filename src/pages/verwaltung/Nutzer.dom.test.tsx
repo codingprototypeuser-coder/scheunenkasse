@@ -30,6 +30,7 @@ import {
 } from '../../nutzer/mailstand'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
+import { pruefeZeilenschalter } from '../../test/zeilenschalter'
 
 /**
  * Aufbau wie Lieferanten.dom.test.tsx: ersetztes Datenmodul, Client als
@@ -535,12 +536,13 @@ describe('Nutzer — Symbolknoepfe am Rechner', () => {
     expect(tabelle.classList.contains('kartenliste-lg')).toBe(true)
     expect(tabelle.classList.contains('kartenliste')).toBe(true)
     // Keine md:-Klasse in den Zeilen: Zwischen 48 und 64rem ist die Zeile
-    // eine Karte, und eine md:-Klasse gaebe ihr Tabellenformen.
+    // eine Karte, und eine md:-Klasse gaebe ihr Tabellenformen. Ausnahme:
+    // Der Schalter der kompakten Zeile verschwindet ab 48rem (Spez 3.99).
     const zeilen = Array.from(tabelle.querySelectorAll('tbody tr'))
     expect(zeilen.length).toBeGreaterThan(0)
     for (const zeile of zeilen) {
       const klassen = Array.from(zeile.querySelectorAll('[class]')).flatMap((e) => Array.from(e.classList))
-      expect(klassen.filter((k) => k.startsWith('md:'))).toEqual([])
+      expect(klassen.filter((k) => k.startsWith('md:') && k !== 'md:hidden')).toEqual([])
     }
   })
 
@@ -1636,5 +1638,19 @@ describe('Nutzer — Mails (Spezifikation 3.23)', () => {
     expect(screen.queryByText(/gehen keine Mails mehr/)).toBeNull()
     expect(screen.getByLabelText('E-Mail-Adresse').hasAttribute('required')).toBe(true)
     expect(setzeKontakt).not.toHaveBeenCalled()
+  })
+})
+
+describe('Nutzer — kompakte Zeile am Telefon (Spez 3.99)', () => {
+  it('klappt je Konto Einzelheiten und Knöpfe auf, auch am eigenen', async () => {
+    await baue()
+    pruefeZeilenschalter(screen.getAllByRole('row').length - 1)
+  })
+
+  it('zeigt die Rolle zugeklappt nur als Wort, damit ein Tipp sie nicht ändert', async () => {
+    await baue()
+    const auswahl = within(screen.getByRole('row', { name: /Bernd/ })).getByRole('combobox')
+    expect(auswahl.closest('.nur-offen')).not.toBeNull()
+    expect(auswahl.closest('td')?.querySelector('.nur-zu')?.textContent).toBe('Benutzer')
   })
 })

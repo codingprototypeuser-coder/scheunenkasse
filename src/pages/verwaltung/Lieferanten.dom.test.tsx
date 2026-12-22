@@ -6,6 +6,7 @@ import { ladeLieferanten, loescheLieferant, speichereLieferant } from '../../dat
 import type { Lieferant } from '../../data/lieferant'
 import { AppError } from '../../lib/errors'
 import type { Kassenclient } from '../../lib/supabase'
+import { pruefeZeilenschalter } from '../../test/zeilenschalter'
 
 /**
  * Dieselben Faelle in derselben Reihenfolge wie
@@ -859,5 +860,12 @@ describe('Lieferanten — die Rueckfrage vor dem Loeschen (Spezifikation 3.7)', 
       screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('data-symbol')
     expect(symbol('Getränke Huber bearbeiten')).toBe('bearbeiten')
     expect(symbol('Getränke Huber löschen')).toBe('loeschen')
+  })
+})
+
+describe('Lieferanten — kompakte Zeile am Telefon (Spez 3.99)', () => {
+  it('klappt je Zeile Einzelheiten und Knöpfe auf', async () => {
+    await baueMitListe([HUBER, { ...HUBER, id: 'l2', name: 'Aldi' }])
+    pruefeZeilenschalter(2)
   })
 })

@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
 
+import { Aufklappknopf } from '../../components/Aufklappknopf'
 import { Betrag } from '../../components/Betrag'
 import { Filtersymbol } from '../../components/Filtersymbol'
 import { Hinweis } from '../../components/Hinweis'
@@ -188,6 +189,8 @@ export function Einkauf({ client }: { client: Kassenclient }) {
   }
 
   const gefiltert = istGesetzt(angewandt)
+  const [filterOffen, setFilterOffen] = useState(false)
+  const filterId = useId()
   const [unlesbar, setUnlesbar] = useState({ von: false, bis: false })
   const [zuruecksetzung, setZuruecksetzung] = useState(0)
   const datumSatz = unlesbar.von ? unlesbarSatz('Von', 'date') : unlesbar.bis ? unlesbarSatz('Bis', 'date') : null
@@ -209,6 +212,20 @@ export function Einkauf({ client }: { client: Kassenclient }) {
     angewandt.artikelId !== undefined && angewandt.artikelId !== ''
       ? 'Positionen mit diesem Getränk'
       : 'Positionen'
+
+  // Was die Liste gerade zeigt, fuer das Telefon mit zugeklapptem Filter.
+  // Ebenfalls aus `angewandt`, aus demselben Grund.
+  const { vonDatum, bisDatum } = angewandt
+  const gewaehltesGetraenk = artikel.find((a) => a.id === angewandt.artikelId)
+  const gezeigtSatz =
+    [
+      vonDatum ? `${bisDatum ? '' : 'ab '}${formatiereDatum(vonDatum)}` : null,
+      bisDatum ? `bis ${formatiereDatum(bisDatum)}` : null,
+      lieferanten.find((l) => l.id === angewandt.lieferantId)?.name ?? null,
+      gewaehltesGetraenk ? artikelName(gewaehltesGetraenk.bezeichnung, gewaehltesGetraenk.groesse) : null,
+    ]
+      .filter((teil) => teil !== null)
+      .join(' ') || 'Alle Einkäufe'
 
   return (
     <div className="flex flex-col gap-6">
@@ -285,10 +302,27 @@ export function Einkauf({ client }: { client: Kassenclient }) {
               zu engen Filters traegt. Ohne diesen dritten Zweig verschwaende
               die Leiste fuer das ganze Nachlade-Fenster. */}
           {(lieferungen.length > 0 || gefiltert || zustand.laedtNach) && (
+            <div>
+            {/* Am Telefon steht nur, was gezeigt wird; die vier Felder nahmen
+                dort ein Drittel des Bildes ein (Spez 3.99). Ein unlesbares
+                Datum bleibt sichtbar. */}
+            <div className="flex items-center justify-between gap-3 md:hidden">
+              <p className="min-w-0 text-sm text-text-schwach">{gezeigtSatz}</p>
+              <Aufklappknopf
+                offen={filterOffen}
+                steuert={filterId}
+                symbol={<Pfeilsymbol offen={filterOffen} />}
+                className="-mr-3 inline-flex shrink-0"
+                onClick={() => setFilterOffen(!filterOffen)}
+              >
+                Filter
+              </Aufklappknopf>
+            </div>
             <div
+              id={filterId}
               role="group"
               aria-label="Einkauf filtern"
-              className="flex flex-wrap items-end gap-3"
+              className={`flex-wrap items-end gap-3 max-md:pt-2 ${filterOffen || datumSatz !== null ? 'flex' : 'hidden md:flex'}`}
             >
               <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-initial">
                 <span>Von</span>
@@ -394,6 +428,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                 </p>
               )}
             </div>
+            </div>
           )}
 
           {/* ZWEI LEERZUSTAENDE UND NICHT EINER. Sie verlangen verschiedene
@@ -473,7 +508,8 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                (358 px Inhalt) passen die vier Koepfe ausgeschrieben genau in
                eine Zeile, auch neben „1.263,96 €“; in normaler Schrift liefen
                sie 16 px ueber. Ein langer Geschaeftsname bricht um, Datum und
-               Betrag nicht. */
+               Betrag nicht. Unter 22,4rem fehlt „Positionen“: Bei 320 px lief
+               die Tabelle sonst 26 px ueber (Spez 3.99). */
             <table
               // Ruling R85: Waehrend nachgeladen wird, ist die Tabelle als
               // beschaeftigt gemeldet — sie steht ja weiter da, und ohne diese
@@ -493,7 +529,7 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                   <th scope="col" className="py-2 pr-2">
                     Geschäft
                   </th>
-                  <th scope="col" className="py-2 pr-2 text-right">
+                  <th scope="col" className="py-2 pr-2 text-right max-[22.4rem]:hidden">
                     {positionenKopf}
                   </th>
                   {/* „Warenwert“ und nicht „Summe“ (Spezifikation 3.32, 3.33):
@@ -511,12 +547,12 @@ export function Einkauf({ client }: { client: Kassenclient }) {
                 {lieferungen.map((zeile) => (
                   <tr key={zeile.id} className="border-b border-rand">
                     <td className="whitespace-nowrap py-2 pr-2">
-                      <Link to={`/verwaltung/einkauf/${zeile.id}`} className="underline">
+                      <Link to={`/verwaltung/einkauf/${zeile.id}`} className="-my-3 inline-block py-3 underline">
                         {formatiereDatum(zeile.lieferdatum)}
                       </Link>
                     </td>
                     <td className="py-2 pr-2">{zeile.lieferantName}</td>
-                    <td className="py-2 pr-2 text-right">{zeile.positionen}</td>
+                    <td className="py-2 pr-2 text-right max-[22.4rem]:hidden">{zeile.positionen}</td>
                     <td className="whitespace-nowrap py-2 text-right">
                       {/* Nur ueber <Betrag>: kein €, kein toFixed, kein / 100
                           ausserhalb von src/lib/money.ts (CLAUDE.md). */}
