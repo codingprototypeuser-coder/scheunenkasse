@@ -198,13 +198,9 @@ diesen PR. Das Messen der Live-Site braucht keines. Den Ablauf führt der Skill
 1. Vor dem Fast-Forward-Merge `main` mit `git pull --ff-only` aktualisieren
    und den Branch darauf rebasen. Die Release-Action schreibt auf `main` zurück.
 2. Datenbankmigrationen vor dem Deployment ausführen. Edge Functions und Secrets
-   separat bereitstellen. Betroffene Funktionen vor dem Merge in dev und prod neu deployen.
-   - `mail-versand` bei Änderungen an seinen geteilten Modulen, `private.mail_daten`
-     oder der Struktur von `bericht_daten`.
-   - `kassenzettel-lesen` bei Änderungen an `src/lib/kassenzettelki.ts`.
-   - `deploy/nginx.conf` (Kopfzeilen, CSP, Cache, SPA-Rückfall) reist nicht mit dem
-     Push. Eine Änderung vor dem Merge gemäß Runbook 1.2 auf dem Server einspielen.
-     Wirksam wird sie mit dem nächsten Deploy.
+   separat bereitstellen. Betroffene Funktionen vor dem Merge in dev und prod neu deployen,
+   eine geänderte `deploy/nginx.conf` vor dem Merge gemäß Runbook 1.2 auf dem Server einspielen.
+   Was wann betroffen ist, zeigt die Befundtabelle im Skill `prod-ausrollen`.
 3. Per Fast-Forward auf `main` mergen. Der Push löst das App-Deployment aus.
    Keinen separaten App-Deploy starten. Version in `package.json` nie manuell
    ändern. Kein `[skip ci]` oder `[skip cd]` in Release-Nachrichten.
@@ -212,11 +208,9 @@ diesen PR. Das Messen der Live-Site braucht keines. Den Ablauf führt der Skill
    und reisen nicht mit. Berührt eine Etappe sie, mit eigenem Wort vor dem Merge
    setzen und mit `node scripts/auth-konfig.mjs prod` gegenlesen.
 5. Live-Site laden. Erst die Version auf der Anmeldeseite bestätigt den Release.
-   Mit `npm run live:messen -- X.Y.Z --warten 540` prüfen (Bash-Timeout 600000),
-   optional mit `--satz "…"` aus „Was ist neu“. Exit 0 bestätigt die Version. Bei 1
-   ist die Wartezeit abgelaufen, bei 2 ist der Aufruf falsch, bei 3 ist die Seite
-   oder die Versionsangabe unlesbar. Nach einem Merge nur mit `docs`, `test` oder
-   `ci` entsteht keine Version, dann entfällt die Messung.
+   Mit `npm run live:messen` prüfen. Aufruf und Exit-Codes stehen im Skill `prod-ausrollen`.
+   Nach einem Merge nur mit `docs`, `test` oder `ci` entsteht keine Version,
+   dann entfällt die Messung.
 
 [release.yml](.github/workflows/release.yml) bestimmt die Version nach Commit-Typ.
 
