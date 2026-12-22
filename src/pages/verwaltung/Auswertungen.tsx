@@ -1,4 +1,4 @@
-import { Fragment, useId, useState } from 'react'
+import { Fragment, useEffect, useId, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
@@ -269,6 +269,17 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
   // (Vorbild Wochenuebersicht): Nach Mitternacht reicht der Zeitraum nur noch
   // bis gestern, und „Bis heute“ darf das nicht weiter behaupten.
   const heute = heuteBerlin()
+  // Ein ueber Nacht gesperrtes Telefon zeichnet beim Aufwecken nichts neu.
+  // Der gemerkte Tag stoesst nur das Zeichnen an; Zeitraum und Abruf bleiben,
+  // wie sie sind (Spez 3.87).
+  const [, merkeTag] = useState(heute)
+  useEffect(() => {
+    function beiSichtbarkeit() {
+      if (document.visibilityState === 'visible') merkeTag(heuteBerlin())
+    }
+    document.addEventListener('visibilitychange', beiSichtbarkeit)
+    return () => document.removeEventListener('visibilitychange', beiSichtbarkeit)
+  }, [])
   const ganzerVormonat = vormonatZeitraum(heute)
   const vormonatKennung = vormonat(heute.slice(0, 7))
   const wahl = gleich({ von, bis }, vorgabeZeitraum(heute))

@@ -76,6 +76,8 @@ Verkauft 282 Stück
   dem Vormonat an, steht er nur hier, denn die Monatsabrechnung ist fest.
 - Gedrückt ist der Knopf, dessen Zeitraum in „Von“ und „Bis“ steht. „Heute“ und
   der Vormonat gelten dabei zum aktuellen Zeitpunkt, nicht zum Öffnen der Seite.
+  (Beim Bau geklärt: Der Vormonatsknopf stellt den Monat ein, der auf ihm steht,
+  auch wenn während des Tippens der Monat wechselt.)
   Nach Mitternacht ist „Bis heute“ deshalb nicht mehr gedrückt, und ein Tipp
   holt den neuen Tag. Der angezeigte Zeitraum wandert nicht von selbst (3.87).
 - Ein Tipp ersetzt auch einen unlesbaren oder halb ausgefüllten Zeitraum und

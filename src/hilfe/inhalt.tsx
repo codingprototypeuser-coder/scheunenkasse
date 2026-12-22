@@ -946,7 +946,7 @@ export const HILFE = {
       <ol>
         <li>Die Seite zeigt zuerst den letzten Monat bis heute. Der Knopf mit dem Namen des Vormonats zeigt diesen ganzen Monat.</li>
         <li>Für einen anderen Zeitraum „Von“ und „Bis“ ändern, am Handy vorher auf „Zeitraum“ tippen.</li>
-        <li>Oben steht der Gesamtumsatz, darunter jedes Getränk. „Umsatz“, „Menge“ und „Verdienst“ sortieren die Liste.</li>
+        <li>Oben steht der Gesamtumsatz, darunter jedes Getränk. „Umsatz“, „Menge“ und „Verdienst“ sortieren die Liste, „Je Preisliste“ trennt normale Preise und Festpreise.</li>
       </ol>
     ),
     beispiel: (
@@ -965,7 +965,8 @@ export const HILFE = {
         </li>
         <li>
           Fehlt einem Getränk der Einkaufspreis, steht dort „Einkaufspreis
-          unbekannt“, und der Verdienst ist unvollständig.
+          unbekannt“. Fehlt er nur für einen Teil der Verkäufe, steht
+          „unvollständig“ hinter dem Betrag.
         </li>
         <li>Pauschalen für Feiern zählen nicht zum Umsatz.</li>
         <li>

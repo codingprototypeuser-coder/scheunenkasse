@@ -794,6 +794,45 @@ describe('Umsätze: Zeitraum mit einem Tipp (Spez 3.96)', () => {
     expect(ladeAuswertungArtikel).not.toHaveBeenCalled()
   })
 
+  it('lässt „Bis heute“ nach dem Aufwecken am nächsten Tag los, ohne zu laden', async () => {
+    zeigeSeite()
+    await nachDemOeffnen()
+    vi.setSystemTime(new Date('2026-12-19T11:00:00Z'))
+    fireEvent(document, new Event('visibilitychange'))
+    expect(gedrueckt('Bis heute')).toBe(false)
+    // Der alte Zeitraum steht jetzt in den Feldern, und der Knopf sagt es an.
+    expect(knopf('Zeitraum').getAttribute('aria-expanded')).toBe('true')
+    expect(felderAmTelefonOffen()).toBe(true)
+    await act(async () => {})
+    expect(vonBis()).toEqual(['2026-11-18T00:00', '2026-12-18T23:59'])
+    expect(ladeAuswertungArtikel).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Von', '2026-11-20T00:00'],
+    ['Bis', '2026-12-10T23:59'],
+  ])('ist schon ein eigener Zeitraum, wenn nur „%s“ abweicht', async (feld, wert) => {
+    zeigeSeite()
+    await nachDemOeffnen()
+    fireEvent.change(screen.getByLabelText(feld), { target: { value: wert } })
+    await act(async () => {})
+    expect(gedrueckt('Bis heute')).toBe(false)
+    expect(summenblock().textContent).not.toContain('vom')
+  })
+
+  it('hebt genau den Knopf hervor, dessen Zeitraum gilt', async () => {
+    zeigeSeite()
+    await nachDemOeffnen()
+    const hervorgehoben = () =>
+      ['Bis heute', 'November', 'Zeitraum'].filter((n) => knopf(n).className.includes('bg-primaer'))
+    expect(hervorgehoben()).toEqual(['Bis heute'])
+    fireEvent.click(knopf('November'))
+    await act(async () => {})
+    expect(hervorgehoben()).toEqual(['November'])
+    await setzeGueltigenZeitraum()
+    expect(hervorgehoben()).toEqual(['Zeitraum'])
+  })
+
   it('stellt über den Monatswechsel den Monat ein, der am Knopf steht', async () => {
     vi.setSystemTime(new Date('2026-12-31T22:30:00Z')) // 23:30 in Berlin
     zeigeSeite()
@@ -806,25 +845,27 @@ describe('Umsätze: Zeitraum mit einem Tipp (Spez 3.96)', () => {
   })
 
   it.each([
-    ['ein unlesbares Jahr', false],
-    ['ein halb ausgefülltes Feld', true],
-  ])('ersetzt %s und lädt genau einmal', async (_name, halb) => {
+    ['ein unlesbares Jahr', 'Von', false],
+    ['ein unlesbares Jahr', 'Bis', false],
+    ['ein halb ausgefülltes Feld', 'Von', true],
+    ['ein halb ausgefülltes Feld', 'Bis', true],
+  ])('ersetzt %s in „%s“ und lädt genau einmal', async (_name, name, halb) => {
     zeigeSeite()
     await nachDemOeffnen()
-    const von = screen.getByLabelText('Von')
+    const feld = screen.getByLabelText(name)
     if (halb) {
-      Object.defineProperty(von, 'validity', { value: { badInput: true }, configurable: true })
-      fireEvent.change(von, { target: { value: '' } })
-      fireEvent.blur(von)
+      Object.defineProperty(feld, 'validity', { value: { badInput: true }, configurable: true })
+      fireEvent.change(feld, { target: { value: '' } })
+      fireEvent.blur(feld)
     } else {
-      fireEvent.change(von, { target: { value: '20266-09-05T00:00' } })
+      fireEvent.change(feld, { target: { value: '20266-09-05T00:00' } })
     }
     await act(async () => {})
     expect(screen.getByText('Der Zeitraum ist nicht lesbar')).toBeDefined()
     expect(ladeAuswertungArtikel).not.toHaveBeenCalled()
 
     // Der Browser verwirft die halbe Eingabe, sobald ein Wert gesetzt wird.
-    if (halb) Object.defineProperty(von, 'validity', { value: { badInput: false }, configurable: true })
+    if (halb) Object.defineProperty(feld, 'validity', { value: { badInput: false }, configurable: true })
     fireEvent.click(knopf('Bis heute'))
     await act(async () => {})
     expect(ladeAuswertungArtikel).toHaveBeenCalledTimes(1)
@@ -866,11 +907,23 @@ describe('Umsätze: Zeitraum mit einem Tipp (Spez 3.96)', () => {
       expect(felderAmTelefonOffen()).toBe(false)
     })
 
-    it('blendet die Felder nicht aus, wenn beim Tippen zufällig „Bis heute“ entsteht', async () => {
+    it.each(['Bis heute', 'November'])('schließt die Felder schon mit dem ersten Tipp auf „%s“', async (name) => {
       zeigeSeite()
       await nachDemOeffnen()
-      fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-12-17T23:59' } })
-      fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-12-18T23:59' } })
+      await setzeGueltigenZeitraum()
+      fireEvent.click(knopf(name))
+      await act(async () => {})
+      expect(felderAmTelefonOffen()).toBe(false)
+    })
+
+    it.each([
+      ['Von', '2026-11-17T00:00', '2026-11-18T00:00'],
+      ['Bis', '2026-12-17T23:59', '2026-12-18T23:59'],
+    ])('blendet die Felder nicht aus, wenn beim Tippen in „%s“ zufällig „Bis heute“ entsteht', async (feld, vorher, wert) => {
+      zeigeSeite()
+      await nachDemOeffnen()
+      fireEvent.change(screen.getByLabelText(feld), { target: { value: vorher } })
+      fireEvent.change(screen.getByLabelText(feld), { target: { value: wert } })
       expect(gedrueckt('Bis heute')).toBe(true)
       expect(felderAmTelefonOffen()).toBe(true)
     })
@@ -919,6 +972,37 @@ describe('Umsätze: Summe, Teilbeträge und Balken (Spez 3.96)', () => {
     expect(zeileVon('Pils 0,5 l').textContent).toMatch(/8,10\s€ unvollständig/)
   })
 
+  it('setzt „unvollständig“ nicht hinter „Einkaufspreis unbekannt“', async () => {
+    zeigeSeite()
+    await screen.findByText('Aperol')
+    for (const ansicht of ['Je Getränk', 'Je Preisliste']) {
+      fireEvent.click(knopf(ansicht))
+      const tabelle = screen.getByRole('table')
+      expect(tabelle.textContent).toContain('Einkaufspreis unbekannt')
+      expect(tabelle.textContent).not.toContain('unvollständig')
+    }
+  })
+
+  it('sortiert beide Ansichten nach der gewählten Spalte, auch wenn Menge und Umsatz gegenläufig sind', async () => {
+    const teuer = { menge: 1, umsatzCent: 5000 }
+    const viel = { menge: 9, umsatzCent: 900 }
+    vi.mocked(ladeAuswertungArtikel).mockResolvedValue({
+      jePreisliste: [{ ...COLA_STANDARD, ...viel }, { ...PILS_STANDARD, ...teuer }],
+      jeArtikel: [{ ...COLA_GESAMT, ...viel }, { ...PILS_GESAMT, ...teuer }],
+    })
+    zeigeSeite()
+    await screen.findByText(getraenkename('Cola 0,33 l'))
+    const zuerst = () =>
+      screen.getByRole('table').querySelector('tbody td[data-label="Getränk"]')?.textContent
+    for (const ansicht of ['Je Getränk', 'Je Preisliste']) {
+      fireEvent.click(knopf(ansicht))
+      fireEvent.click(knopf('Umsatz'))
+      expect(zuerst()).toBe('Pils 0,5 l')
+      fireEvent.click(knopf('Menge'))
+      expect(zuerst()).toBe('Cola 0,33 l')
+    }
+  })
+
   it('misst die Balken am höchsten Wert der gewählten Spalte', async () => {
     zeigeSeite()
     await screen.findByText('Aperol')
@@ -949,6 +1033,16 @@ describe('Umsätze: Summe, Teilbeträge und Balken (Spez 3.96)', () => {
     expect(anteil('Pils 0,5 l')).toBe('100%')
   })
 
+  it('zeichnet auch dann keinen Balken, wenn alles unter null liegt', async () => {
+    mitArtikeln([{ ...PILS_GESAMT, menge: -1, umsatzCent: -350, rohertragCent: -270 }])
+    zeigeSeite()
+    await screen.findByText(getraenkename('Pils 0,5 l'))
+    for (const spalte of ['Umsatz', 'Menge', 'Verdienst']) {
+      fireEvent.click(knopf(spalte))
+      expect(anteil('Pils 0,5 l')).toBe('0%')
+    }
+  })
+
   it('misst unter „Je Preisliste“ alle Listen am selben Maßstab, Summenzeilen ohne Balken', async () => {
     zeigeSeite()
     await screen.findByText('Aperol')
@@ -958,6 +1052,10 @@ describe('Umsätze: Summe, Teilbeträge und Balken (Spez 3.96)', () => {
       .map((e) => parseFloat((e.closest('tr') as HTMLElement).style.getPropertyValue('--anteil')))
     expect(standard).toBeCloseTo((1050 / 1650) * 100, 3)
     expect(sommerfest).toBeCloseTo((700 / 1650) * 100, 3)
+    // Cola ohne Einkaufspreis: voll beim Umsatz, leer beim Verdienst.
+    expect(anteil('Cola 0,33 l')).toBe('100%')
+    fireEvent.click(knopf('Verdienst'))
+    expect(anteil('Cola 0,33 l')).toBe('0%')
     for (const name of ['Summe Normale Preise', 'Gesamt']) {
       const zeile = screen.getByText(name).closest('tr') as HTMLElement
       expect(zeile.style.getPropertyValue('--anteil')).toBe('')
@@ -972,8 +1070,23 @@ describe('Umsätze: Summe, Teilbeträge und Balken (Spez 3.96)', () => {
       [...screen.getByRole('table').querySelectorAll('td.gewaehlt')].map((z) => z.getAttribute('data-label'))
     expect(new Set(gewaehlt())).toEqual(new Set(['Umsatz']))
     expect(gewaehlt()).toHaveLength(4) // drei Getraenke und „Gesamt“
+    fireEvent.click(knopf('Menge'))
+    expect(new Set(gewaehlt())).toEqual(new Set(['Menge']))
     fireEvent.click(knopf('Verdienst'))
     expect(new Set(gewaehlt())).toEqual(new Set(['Verdienst']))
+  })
+
+  it('trägt in beiden Ansichten die Klassen, an denen die Zeile am Telefon hängt', async () => {
+    zeigeSeite()
+    await screen.findByText('Aperol')
+    for (const ansicht of ['Je Getränk', 'Je Preisliste']) {
+      fireEvent.click(knopf(ansicht))
+      expect(screen.getByRole('table').className.split(' ')).toContain('umsatzliste')
+      const verdienst = (name: string) =>
+        screen.getAllByText(getraenkename(name))[0]?.closest('tr')?.querySelector('[data-label=Verdienst]')
+      expect(verdienst('Cola 0,33 l')?.className.split(' ')).toContain('unbekannt')
+      expect(verdienst('Pils 0,5 l')?.className.split(' ')).not.toContain('unbekannt')
+    }
   })
 
   it('zeigt den Fehler beim Speichern unter dem Knopf „Umsatz als CSV“', async () => {

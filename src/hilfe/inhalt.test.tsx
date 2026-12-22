@@ -644,6 +644,12 @@ describe('HILFE beantwortet die offenen Fragen der Nutzerrückmeldung', () => {
       expect(umsaetze).toContain(bericht)
     }
     expect(umsaetze).toContain('Oben steht der Gesamtumsatz')
+    // Spez 3.96: die Knoepfe der Seite mit ihren Namen, und was die Zahl nicht enthaelt.
+    for (const satzteil of ['Namen des Vormonats', 'auf „Zeitraum“ tippen', '„Je Preisliste“', '„unvollständig“']) {
+      expect(umsaetze).toContain(satzteil)
+    }
+    expect(umsaetze).toContain('Pauschalen für Feiern zählen nicht zum Umsatz')
+    expect(umsaetze).not.toContain('Rangliste je Getränk')
   })
 
   it('sagt bei der Abrechnung, dass die App keinen Tresorbestand führt', () => {

@@ -404,16 +404,13 @@ input[type="month"]::-webkit-calendar-picker-indicator {
     content: none;
   }
 
-  /* EINE LEERE PLATZHALTERZELLE IST IN DER KARTE KEINE ZEILE. Die Summen- und
-     Gesamtzeilen der Auswertung tragen eine leere Preisliste-Zelle, damit die
-     Spaltenzahl zur Kopfzeile passt; der Bericht traegt eine leere
-     Merkmale-Zelle, wenn ein Kassenabschluss weder korrigiert noch
-     gegengezeichnet ist. Am Bildschirm ergaebe `content: attr(data-label)`
+  /* EINE LEERE PLATZHALTERZELLE IST IN DER KARTE KEINE ZEILE. Der Bericht
+     traegt eine leere Merkmale-Zelle, wenn ein Kassenabschluss weder korrigiert
+     noch gegengezeichnet ist. Am Bildschirm ergaebe `content: attr(data-label)`
      daraus eine Zeile mit der Beschriftung links und nichts rechts.
      AUSDRUECKLICH NICHT `td:empty` allgemein: In Kategorien und Lieferanten
      nimmt das leeren Zellen die Beschriftungszeile weg, die dort etwas sagt
      ("keine Angabe"). */
-  .kartenliste td[data-label='Preisliste']:empty,
   .kartenliste td[data-label='Merkmale']:empty {
     display: none;
   }
@@ -691,8 +688,13 @@ input[type="month"]::-webkit-calendar-picker-indicator {
     white-space: nowrap;
   }
 
-  /* „Einkaufspreis unbekannt“ statt eines Betrags: klein und umbrechend, sonst
-     zerstueckelte es den Namen daneben. */
+  /* Nur der Verdienst traegt Woerter und muss umbrechen: Bei grosser Schrift
+     liess „1.042,35 € unvollständig“ dem Namen daneben 24 px. */
+  .kartenliste.umsatzliste td.gewaehlt[data-label='Verdienst'] {
+    max-width: 60%;
+  }
+
+  /* „Einkaufspreis unbekannt“ statt eines Betrags: klein. */
   .kartenliste.umsatzliste td.gewaehlt.unbekannt[data-label='Verdienst'] {
     max-width: 50%;
     font-size: var(--text-sm);
