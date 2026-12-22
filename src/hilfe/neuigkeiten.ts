@@ -35,12 +35,17 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Im Bestand stehen Getränke unter null und knappe jetzt oben.",
-    "Am Handy zeigt der Bestand jedes Getränk in einer kompakten Zeile. Ein Tipp darauf zeigt „Bruch eintragen“.",
-    "Die Filter im Bestand zeigen, wie viele Getränke dahinter stehen."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.14.0",
+      "datum": "2026-12-22",
+      "punkte": [
+        "Im Bestand stehen Getränke unter null und knappe jetzt oben.",
+        "Am Handy zeigt der Bestand jedes Getränk in einer kompakten Zeile. Ein Tipp darauf zeigt „Bruch eintragen“.",
+        "Die Filter im Bestand zeigen, wie viele Getränke dahinter stehen."
+      ]
+    },
     {
       "version": "1.13.0",
       "datum": "2026-12-22",

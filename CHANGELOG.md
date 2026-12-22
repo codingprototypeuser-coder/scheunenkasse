@@ -2,6 +2,16 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.14.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.13.0...v1.14.0) (2026-12-22)
+
+### Neu
+
+* **bestand:** show shortages first and compact rows on phones ([9851009](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/9851009f44d598b748af70a0110ee3a1c1c4842b))
+
+### Behoben
+
+* **bestand:** honour a reload tapped during the first load and close review findings ([66f3897](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/66f38973b552d2695b0b1555c77af96f41f34958))
+
 ## [1.13.0](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.12.1...v1.13.0) (2026-12-21)
 
 ### Neu
