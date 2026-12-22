@@ -2,6 +2,15 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.16.2](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.1...v1.16.2) (2026-12-22)
+
+### Behoben
+
+* **berichte:** label person and comment in the monthly report on phones ([0f45558](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/0f45558541791a7bb12d3c20f0681b4477c5cbd6))
+* **einkauf:** keep missing deposit refunds across receipts and mark open fields after a discarded photo ([32cd293](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/32cd2935ef92ca96350a6d8413294169cb6d4ac0))
+* **inventur:** move field and check below the drink name at large font sizes ([f4aa67d](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/f4aa67d2e1b799d1ee7c0215ccdf04a3250a398b))
+* **oberflaeche:** never break the app name beside a long display name ([a8cb5c5](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/a8cb5c58fb6df2e04acd04655acd45f21322bc90))
+
 ## [1.16.1](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.0...v1.16.1) (2026-12-22)
 
 ### Behoben

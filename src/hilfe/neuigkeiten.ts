@@ -35,13 +35,18 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Steht beim Leergut etwas Unlesbares, zählt der Hinweis im Einkauf jetzt das Leergut mehrerer Kassenzettel zusammen.",
-    "Nach einem verworfenen Foto zeigt „Einkauf speichern“ wieder, was noch fehlt.",
-    "In der Inventur bleiben die Getränkenamen auch bei großer Schrift lesbar.",
-    "In der Monatsabrechnung stehen am Handy „Person“ und „Bemerkung“ wieder dabei."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.16.2",
+      "datum": "2026-12-22",
+      "punkte": [
+        "Steht beim Leergut etwas Unlesbares, zählt der Hinweis im Einkauf jetzt das Leergut mehrerer Kassenzettel zusammen.",
+        "Nach einem verworfenen Foto zeigt „Einkauf speichern“ wieder, was noch fehlt.",
+        "In der Inventur bleiben die Getränkenamen auch bei großer Schrift lesbar.",
+        "In der Monatsabrechnung stehen am Handy „Person“ und „Bemerkung“ wieder dabei."
+      ]
+    },
     {
       "version": "1.16.1",
       "datum": "2026-12-22",
