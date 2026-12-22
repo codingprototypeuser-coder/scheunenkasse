@@ -1346,6 +1346,43 @@ describe('Zählformular', () => {
     expect(await screen.findByLabelText('50,00 €')).toBeDefined()
   })
 
+  // Spez 3.98: Der Knopf verschwindet beim Tippen; ohne Sprung fiel der Fokus
+  // auf <body>, und am Telefon schien nichts zu geschehen.
+  it('springt beim Oeffnen zum Zaehlen und bei „Abbrechen“ zum Knopf zurueck', async () => {
+    const gerollt: Element[] = []
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: HTMLElement) {
+        gerollt.push(this)
+      },
+    })
+    try {
+      await baueMitPeriode()
+      fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))
+      const titel = screen.getByRole('heading', { name: 'Geld zählen' })
+      expect(document.activeElement).toBe(titel)
+      expect(gerollt).toEqual([titel.closest('section')])
+
+      fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Kasse abrechnen' }))
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    }
+  })
+
+  it('stellt „Kasse abrechnen“ vor die Geldeintraege und „Gezählt“ klebend vor die Felder', async () => {
+    await baueMitPeriode()
+    const knopf = await screen.findByRole('button', { name: 'Kasse abrechnen' })
+    const danach = (a: Element, b: Element) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    expect(danach(knopf, screen.getByRole('heading', { name: 'Bargeld in diesem Zeitraum' }))).toBe(true)
+
+    fireEvent.click(knopf)
+    const summe = screen.getByRole('group', { name: 'Gezählt' })
+    expect(summe.classList.contains('sticky')).toBe(true)
+    expect(danach(summe, screen.getByLabelText('500,00 €'))).toBe(true)
+  })
+
   it('fuehrt genau fuenfzehn Zeilen, absteigend von 500 Euro bis 1 Cent', async () => {
     await baueMitPeriode()
     fireEvent.click(await screen.findByRole('button', { name: 'Kasse abrechnen' }))

@@ -295,7 +295,7 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
           value={bemerkung}
           disabled={bucht}
           onChange={(e) => setBemerkung(e.target.value)}
-          className="rounded-kachel border border-rand px-3 py-2"
+          className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
         />
       </label>
 
@@ -310,6 +310,7 @@ function InventurErfassung({ client }: { client: Kassenclient }) {
               checked={spanne === wert}
               disabled={bucht}
               onChange={() => setSpanne(wert)}
+              className="accent-primaer"
             />
             {name}
           </label>

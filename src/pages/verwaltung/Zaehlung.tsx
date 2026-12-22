@@ -751,19 +751,23 @@ export function Zaehlung({ client }: { client: Kassenclient }) {
                         }}
                       />
                     </label>
-                    {/* Nur an der abweichenden Zeile: Wer die Zahl ueberschrieben
-                        hat, sieht sonst nicht mehr, wovon sie abweicht — die
-                        Zahl im Satz unten haette dann keinen Bezug mehr. Nach
-                        einem Veto steht hier stattdessen die Marke; die Farbe
-                        traegt sie nicht allein, der Satz nennt sie. */}
-                    {neuZuZaehlen.has(z.zeile.artikelId) ? (
-                      <span className="w-28 text-sm font-medium text-gefahr">{SATZ_NEU_ZAEHLEN}</span>
-                    ) : (
-                      <span className="w-28 text-sm text-text-schwach">
-                        {abweicht ? `Erwartet: ${z.zeile.menge} Stück` : ''}
-                      </span>
-                    )}
                   </div>
+                  {/* Nur an der abweichenden Zeile: Wer die Zahl ueberschrieben
+                      hat, sieht sonst nicht mehr, wovon sie abweicht; die Zahl
+                      im Satz unten haette dann keinen Bezug mehr. Nach einem
+                      Veto steht hier stattdessen die Marke; die Farbe traegt
+                      sie nicht allein, der Satz nennt sie. Unter der Zeile und
+                      nicht rechts daneben (Spez 3.98): Dort blieben am Telefon
+                      124 px fuer eine meist leere Spalte frei. */}
+                  {neuZuZaehlen.has(z.zeile.artikelId) ? (
+                    <p className="text-right text-sm font-medium text-gefahr">{SATZ_NEU_ZAEHLEN}</p>
+                  ) : (
+                    abweicht && (
+                      <p className="text-right text-sm text-text-schwach">
+                        {`Erwartet: ${z.zeile.menge} Stück`}
+                      </p>
+                    )
+                  )}
                   {/* Ausserhalb der <label>: darin gehoerte der Satz zum
                       Namen des Feldes. */}
                   {eingeschenkt && (

@@ -70,19 +70,21 @@ export function Zaehlvorlage({
 
   return (
     <div className="flex flex-col gap-3">
-      {/* role="status", nicht "alert": Das Zaehlwerk aendert sich bei jedem
-          Tastendruck; laut angesagt waere es Laerm (Rulings R37/R40). */}
-      <p role="status" className="text-text-schwach">
-        {zaehlwerkSatz(werk)}
-      </p>
-
       <p id={erklaerungId} className="text-sm text-text-schwach">
         {ZAEHL_ERKLAERUNG}
       </p>
 
+      {/* Klebt oben (Spez 3.98) wie „Gezählt“ in der Abrechnung: Der Stand
+          bleibt beim Tippen zu sehen, auch mit offener Tastatur.
+          role="status", nicht "alert": Das Zaehlwerk aendert sich bei jedem
+          Tastendruck; laut angesagt waere es Laerm (Rulings R37/R40). */}
+      <p role="status" className="sticky top-0 z-10 max-w-none border-b border-rand bg-grund py-2 font-medium">
+        {zaehlwerkSatz(werk)}
+      </p>
+
       {/* Enter springt von Zeile zu Zeile und schliesst am Ende nur die
           Tastatur; gebucht wird allein ueber den Knopf der Seite (Spez 3.50). */}
-      <ul aria-label="Zählung" className="flex flex-col gap-2" onKeyDown={weiterMitEingabetaste}>
+      <ul aria-label="Zählung" className="flex flex-col [&_input]:scroll-mt-20" onKeyDown={weiterMitEingabetaste}>
         {zeilen.map((z, platz) => {
           const name = artikelName(z.bezeichnung, z.groesse)
           const text = eingaben[z.artikelId] ?? ''
@@ -99,12 +101,18 @@ export function Zaehlvorlage({
             .join(' ')
           return (
             <li key={z.artikelId} aria-label={name} className="flex flex-col gap-1 border-b border-rand py-2">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="flex-1">
+              {/* FESTE SPALTEN (Spez 3.98): Name, Feld, Haken. Vorher stand
+                  „Erwartet“ in derselben umbrechenden Reihe, und bei 390 px
+                  rutschte der Haken in 11 von 13 Zeilen allein nach links in
+                  eine zweite. Jetzt trifft der Daumen immer dieselbe Stelle. */}
+              <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
+                <div className="flex min-w-0 flex-col">
                   <Getraenkename bezeichnung={z.bezeichnung} groesse={z.groesse} />
-                  <span className="ml-2 text-sm text-text-schwach">{z.kategorieName}</span>
-                </span>
-                <span className="text-text-schwach">Erwartet: {z.sollMenge} Stück</span>
+                  <span className="flex flex-wrap gap-x-3 text-sm text-text-schwach">
+                    <span>Erwartet: {z.sollMenge} Stück</span>
+                    <span>{z.kategorieName}</span>
+                  </span>
+                </div>
                 <label className="flex items-center gap-2">
                   <span className="sr-only">Gezählt (Stück) {name}</span>
                   {/* w-16 statt w-24 (Nutzerentscheidung vom 19.09.2026):
@@ -123,7 +131,7 @@ export function Zaehlvorlage({
                     aria-invalid={unlesbar}
                     aria-describedby={beschreibung}
                     onChange={(e) => onEingabe(z.artikelId, e.target.value)}
-                    className={`w-16 rounded-kachel border px-3 py-2 font-zahl tabular-nums ${
+                    className={`min-h-touch w-16 rounded-kachel border bg-flaeche px-3 text-right font-zahl tabular-nums ${
                       unlesbar ? 'border-gefahr' : 'border-rand'
                     }`}
                   />

@@ -10,10 +10,12 @@ import { weiterMitEingabetaste } from '../components/eingabetaste'
 import { Geldfeld } from '../components/Geldfeld'
 import { Hinweis } from '../components/Hinweis'
 import { Datumsfeld } from '../components/Datumsfeld'
+import { setzeFokusInsBild } from '../components/insBild'
 import { Knopf } from '../components/Knopf'
 import { Loeschdialog } from '../components/Loeschdialog'
 import { Pfeilsymbol } from '../components/Pfeilsymbol'
 import { Teilenknopf } from '../components/Teilenknopf'
+import { WAHLFLAECHE, WAHLREIHE } from '../components/wahlflaeche'
 import { Warten } from '../components/Warten'
 import { ladeBargeld, ladeAbschlussBargeld, bucheBargeld } from '../data/bargeld'
 import { bucheEroeffnung } from '../data/kasseneroeffnung'
@@ -758,8 +760,29 @@ export function Abschluss({ client }: { client: Kassenclient }) {
     if (ergebnis !== null) ergebnisRef.current?.focus()
   }, [ergebnis])
 
+  /*
+   * „Kasse abrechnen“ verschwindet beim Tippen, und das Zaehlformular steht
+   * weiter unten (Spez 3.98): Ohne diesen Sprung schien am Telefon nichts zu
+   * geschehen, und der Fokus fiel auf <body>. „Abbrechen“ fuehrt zum Knopf
+   * zurueck. Ein neues Objekt je Auftrag, nicht die Zaehlkennung: Sie wechselt
+   * auch nach einer Ablehnung, und dann soll nichts springen.
+   */
+  const [sprung, setSprung] = useState<{ ziel: 'zaehlen' | 'knopf' } | null>(null)
+  const zaehltitelRef = useRef<HTMLHeadingElement>(null)
+  const zaehlbereichRef = useRef<HTMLElement>(null)
+  const abrechnenRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (sprung === null) return
+    if (sprung.ziel === 'zaehlen') {
+      setzeFokusInsBild(zaehltitelRef.current, zaehlbereichRef.current)
+    } else {
+      setzeFokusInsBild(abrechnenRef.current)
+    }
+  }, [sprung])
+
   function oeffneZaehlung() {
     if (arbeitet) return
+    setSprung({ ziel: 'zaehlen' })
     setZaehlFehler(null)
     setRestFehler(null)
     setErgebnis(null)
@@ -1313,7 +1336,24 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               zurueckrechnen laesst. Ohne sie wuesste der Zaehlende nicht, ob es
               ueberhaupt etwas zu zaehlen gibt. */}
           <p>{anzahlImZeitraum(periode.daten.anzahlBons, periode.daten.anzahlBargeld)}</p>
-          <div className="pt-2">
+          {/* „Kasse abrechnen“ steht seit 3.98 hier oben und nicht mehr unter
+              der Liste der Geldeintraege: Dort lag der Knopf am Telefon schon
+              mit einem Eintrag unter der Bildkante. Zwei bewusste Schritte
+              bleiben es: erst das Formular oeffnen, dann die Rueckfrage. Wer
+              die Seite fuer ein Trinkgeld oeffnet, soll den Abend nicht
+              versehentlich beenden. */}
+          <div className="flex flex-wrap gap-2 pt-2">
+            {zaehlkennung === null && (
+              <Knopf
+                ref={abrechnenRef}
+                betonung="haupt"
+                className="min-h-touch-kasse scroll-my-24"
+                aria-busy={arbeitet || undefined}
+                onClick={oeffneZaehlung}
+              >
+                Kasse abrechnen
+              </Knopf>
+            )}
             <Knopf
               className="min-h-touch-kasse"
               aria-busy={arbeitet || undefined}
@@ -1468,28 +1508,37 @@ export function Abschluss({ client }: { client: Kassenclient }) {
         </div>
       )}
 
-      {hatPeriode && zaehlkennung === null && (
-        <div>
-          {/* Zwei bewusste Schritte: erst das Formular oeffnen, dann die
-              Rueckfrage bestaetigen. Wer die Seite fuer ein Trinkgeld
-              oeffnet, soll den Abend nicht versehentlich beenden. */}
-          <Knopf
-            betonung="haupt"
-            className="min-h-touch-kasse"
-            aria-busy={arbeitet || undefined}
-            onClick={oeffneZaehlung}
-          >
-            Kasse abrechnen
-          </Knopf>
-        </div>
-      )}
-
       {hatPeriode && zaehlkennung !== null && (
         // Kein <form>: Enter springt hier nur von Feld zu Feld und schliesst
         // am Ende die Tastatur. Abgerechnet wird allein ueber den Knopf
         // (Spez 3.50).
-        <section className="flex flex-col gap-3" onKeyDown={weiterMitEingabetaste}>
-          <h2 className="text-lg font-semibold">Geld zählen</h2>
+        <section
+          ref={zaehlbereichRef}
+          // scroll-mt: Ein Feld, zu dem der Browser zurueckrollt, verschwindet
+          // sonst hinter der klebenden Zeile.
+          className="flex flex-col gap-3 [&_input]:scroll-mt-20"
+          onKeyDown={weiterMitEingabetaste}
+        >
+          <h2 ref={zaehltitelRef} tabIndex={-1} className="text-lg font-semibold outline-none">
+            Geld zählen
+          </h2>
+          <p id={gezaehltHilfeId} className="text-sm text-text-schwach">
+            Bitte alles Geld zählen, das in der Kasse liegt, auch das Wechselgeld.
+          </p>
+
+          {/* DIE SUMME KLEBT OBEN (Spez 3.98) und nicht unten wie die Leiste
+              der Kasse: Unten verdeckte sie am Telefon die Tastatur, und beim
+              Tippen will man sie sehen. Die Erklaerung haengt als
+              Beschreibung an der Gruppe. */}
+          <div
+            role="group"
+            aria-labelledby={`${gezaehltHilfeId}-name`}
+            aria-describedby={gezaehltHilfeId}
+            className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-rand bg-grund py-2 text-lg font-semibold"
+          >
+            <span id={`${gezaehltHilfeId}-name`}>Gezählt</span>
+            <Betrag cent={istCent} />
+          </div>
 
           {zaehlFehler !== null && (
             <Hinweis art="fehler" titel="Die Abrechnung wurde nicht gebucht">
@@ -1521,7 +1570,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                     enterKeyHint="next"
                     aria-invalid={!zeile.lesbar}
                     disabled={schliesst}
-                    className={`min-h-touch-kasse w-24 rounded-kachel border bg-flaeche px-3 text-right ${
+                    className={`min-h-touch-kasse w-24 rounded-kachel border bg-flaeche px-3 text-right max-md:w-20 ${
                       zeile.lesbar ? 'border-rand' : 'border-gefahr'
                     }`}
                     value={zaehlung[zeile.stueckelungCent] ?? ''}
@@ -1530,30 +1579,12 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                     }
                   />
                 </label>
-                <span className="w-28 text-right text-text-schwach">
+                <span className="min-w-28 text-right text-text-schwach max-md:min-w-24">
                   <Betrag cent={zeile.stueckelungCent * zeile.anzahl} />
                 </span>
               </li>
             ))}
           </ul>
-
-          {/* Die Erklaerung haengt als Beschreibung an der Gruppe: Die Summe
-              ist kein Eingabefeld, aber die Frage „Was soll ich zaehlen?"
-              gehoert zu den fuenfzehn Feldern darueber. */}
-          <div
-            role="group"
-            aria-labelledby={`${gezaehltHilfeId}-name`}
-            aria-describedby={gezaehltHilfeId}
-            className="flex flex-col gap-1 border-b border-rand py-2"
-          >
-            <div className="flex items-center justify-between gap-3 text-lg font-semibold">
-              <span id={`${gezaehltHilfeId}-name`}>Gezählt</span>
-              <Betrag cent={istCent} />
-            </div>
-            <p id={gezaehltHilfeId} className="text-sm text-text-schwach">
-              Bitte alles Geld zählen, das in der Kasse liegt, auch das Wechselgeld.
-            </p>
-          </div>
 
           <Geldfeld
             beschriftung="Bleibt als Wechselgeld in der Kasse"
@@ -1631,18 +1662,21 @@ export function Abschluss({ client }: { client: Kassenclient }) {
             <p id={anlassHilfeId} className="text-sm text-text-schwach">
               Nur bei Tests umstellen. Auch Tests zählen in der Monatsabrechnung mit.
             </p>
-            {(['betrieb', 'probelauf', 'schulung'] as const).map((art) => (
-              <label key={art} className="flex min-h-touch items-center gap-2">
-                <input
-                  type="radio"
-                  name="anlass"
-                  value={art}
-                  checked={anlassArt === art}
-                  onChange={() => setAnlassArt(art)}
-                />
-                {ANLASS_NAME[art]}
-              </label>
-            ))}
+            <div className={WAHLREIHE}>
+              {(['betrieb', 'probelauf', 'schulung'] as const).map((art) => (
+                <label key={art} className={`${WAHLFLAECHE} max-md:border-rand`}>
+                  <input
+                    type="radio"
+                    name="anlass"
+                    value={art}
+                    checked={anlassArt === art}
+                    onChange={() => setAnlassArt(art)}
+                    className="accent-primaer"
+                  />
+                  {ANLASS_NAME[art]}
+                </label>
+              ))}
+            </div>
             <label className="flex flex-col gap-1">
               Bezeichnung (optional)
               <input
@@ -1651,7 +1685,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
                 enterKeyHint="done"
                 value={anlassNotiz}
                 onChange={(e) => setAnlassNotiz(e.target.value)}
-                className="min-h-touch rounded-kachel border border-rand px-3"
+                className="min-h-touch rounded-kachel border border-rand bg-flaeche px-3"
               />
             </label>
           </fieldset>
@@ -1673,6 +1707,7 @@ export function Abschluss({ client }: { client: Kassenclient }) {
               className="min-h-touch-kasse"
               disabled={schliesst}
               onClick={() => {
+                setSprung({ ziel: 'knopf' })
                 setZaehlkennung(null)
                 setZaehlFehler(null)
               }}

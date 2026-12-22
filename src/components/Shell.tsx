@@ -259,7 +259,7 @@ export function Shell({ breit = false }: { breit?: boolean }) {
           Escape wie fuer den Zeiger. Ein Escape auf einer Seite oder im
           Rueckfrage-Dialog trifft ihn nicht. */}
       <div ref={bereichRef} onKeyDown={beiTaste}>
-        <header className="flex items-center justify-between gap-4 border-b border-rand bg-flaeche-2 px-4 py-3">
+        <header className="flex items-center justify-between gap-4 border-b border-rand bg-flaeche-2 px-4 py-3 max-sm:gap-2">
           {/* LINKS und nicht rechts (Nutzerentscheidung vom 18.09.2026, kehrt
               R7 des Entwurfs um): Oben links ist die Stelle, an der Leute ein
               Menue suchen — Konvention schlaegt hier die Fokusordnung.
@@ -285,8 +285,9 @@ export function Shell({ breit = false }: { breit?: boolean }) {
               waagerecht. Ohne den Text sind es 344 px. Der zugaengliche Name
               bleibt „Menü“, weil er dann aus aria-label kommt; beide lauten
               gleich, es entsteht also kein zweiter Name neben dem
-              sichtbaren. */}
-          <div className="flex items-center gap-3">
+              sichtbaren. Bei 320 px fehlten danach noch 7 px (gemessen am
+              22.12.2026); die engeren Abstaende unter sm geben 12 her. */}
+          <div className="flex items-center gap-3 max-sm:gap-2">
             <Aufklappknopf
               ref={knopfRef}
               offen={menueOffen}

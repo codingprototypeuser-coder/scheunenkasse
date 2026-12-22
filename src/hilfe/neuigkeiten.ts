@@ -38,7 +38,9 @@ export const NEUIGKEITEN: Neuigkeiten = {
   "unveroeffentlicht": [
     "Beim Einkauf wird ein Feld erst rot, wenn beim Speichern etwas fehlt oder eine Zahl nicht stimmt.",
     "Am Handy ist „Scannen“ beim Einkauf jetzt der auffälligste Knopf.",
-    "Fertige Positionen im Einkauf sind am Handy eingeklappt. Ein Tipp öffnet sie."
+    "Fertige Positionen im Einkauf sind am Handy eingeklappt. Ein Tipp öffnet sie.",
+    "Beim Geldzählen bleibt die Summe oben im Bild, und „Kasse abrechnen“ steht weiter oben.",
+    "In der Inventur steht der Haken jetzt in jeder Zeile an derselben Stelle."
   ],
   "versionen": [
     {

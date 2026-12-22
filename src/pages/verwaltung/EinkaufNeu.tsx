@@ -12,6 +12,7 @@ import { setzeFokusInsBild } from '../../components/insBild'
 import { Knopf } from '../../components/Knopf'
 import { Pfeilsymbol } from '../../components/Pfeilsymbol'
 import { Rueckfrage } from '../../components/Rueckfrage'
+import { WAHLFLAECHE, WAHLREIHE } from '../../components/wahlflaeche'
 import { Warten } from '../../components/Warten'
 import { GELD_SATZ, leseGeldfeld } from '../../components/geldwert'
 import { NavigationssperreKontext, SEITEN_RAHMEN } from '../../components/navigationssperreKontext'
@@ -101,18 +102,6 @@ const CODES_POSITION: readonly string[] = ['SK042', 'SK043', 'SK046']
 
 /** Felder nebeneinander, solange jedes 9,5rem bekommt, sonst untereinander. */
 const RASTER = 'max-md:grid max-md:grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))]'
-
-/**
- * Ein Auswahlpunkt, am Telefon als Schaltflaeche. Der Punkt bleibt sichtbar.
- * Die Randfarbe setzt der Aufrufer: Zwei gleichrangige Klassen hier entschiede
- * die Reihenfolge im erzeugten CSS, und der graue Rand gewann gegen den roten.
- */
-const WAHLFLAECHE =
-  'flex min-h-touch items-center gap-2 max-md:flex-auto max-md:rounded-kachel max-md:border ' +
-  'max-md:bg-flaeche max-md:px-3 max-md:has-checked:border-primaer max-md:has-checked:bg-flaeche-2 max-md:has-checked:font-medium'
-
-/** Die Schaltflaechen einer Wahl: am Telefon in Reihen, sonst untereinander. */
-const WAHLREIHE = 'flex flex-col max-md:flex-row max-md:flex-wrap max-md:gap-2'
 
 /**
  * Fuer die beiden Knoepfe unter den Feldern: Der Druck nimmt dem Feld den

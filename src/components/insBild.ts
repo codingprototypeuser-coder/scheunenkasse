@@ -6,10 +6,14 @@
  * im selben Zug umbaut, haelt die Scroll-Verankerung sie an der alten Stelle
  * fest; die Bestaetigung „Einkauf gespeichert“ lag dann 404 px ueber dem Bild.
  * Das Lesen von scrollTop erzwingt vorher das neue Layout.
+ *
+ * Mit `bereich` rollt dessen Anfang an die Oberkante, statt dass das Ziel nur
+ * gerade eben zu sehen ist (Spez 3.98).
  */
-export function setzeFokusInsBild(ziel: HTMLElement | null | undefined): void {
+export function setzeFokusInsBild(ziel: HTMLElement | null | undefined, bereich?: HTMLElement | null): void {
   if (!ziel) return
   void document.documentElement.scrollTop
   ziel.focus({ preventScroll: true })
-  ziel.scrollIntoView({ block: 'nearest' })
+  if (bereich) bereich.scrollIntoView({ block: 'start' })
+  else ziel.scrollIntoView({ block: 'nearest' })
 }
