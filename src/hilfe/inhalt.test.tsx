@@ -643,7 +643,7 @@ describe('HILFE beantwortet die offenen Fragen der Nutzerrückmeldung', () => {
     for (const bericht of ['„Umsätze“', '„Wochenübersicht“', '„Monatsabrechnung“', '„Bons“']) {
       expect(umsaetze).toContain(bericht)
     }
-    expect(umsaetze).toContain('„Gesamt“')
+    expect(umsaetze).toContain('Oben steht der Gesamtumsatz')
   })
 
   it('sagt bei der Abrechnung, dass die App keinen Tresorbestand führt', () => {

@@ -1,4 +1,5 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useId, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { Betrag } from '../../components/Betrag'
 import { Hinweis } from '../../components/Hinweis'
 import { Datumsfeld } from '../../components/Datumsfeld'
@@ -12,9 +13,12 @@ import { dateiHerunterladen, dateiname } from '../../lib/dateiausgabe'
 import { unlesbarSatz } from '../../lib/datumswert'
 import {
   einenMonatVorher,
+  formatiereDatum,
   formatiereZeitpunkt,
   heuteBerlin,
   istKalendertag,
+  monatName,
+  vormonat,
 } from '../../lib/datetime'
 import type { Kassenclient } from '../../lib/supabase'
 import { useAsync } from '../../lib/useAsync'
@@ -22,9 +26,10 @@ import { Seitenzweck } from '../../hilfe/Seitenzweck'
 
 /**
  * Die Live-Auswertungen (Etappe 11, F-60/F-61/F-62/F-68/F-69) — ein
- * Von/Bis-Zeitraum steuert eine sortierbare Tabelle je Preisliste (F-60), ein
- * Umschalter zeigt dieselben Zahlen artikelweise verdichtet (F-61/F-62), dazu
- * der Gegenzeichnungsanteil (F-68) und die verspaeteten Bons (F-69).
+ * Von/Bis-Zeitraum steuert eine sortierbare Tabelle je Getraenk (F-61/F-62),
+ * ein Umschalter zeigt dieselben Zahlen je Preisliste (F-60), dazu der
+ * Gegenzeichnungsanteil (F-68) und die verspaeteten Bons (F-69). Seit Spez
+ * 3.96 stehen Umsatz, Verdienst und Stueck des Zeitraums ueber der Tabelle.
  *
  * Der Client kommt als Prop (Ruling R17), nicht als Import — Komponenten
  * kennen die Datenbank nicht (CLAUDE.md, Schichtung). Die Abfragen stehen in
@@ -92,15 +97,40 @@ type Spalte = 'menge' | 'umsatz' | 'rohertrag'
  * hineinfallen, entscheidet weiter Postgres. Ist der Tag nicht lesbar,
  * bleiben beide Felder leer wie vor 3.87.
  */
-function vorgabeZeitraum(heute: string): { von: string; bis: string } {
+function vorgabeZeitraum(heute: string): Zeitraum {
   if (!istKalendertag(heute)) return { von: '', bis: '' }
   return { von: `${einenMonatVorher(heute)}T00:00`, bis: `${heute}T23:59` }
 }
 
-// Spaltenkopf der Verdienstspalte und Sortierknopf.
+interface Zeitraum {
+  von: string
+  bis: string
+}
+
+/**
+ * Der ganze Kalendermonat vor dem von `heute` (Spez 3.96), bis zum Ersten des
+ * Folgemonats 00:00: Die Abfragen zaehlen halboffen, das sind also genau die
+ * Bons der Monatsabrechnung.
+ */
+function vormonatZeitraum(heute: string): Zeitraum {
+  if (!istKalendertag(heute)) return { von: '', bis: '' }
+  const monat = heute.slice(0, 7)
+  return { von: `${vormonat(monat)}-01T00:00`, bis: `${monat}-01T00:00` }
+}
+
+function gleich(a: Zeitraum, b: Zeitraum): boolean {
+  return a.von !== '' && a.von === b.von && a.bis === b.bis
+}
+
+/** Der letzte Tag, den es im Monat 'JJJJ-MM' gibt, als 'JJJJ-MM-TT'. */
+function letzterTag(monat: string): string | undefined {
+  return ['31', '30', '29', '28'].map((tag) => `${monat}-${tag}`).find(istKalendertag)
+}
+
+// Spaltenkopf der Verdienstspalte und Beschriftung in der Summe oben.
 const VERDIENST = 'Verdienst (Verkauf minus Einkauf)'
-// Beschriftung derselben Spalte in der Kartenansicht unter 48rem (data-label,
-// als ::before vor dem Wert, schrumpft nicht). Der volle Kopf liess dort fuer
+// Sortierknopf (Spez 3.96) und Beschriftung derselben Spalte unter 48rem
+// (data-label, als ::before vor dem Wert, schrumpft nicht). Der volle Kopf liess dort fuer
 // den Betrag rund 64 px; ab etwa 250 Euro ragte der Wert aus der Karte, und
 // „Einkaufspreis unbekannt" machte die Seite bei 390 px 404 px breit
 // (Task 12, Entscheidung des Controllers: kurze Kartenbeschriftung).
@@ -135,11 +165,11 @@ function vergleicheNachSpalte(spalte: Spalte) {
   }
 }
 
-interface Summe {
+interface Werte {
   menge: number
   umsatzCent: number
   rohertragCent: number | null
-  unvollstaendig: boolean
+  rohertragUnvollstaendig: boolean
 }
 
 /**
@@ -148,15 +178,38 @@ interface Summe {
  * die einen fehlenden Einstandspreis stillschweigend als 0 mitrechnet
  * (Ruling R34).
  */
-function summiere(
-  zeilen: { menge: number; umsatzCent: number; rohertragCent: number | null; rohertragUnvollstaendig: boolean }[],
-): Summe {
+function summiere(zeilen: Werte[]): Werte {
   const unvollstaendig = zeilen.some((zeile) => zeile.rohertragUnvollstaendig)
   return {
     menge: zeilen.reduce((summe, zeile) => summe + zeile.menge, 0),
     umsatzCent: zeilen.reduce((summe, zeile) => summe + zeile.umsatzCent, 0),
     rohertragCent: unvollstaendig ? null : zeilen.reduce((summe, zeile) => summe + (zeile.rohertragCent ?? 0), 0),
-    unvollstaendig,
+    rohertragUnvollstaendig: unvollstaendig,
+  }
+}
+
+/**
+ * Der Wert, den der Balken einer Zeile zeigt, oder 0 fuer „kein Balken“ (Spez
+ * 3.96): bei 0, unter null (mehr zurueckgenommen als verkauft) und bei einem
+ * unbekannten oder nur teilweise bekannten Verdienst. Ein Teilbetrag bestimmt
+ * damit auch den Massstab der uebrigen Balken nicht.
+ */
+function balkenwert(zeile: Werte, spalte: Spalte): number {
+  if (spalte === 'menge') return Math.max(0, zeile.menge)
+  if (spalte === 'umsatz') return Math.max(0, zeile.umsatzCent)
+  return zeile.rohertragUnvollstaendig ? 0 : Math.max(0, zeile.rohertragCent ?? 0)
+}
+
+/**
+ * Die Balkenlaenge je Zeile als CSS-Variable; index.css zeichnet damit unter
+ * 48rem den Balken (`.umsatzliste`). Der hoechste Wert ALLER uebergebenen
+ * Zeilen ist der volle Balken, je Preisliste also ein Massstab fuer alle Listen.
+ */
+function balken(zeilen: Werte[], spalte: Spalte): (zeile: Werte) => CSSProperties {
+  const hoechster = Math.max(...zeilen.map((zeile) => balkenwert(zeile, spalte)))
+  return (zeile) => {
+    const anteil = hoechster === 0 ? 0 : (balkenwert(zeile, spalte) * 100) / hoechster
+    return { '--anteil': `${anteil}%` } as CSSProperties
   }
 }
 
@@ -198,11 +251,9 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
   const [vorgabe] = useState(() => vorgabeZeitraum(heuteBerlin()))
   const [von, setVon] = useState(vorgabe.von)
   const [bis, setBis] = useState(vorgabe.bis)
-  const [ansicht, setAnsicht] = useState<'preisliste' | 'artikel'>('preisliste')
-  // Ruling R33: eigene Sortierung je Ansicht, mit eigenem Vorgabewert
-  // (F-60 nach Umsatz, F-61 nach Menge).
-  const [sortPreisliste, setSortPreisliste] = useState<Spalte>('umsatz')
-  const [sortArtikel, setSortArtikel] = useState<Spalte>('menge')
+  const [ansicht, setAnsicht] = useState<'preisliste' | 'artikel'>('artikel')
+  // Eine Sortierung fuer beide Ansichten (Spez 3.96, vorher Ruling R33).
+  const [sortierung, setSortierung] = useState<Spalte>('umsatz')
 
   // Spez 3.55: Ein halb ausgefuelltes Feld liefert '' (badInput), ein
   // fuenf- oder sechsstelliges Jahr einen Wert, der den Zeichenkettenvergleich
@@ -213,6 +264,46 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
   const zeitraumLeer = !zeitraumUnlesbar && (von === '' || bis === '')
   const zeitraumUngueltig = !zeitraumUnlesbar && !zeitraumLeer && von >= bis
   const zeitraumGueltig = !zeitraumUnlesbar && !zeitraumLeer && !zeitraumUngueltig
+
+  // Welcher Knopf gedrueckt ist, folgt aus Von und Bis und dem JETZIGEN Tag
+  // (Vorbild Wochenuebersicht): Nach Mitternacht reicht der Zeitraum nur noch
+  // bis gestern, und „Bis heute“ darf das nicht weiter behaupten.
+  const heute = heuteBerlin()
+  const ganzerVormonat = vormonatZeitraum(heute)
+  const vormonatKennung = vormonat(heute.slice(0, 7))
+  const wahl = gleich({ von, bis }, vorgabeZeitraum(heute))
+    ? 'heute'
+    : gleich({ von, bis }, ganzerVormonat)
+      ? 'vormonat'
+      : null
+
+  // Nur unter 48rem von Belang, darueber stehen die Felder immer da. Bei
+  // eigenem Zeitraum sind sie offen, sonst stuende er nirgends.
+  const [felderAufgeklappt, setFelderAufgeklappt] = useState(false)
+  const felderOffen = felderAufgeklappt || wahl === null || zeitraumUnlesbar
+  const felderId = useId()
+
+  /**
+   * `unlesbar` geht IM SELBEN HANDLER zurueck: Der Lader haengt an [von, bis]
+   * und haelt die Fassung dieses Renderns fest. Meldete erst das Feld aus
+   * seinem Effekt „lesbar“, haette er schon `null` geliefert, und danach
+   * stiesse ihn nichts mehr an: Die Seite bliebe beim Wartetext stehen.
+   */
+  function waehle(zeitraum: Zeitraum) {
+    setVon(zeitraum.von)
+    setBis(zeitraum.bis)
+    setUnlesbar({ von: false, bis: false })
+    setFelderAufgeklappt(false)
+  }
+
+  // Wer tippt, behaelt die Felder: Entsteht dabei zufaellig wieder der Zeitraum
+  // eines Knopfs, verschwaenden sie am Telefon sonst unter dem Finger.
+  function aendere(setze: (wert: string) => void) {
+    return (wert: string) => {
+      setze(wert)
+      setFelderAufgeklappt(true)
+    }
+  }
 
   const zustand = useAsync(async () => {
     if (!zeitraumGueltig) return null
@@ -258,18 +349,13 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
     })
   }
 
-  /**
-   * Ruling R33: der WECHSEL in die Rangliste setzt ihre Sortierung zurueck.
-   * Nur beim Wechsel und nicht bei jedem Klick (Ruling R49-Praezedenz,
-   * Fix-Runde 1/Punkt 6): Steht die Ansicht schon auf 'artikel', hat ein
-   * erneuter Klick auf denselben Knopf keine Wirkung mehr — sonst risse ein
-   * versehentlicher Doppelklick eine bewusst gewaehlte Sortierung wieder auf
-   * 'menge' zurueck.
-   */
-  function zeigeArtikelAnsicht() {
-    if (ansicht !== 'artikel') setSortArtikel('menge')
-    setAnsicht('artikel')
-  }
+  const zeilen = daten === null ? [] : ansicht === 'artikel' ? daten.artikel.jeArtikel : daten.artikel.jePreisliste
+  const zeitraumText =
+    wahl === 'heute'
+      ? ` vom ${formatiereDatum(von.slice(0, 10))} bis ${formatiereDatum(bis.slice(0, 10))}`
+      : wahl === 'vormonat'
+        ? ` vom ${formatiereDatum(von.slice(0, 10))} bis ${formatiereDatum(letzterTag(vormonatKennung))}`
+        : ''
 
   return (
     <div className="flex flex-col gap-6">
@@ -278,29 +364,65 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
         <Seitenzweck kennung="auswertungen" />
       </div>
 
-      <div role="group" aria-label="Zeitraum" className="flex flex-wrap items-end gap-3">
-        {/* flex-1 min-w-0 wie im Einkauf: Ohne Breite am label war das
-            Feld in WebKit nur 203 px breit (Spez 3.55). */}
-        <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-initial">
-          <span>Von</span>
-          <Datumsfeld
-            art="datetime-local"
-            aria-invalid={unlesbar.von}
-            wert={von}
-            aufAenderung={setVon}
-            aufUnlesbar={(u) => setUnlesbar((bisher) => ({ ...bisher, von: u }))}
-          />
-        </label>
-        <label className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-initial">
-          <span>Bis</span>
-          <Datumsfeld
-            art="datetime-local"
-            aria-invalid={unlesbar.bis}
-            wert={bis}
-            aufAenderung={setBis}
-            aufUnlesbar={(u) => setUnlesbar((bisher) => ({ ...bisher, bis: u }))}
-          />
-        </label>
+      <div role="group" aria-label="Zeitraum" className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2">
+          <Knopf
+            className={WAHLKNOPF}
+            betonung={wahl === 'heute' ? 'haupt' : 'zweit'}
+            aria-pressed={wahl === 'heute'}
+            // Der Tag beim Tippen, nicht der beim letzten Zeichnen.
+            onClick={() => waehle(vorgabeZeitraum(heuteBerlin()))}
+          >
+            Bis heute
+          </Knopf>
+          <Knopf
+            className={WAHLKNOPF}
+            betonung={wahl === 'vormonat' ? 'haupt' : 'zweit'}
+            aria-pressed={wahl === 'vormonat'}
+            // Hier umgekehrt: der Monat, der am Knopf steht.
+            onClick={() => waehle(ganzerVormonat)}
+          >
+            {/* „November 2026“ ohne das Jahr; es steht in der Zeile darunter. */}
+            {monatName(vormonatKennung).split(' ')[0]}
+          </Knopf>
+          <Knopf
+            className={`md:hidden ${WAHLKNOPF}`}
+            betonung={wahl === null ? 'haupt' : 'zweit'}
+            aria-expanded={felderOffen}
+            aria-controls={felderId}
+            onClick={() => setFelderAufgeklappt(!felderOffen)}
+          >
+            Zeitraum
+          </Knopf>
+        </div>
+        {/* NUR AUSGEBLENDET, NIE AUSGEHAENGT: Eine halbe Eingabe steht allein
+            im DOM, und das Feld meldet sie selbst (Datumsfeld.tsx). Am Telefon
+            untereinander, nebeneinander war die Uhrzeit abgeschnitten. */}
+        <div
+          id={felderId}
+          className={`flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end ${felderOffen ? '' : 'max-md:hidden'}`}
+        >
+          <label className="flex min-w-0 flex-col gap-1">
+            <span>Von</span>
+            <Datumsfeld
+              art="datetime-local"
+              aria-invalid={unlesbar.von}
+              wert={von}
+              aufAenderung={aendere(setVon)}
+              aufUnlesbar={(u) => setUnlesbar((bisher) => ({ ...bisher, von: u }))}
+            />
+          </label>
+          <label className="flex min-w-0 flex-col gap-1">
+            <span>Bis</span>
+            <Datumsfeld
+              art="datetime-local"
+              aria-invalid={unlesbar.bis}
+              wert={bis}
+              aufAenderung={aendere(setBis)}
+              aufUnlesbar={(u) => setUnlesbar((bisher) => ({ ...bisher, bis: u }))}
+            />
+          </label>
+        </div>
       </div>
 
       {zeitraumUnlesbar && (
@@ -349,60 +471,65 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
 
       {daten !== null && (
         <>
+          {zeilen.length > 0 && (
+            <Summenblock summe={summiere(zeilen)} zeitraumText={zeitraumText} laedtNach={zustand.laedtNach} />
+          )}
+
+          <div className="flex flex-col gap-3">
+            <div role="group" aria-label="Ansicht" className="flex flex-wrap gap-2">
+              <Knopf
+                betonung={ansicht === 'artikel' ? 'haupt' : 'zweit'}
+                aria-pressed={ansicht === 'artikel'}
+                onClick={() => setAnsicht('artikel')}
+              >
+                Je Getränk
+              </Knopf>
+              <Knopf
+                betonung={ansicht === 'preisliste' ? 'haupt' : 'zweit'}
+                aria-pressed={ansicht === 'preisliste'}
+                onClick={() => setAnsicht('preisliste')}
+              >
+                Je Preisliste
+              </Knopf>
+            </div>
+
+            {/* Ruling R8/Punkt 5: der Leersatz erscheint nur, wenn wirklich
+                nichts nachgeladen wird — sonst behauptete er waehrend eines
+                Nachladevorgangs mit vorher leerem Ergebnis schon etwas, das
+                erst die Antwort zeigen kann. */}
+            {zeilen.length === 0 && !zustand.laedtNach && (
+              <Hinweis art="info" titel="Keine Verkäufe im gewählten Zeitraum">
+                <p>Im gewählten Zeitraum wurde nichts verkauft.</p>
+              </Hinweis>
+            )}
+            {zeilen.length > 0 && (
+              <>
+                <Sortierung sortierung={sortierung} aufSortierung={setSortierung} />
+                {ansicht === 'artikel' ? (
+                  <TabelleJeArtikel
+                    zeilen={daten.artikel.jeArtikel}
+                    sortierung={sortierung}
+                    laedtNach={zustand.laedtNach}
+                  />
+                ) : (
+                  <TabelleJePreisliste
+                    zeilen={daten.artikel.jePreisliste}
+                    sortierung={sortierung}
+                    laedtNach={zustand.laedtNach}
+                  />
+                )}
+              </>
+            )}
+          </div>
+
+          <Knopf symbol="herunterladen" onClick={umsatzAlsCsv}>Umsatz als CSV</Knopf>
+
+          {/* Unter dem ersten der drei CSV-Knoepfe und nicht mehr oben: Dort
+              stuende der Fehler seit 3.96 ausserhalb des Bildes. */}
           {dateiFehler !== null && (
             <Hinweis art="fehler" titel="Die Datei konnte nicht gespeichert werden">
               <p>{dateiFehler}</p>
             </Hinweis>
-          )}
-
-          <div role="group" aria-label="Ansicht" className="flex flex-wrap gap-2">
-            <Knopf
-              betonung={ansicht === 'preisliste' ? 'haupt' : 'zweit'}
-              aria-pressed={ansicht === 'preisliste'}
-              onClick={() => setAnsicht('preisliste')}
-            >
-              Umsatz je Preisliste
-            </Knopf>
-            <Knopf
-              betonung={ansicht === 'artikel' ? 'haupt' : 'zweit'}
-              aria-pressed={ansicht === 'artikel'}
-              onClick={zeigeArtikelAnsicht}
-            >
-              Rangliste je Getränk
-            </Knopf>
-            <Knopf symbol="herunterladen" onClick={umsatzAlsCsv}>Umsatz als CSV</Knopf>
-          </div>
-
-          {/* Ruling R8/Punkt 5: der Leersatz erscheint nur, wenn wirklich
-              nichts nachgeladen wird — sonst behauptete er waehrend eines
-              Nachladevorgangs mit vorher leerem Ergebnis schon etwas, das
-              erst die Antwort zeigen kann. */}
-          {ansicht === 'preisliste' && daten.artikel.jePreisliste.length === 0 && !zustand.laedtNach && (
-            <Hinweis art="info" titel="Keine Verkäufe im gewählten Zeitraum">
-              <p>Im gewählten Zeitraum wurde nichts verkauft.</p>
-            </Hinweis>
-          )}
-          {ansicht === 'preisliste' && daten.artikel.jePreisliste.length > 0 && (
-            <TabelleJePreisliste
-              zeilen={daten.artikel.jePreisliste}
-              sortierung={sortPreisliste}
-              setSortierung={setSortPreisliste}
-              laedtNach={zustand.laedtNach}
-            />
-          )}
-
-          {ansicht === 'artikel' && daten.artikel.jeArtikel.length === 0 && !zustand.laedtNach && (
-            <Hinweis art="info" titel="Keine Verkäufe im gewählten Zeitraum">
-              <p>Im gewählten Zeitraum wurde nichts verkauft.</p>
-            </Hinweis>
-          )}
-          {ansicht === 'artikel' && daten.artikel.jeArtikel.length > 0 && (
-            <TabelleJeArtikel
-              zeilen={daten.artikel.jeArtikel}
-              sortierung={sortArtikel}
-              setSortierung={setSortArtikel}
-              laedtNach={zustand.laedtNach}
-            />
           )}
 
           <h3 className="text-lg font-semibold">Anteil mit zweiter Person</h3>
@@ -467,11 +594,57 @@ export function Auswertungen({ client }: { client: Kassenclient }) {
   )
 }
 
+// Die Knoepfe einer Reihe fuellen am Telefon die Breite und brechen um, wenn
+// sie bei grosser Schrift nicht nebeneinander passen („September“ bei 130 %).
+const WAHLKNOPF = 'max-md:flex-auto max-md:px-2'
+
 const SORTIERSPALTEN: { spalte: Spalte; beschriftung: string }[] = [
-  { spalte: 'menge', beschriftung: 'Menge' },
   { spalte: 'umsatz', beschriftung: 'Umsatz' },
-  { spalte: 'rohertrag', beschriftung: VERDIENST },
+  { spalte: 'menge', beschriftung: 'Menge' },
+  { spalte: 'rohertrag', beschriftung: VERDIENST_KARTE },
 ]
+
+/**
+ * Umsatz, Verdienst und Stueck des Zeitraums (Spez 3.96), aus den Zeilen der
+ * gezeigten Ansicht: Je Getraenk und je Preisliste sind zwei Abfragen, und
+ * faellt ein Bon dazwischen, widerspraeche die grosse Zahl sonst „Gesamt“.
+ *
+ * Beim Nachladen abgeblendet: Knopf und Zeitraum stehen dann schon auf dem
+ * neuen Wert, die Zahl noch auf dem alten.
+ */
+function Summenblock({
+  summe,
+  zeitraumText,
+  laedtNach,
+}: {
+  summe: Werte
+  zeitraumText: string
+  laedtNach: boolean
+}) {
+  return (
+    <div role="group" aria-label="Summe" aria-busy={laedtNach || undefined} className="aria-busy:opacity-50">
+      <p className="text-text-schwach">Umsatz{zeitraumText}</p>
+      <p className="text-[2.5rem] leading-tight font-bold">
+        <Betrag cent={summe.umsatzCent} />
+      </p>
+      <div className="flex flex-wrap gap-x-6">
+        <p>
+          <span className="text-text-schwach">{VERDIENST}</span>{' '}
+          <strong className="whitespace-nowrap">
+            {summe.rohertragUnvollstaendig ? 'unvollständig' : <Betrag cent={summe.rohertragCent} />}
+          </strong>
+        </p>
+        <p>
+          <span className="text-text-schwach">Verkauft</span>{' '}
+          <strong className="whitespace-nowrap">{summe.menge} Stück</strong>
+        </p>
+      </div>
+      {summe.rohertragUnvollstaendig && (
+        <p className="text-sm text-text-schwach">{ROHERTRAG_UNVOLLSTAENDIG_SATZ}</p>
+      )}
+    </div>
+  )
+}
 
 /**
  * Ruling R58 (ersetzt R32): DIE SORTIERKNOEPFE STEHEN UEBER DER TABELLE UND
@@ -508,6 +681,7 @@ function Sortierung({
       {SORTIERSPALTEN.map(({ spalte, beschriftung }) => (
         <Knopf
           key={spalte}
+          className={WAHLKNOPF}
           betonung={sortierung === spalte ? 'haupt' : 'zweit'}
           aria-pressed={sortierung === spalte}
           onClick={() => aufSortierung(spalte)}
@@ -546,45 +720,65 @@ function SortierSpalte({
 }
 
 /**
- * Ruling R55: die `<tfoot>`-Gesamtzeile samt der Unvollstaendigkeits-Zeile,
- * gemeinsam fuer beide Tabellen. `mitPreislistenSpalte` haelt die
- * Preisliste-Leerzelle nur in der Tabelle je Preisliste vor, damit die
- * Spaltenzahl in beiden Tabellen zur jeweiligen Kopfzeile passt.
+ * Die drei Wertzellen einer Zeile, gemeinsam fuer Getraenke-, Summen- und
+ * Gesamtzeilen. `gewaehlt` macht unter 48rem den sortierten Wert gross
+ * (index.css, `.umsatzliste`).
  *
- * Ruling R54: die Satzzeile traegt `satz` zusaetzlich zu den bisherigen
- * Tailwind-Klassen — die mobile Kartenansicht (src/index.css) macht daraus
- * eine ganze Zeile ohne Spaltenbeschriftung und ohne Fettung, weder Kartentitel
- * noch beschriftetes Feld.
+ * EIN TEILBETRAG WIRD GENANNT (Spez 3.96): Kennt die Datenbank den
+ * Einkaufspreis nur fuer einen Teil der Verkaeufe, liefert sie die Summe des
+ * bekannten Teils und dazu das Kennzeichen. Ohne das Wort stuende hier ein zu
+ * kleiner Verdienst, der vollstaendig aussieht.
  */
-function GesamtZeile({ gesamt, mitPreislistenSpalte }: { gesamt: Summe; mitPreislistenSpalte: boolean }) {
+function Wertzellen({ werte, sortierung }: { werte: Werte; sortierung: Spalte }) {
+  const klasse = (spalte: Spalte) => `py-2 ${sortierung === spalte ? 'gewaehlt' : ''}`
+  return (
+    <>
+      <td role="cell" data-label="Menge" className={klasse('menge')}>
+        {werte.menge} Stück
+      </td>
+      <td role="cell" data-label="Umsatz" className={klasse('umsatz')}>
+        <Betrag cent={werte.umsatzCent} />
+      </td>
+      <td
+        role="cell"
+        data-label={VERDIENST_KARTE}
+        className={`${klasse('rohertrag')} ${werte.rohertragCent === null ? 'unbekannt' : ''}`}
+      >
+        <span>
+          <Betrag cent={werte.rohertragCent} unbekannt="Einkaufspreis unbekannt" />
+          {werte.rohertragCent !== null && werte.rohertragUnvollstaendig && (
+            <span className="text-sm font-normal text-text-schwach"> unvollständig</span>
+          )}
+        </span>
+      </td>
+    </>
+  )
+}
+
+/**
+ * Ruling R55: die `<tfoot>`-Gesamtzeile, gemeinsam fuer beide Tabellen.
+ * `mitPreislistenSpalte` haelt die Preisliste-Leerzelle nur in der Tabelle je
+ * Preisliste vor, damit die Spaltenzahl zur jeweiligen Kopfzeile passt. Der
+ * Satz zum unvollstaendigen Verdienst steht seit 3.96 im Summenblock.
+ */
+function GesamtZeile({
+  gesamt,
+  sortierung,
+  mitPreislistenSpalte,
+}: {
+  gesamt: Werte
+  sortierung: Spalte
+  mitPreislistenSpalte: boolean
+}) {
   return (
     <tfoot>
-      <tr role="row" className="border-t-2 border-rand font-semibold">
+      <tr role="row" className="summe border-t-2 border-rand font-semibold">
         <td role="cell" data-label="Getränk" className="py-2">
           Gesamt
         </td>
         {mitPreislistenSpalte && <td role="cell" data-label="Preisliste" className="py-2" />}
-        <td role="cell" data-label="Menge" className="py-2">
-          {gesamt.menge} Stück
-        </td>
-        <td role="cell" data-label="Umsatz" className="py-2">
-          <Betrag cent={gesamt.umsatzCent} />
-        </td>
-        <td role="cell" data-label={VERDIENST_KARTE} className="py-2">
-          <Betrag cent={gesamt.rohertragCent} unbekannt="Einkaufspreis unbekannt" />
-        </td>
+        <Wertzellen werte={gesamt} sortierung={sortierung} />
       </tr>
-      {gesamt.unvollstaendig && (
-        <tr role="row">
-          <td
-            role="cell"
-            colSpan={mitPreislistenSpalte ? 5 : 4}
-            className="satz py-1 text-sm text-text-schwach"
-          >
-            {ROHERTRAG_UNVOLLSTAENDIG_SATZ}
-          </td>
-        </tr>
-      )}
     </tfoot>
   )
 }
@@ -592,26 +786,25 @@ function GesamtZeile({ gesamt, mitPreislistenSpalte }: { gesamt: Summe; mitPreis
 function TabelleJePreisliste({
   zeilen,
   sortierung,
-  setSortierung,
   laedtNach,
 }: {
   zeilen: AuswertungArtikelZeile[]
   sortierung: Spalte
-  setSortierung: (wert: Spalte) => void
   laedtNach: boolean
 }) {
   const sortiert = [...zeilen].sort(vergleicheNachSpalte(sortierung))
   const gruppen = gruppenJePreisliste(sortiert)
   const gesamt = summiere(zeilen)
+  const balkenVon = balken(zeilen, sortierung)
 
   return (
-    <div className="flex flex-col gap-3">
-      <Sortierung sortierung={sortierung} aufSortierung={setSortierung} />
-      <table
-        aria-busy={laedtNach || undefined}
-        role="table"
-        className="kartenliste w-full border-collapse text-left"
-      >
+    <table
+      aria-busy={laedtNach || undefined}
+      role="table"
+      // `umsatzliste` macht unter 48rem aus der Karte die Zeile mit Balken
+      // (index.css, N-01 Ergaenzung 3.96).
+      className="kartenliste umsatzliste w-full border-collapse text-left"
+    >
       <thead>
         <tr role="row" className="border-b border-rand">
           <th scope="col" role="columnheader" className="py-2">
@@ -657,71 +850,58 @@ function TabelleJePreisliste({
                 </tr>
               )}
               {gruppe.zeilen.map((zeile) => (
-                <tr role="row" key={`${zeile.artikelId}-${zeile.preislisteId}`} className="border-b border-rand">
+                <tr
+                  role="row"
+                  key={`${zeile.artikelId}-${zeile.preislisteId}`}
+                  style={balkenVon(zeile)}
+                  className="border-b border-rand"
+                >
                   <td role="cell" data-label="Getränk" className="py-2">
                     <Getraenkename bezeichnung={zeile.artikelBezeichnung} groesse={zeile.artikelGroesse} />
                   </td>
                   <td role="cell" data-label="Preisliste" className="py-2">
                     {zeile.preislisteBezeichnung}
                   </td>
-                  <td role="cell" data-label="Menge" className="py-2">
-                    {zeile.menge} Stück
-                  </td>
-                  <td role="cell" data-label="Umsatz" className="py-2">
-                    <Betrag cent={zeile.umsatzCent} />
-                  </td>
-                  <td role="cell" data-label={VERDIENST_KARTE} className="py-2">
-                    <Betrag cent={zeile.rohertragCent} unbekannt="Einkaufspreis unbekannt" />
-                  </td>
+                  <Wertzellen werte={zeile} sortierung={sortierung} />
                 </tr>
               ))}
-              <tr role="row" className="border-b border-rand font-semibold">
+              <tr role="row" className="summe border-b border-rand font-semibold">
                 <td role="cell" data-label="Getränk" className="py-2">
                   {`Summe ${gruppe.preislisteBezeichnung}`}
                 </td>
                 <td role="cell" data-label="Preisliste" className="py-2" />
-                <td role="cell" data-label="Menge" className="py-2">
-                  {summe.menge} Stück
-                </td>
-                <td role="cell" data-label="Umsatz" className="py-2">
-                  <Betrag cent={summe.umsatzCent} />
-                </td>
-                <td role="cell" data-label={VERDIENST_KARTE} className="py-2">
-                  <Betrag cent={summe.rohertragCent} unbekannt="Einkaufspreis unbekannt" />
-                </td>
+                <Wertzellen werte={summe} sortierung={sortierung} />
               </tr>
             </Fragment>
           )
         })}
       </tbody>
-        <GesamtZeile gesamt={gesamt} mitPreislistenSpalte />
-      </table>
-    </div>
+      <GesamtZeile gesamt={gesamt} sortierung={sortierung} mitPreislistenSpalte />
+    </table>
   )
 }
 
 function TabelleJeArtikel({
   zeilen,
   sortierung,
-  setSortierung,
   laedtNach,
 }: {
   zeilen: AuswertungArtikelGesamt[]
   sortierung: Spalte
-  setSortierung: (wert: Spalte) => void
   laedtNach: boolean
 }) {
   const sortiert = [...zeilen].sort(vergleicheNachSpalte(sortierung))
   const gesamt = summiere(zeilen)
+  const balkenVon = balken(zeilen, sortierung)
 
   return (
-    <div className="flex flex-col gap-3">
-      <Sortierung sortierung={sortierung} aufSortierung={setSortierung} />
-      <table
-        aria-busy={laedtNach || undefined}
-        role="table"
-        className="kartenliste w-full border-collapse text-left"
-      >
+    <table
+      aria-busy={laedtNach || undefined}
+      role="table"
+      // `umsatzliste` macht unter 48rem aus der Karte die Zeile mit Balken
+      // (index.css, N-01 Ergaenzung 3.96).
+      className="kartenliste umsatzliste w-full border-collapse text-left"
+    >
       <thead>
         <tr role="row" className="border-b border-rand">
           <th scope="col" role="columnheader" className="py-2">
@@ -734,24 +914,15 @@ function TabelleJeArtikel({
       </thead>
       <tbody>
         {sortiert.map((zeile) => (
-          <tr role="row" key={zeile.artikelId} className="border-b border-rand">
+          <tr role="row" key={zeile.artikelId} style={balkenVon(zeile)} className="border-b border-rand">
             <td role="cell" data-label="Getränk" className="py-2">
               <Getraenkename bezeichnung={zeile.artikelBezeichnung} groesse={zeile.artikelGroesse} />
             </td>
-            <td role="cell" data-label="Menge" className="py-2">
-              {zeile.menge} Stück
-            </td>
-            <td role="cell" data-label="Umsatz" className="py-2">
-              <Betrag cent={zeile.umsatzCent} />
-            </td>
-            <td role="cell" data-label={VERDIENST_KARTE} className="py-2">
-              <Betrag cent={zeile.rohertragCent} unbekannt="Einkaufspreis unbekannt" />
-            </td>
+            <Wertzellen werte={zeile} sortierung={sortierung} />
           </tr>
         ))}
       </tbody>
-        <GesamtZeile gesamt={gesamt} mitPreislistenSpalte={false} />
-      </table>
-    </div>
+      <GesamtZeile gesamt={gesamt} sortierung={sortierung} mitPreislistenSpalte={false} />
+    </table>
   )
 }

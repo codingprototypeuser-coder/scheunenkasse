@@ -585,6 +585,121 @@ input[type="month"]::-webkit-calendar-picker-indicator {
   }
 }
 
+/* DIE ZEILE MIT BALKEN DER SEITE „UMSAETZE“ (Spezifikation 3.96): wie bei
+   `bestandsliste` dieselbe Tabelle, unter 48rem flach statt als Karte. Oben Name
+   und gewaehlter Wert, dann der Balken, darunter klein die beiden anderen Werte.
+
+   FLEX MIT UMBRUCH und kein Raster: Welche der drei Wertzellen oben rechts
+   steht, wechselt mit der Sortierung (`gewaehlt`), und in einem Raster teilten
+   sich der grosse Wert und der kleine darunter eine Spaltenbreite.
+
+   DER BALKEN IST DAS ::after DER ZEILE, 100 % breit, und erzwingt damit den
+   Umbruch zwischen beiden Reihen. Seine Laenge kommt als --anteil aus
+   Auswertungen.tsx; eine Summenzeile hat keinen und behaelt nur den Umbruch. */
+@media (width < 48rem) {
+  .kartenliste.umsatzliste tr:not(.gruppenkopf, :has(.satz)) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.75rem;
+    border: 0;
+    border-bottom: 1px solid var(--color-rand);
+    border-radius: 0;
+    padding: 0.5rem 0;
+    margin: 0;
+  }
+
+  .kartenliste.umsatzliste tr:not(.gruppenkopf, :has(.satz))::after {
+    content: '';
+    order: 2;
+    flex: 0 0 100%;
+    height: 8px;
+    margin-block: 0.375rem;
+    border-radius: 0 4px 4px 0;
+    background: linear-gradient(var(--color-text-schwach), var(--color-text-schwach)) no-repeat 0 0 / var(--anteil, 0%) 100%;
+  }
+
+  .kartenliste.umsatzliste tr.summe::after {
+    height: 0;
+    margin: 0;
+  }
+
+  .kartenliste.umsatzliste tr:has(.satz) {
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+
+  .kartenliste.umsatzliste td {
+    padding: 0;
+  }
+
+  .kartenliste.umsatzliste td:first-child:not(.satz) {
+    flex: 1 1 0;
+    border: 0;
+    margin: 0;
+    font-size: 1rem;
+    /* Ein langes Wort liefe sonst ueber den Wert, wie in `bestandsliste`. */
+    min-width: 0;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+  }
+
+  /* Der Name der Liste steht im Gruppenkopf. */
+  .kartenliste.umsatzliste td[data-label='Preisliste'] {
+    display: none;
+  }
+
+  .kartenliste.umsatzliste td:is([data-label='Menge'], [data-label='Umsatz'], [data-label='Verdienst']) {
+    order: 3;
+    gap: 0.35em;
+    color: var(--color-text-schwach);
+    font-size: var(--text-sm);
+    font-weight: 400;
+  }
+
+  /* „98 Stueck“ sagt selbst, was es ist. */
+  .kartenliste.umsatzliste td[data-label='Menge']::before {
+    content: none;
+  }
+
+  /* Der erste kleine Wert steht links, der zweite rechts. */
+  .kartenliste.umsatzliste td[data-label='Menge'],
+  .kartenliste.umsatzliste td.gewaehlt[data-label='Menge'] ~ td[data-label='Umsatz'] {
+    margin-right: auto;
+  }
+
+  .kartenliste.umsatzliste td.gewaehlt:is([data-label='Menge'], [data-label='Umsatz'], [data-label='Verdienst']) {
+    position: relative;
+    display: block;
+    order: 1;
+    margin-right: 0;
+    color: var(--color-text);
+    font-size: var(--text-bon);
+    font-weight: 600;
+    text-align: right;
+  }
+
+  /* Den grossen Wert benennt fuer das Auge der gedrueckte Knopf. Fuer den
+     Screenreader bleibt die Beschriftung stehen, nur unsichtbar. */
+  .kartenliste.umsatzliste td.gewaehlt::before {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* „Einkaufspreis unbekannt“ statt eines Betrags: klein und umbrechend, sonst
+     zerstueckelte es den Namen daneben. */
+  .kartenliste.umsatzliste td.gewaehlt.unbekannt[data-label='Verdienst'] {
+    max-width: 50%;
+    font-size: var(--text-sm);
+    font-weight: 400;
+  }
+}
+
 /* KARTEN SCHON UNTER 64rem, fuer eine Tabelle, die erst ab `lg:` passt: die
    Nutzerverwaltung (Nutzer.tsx), seit ihre achte Spalte „Mails“ dazukam
    (Spezifikation 3.23). Gemessen am 28.11.2026 am gebauten CSS: Die Tabelle

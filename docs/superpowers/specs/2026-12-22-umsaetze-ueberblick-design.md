@@ -228,8 +228,9 @@ Ein PR mit `feat`, also eine neue MINOR-Version. Keine Migration, keine Edge
 Function. Die Hilfe „Umsätze“ zieht mit:
 
 - Die drei Schritte und das Beispiel nennen den neuen Weg.
-- Der Erklärsatz, der auch oben auf der Seite steht, sagt „Umsatz je Getränk und
-  je Preisliste“ statt „Umsatz, Rangliste“.
+- Der Erklärsatz, der auch oben auf der Seite steht, verliert das Wort
+  „Rangliste“. (Beim Bau geändert: „Umsatz je Getränk und je Preisliste“ brauchte
+  bei 390 px eine Zeile mehr und schob ein Getränk aus dem Bild.)
 - „Gut zu wissen“ hat drei Punkte und bekommt als vierten: „Pauschalen für
   Feiern zählen nicht zum Umsatz.“
 

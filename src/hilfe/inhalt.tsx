@@ -938,22 +938,22 @@ export const HILFE = {
   auswertungen: {
     wozu: (
       <p>
-        Der aktuelle Stand: Umsatz, Rangliste, Anteil mit zweiter Person und
-        spät übertragene Bons für einen frei gewählten Zeitraum.
+        Der aktuelle Stand: Umsatz, Anteil mit zweiter Person und spät
+        übertragene Bons für einen frei gewählten Zeitraum.
       </p>
     ),
     soGehtEs: (
       <ol>
-        <li>Die Seite zeigt zuerst den letzten Monat bis heute. Für einen anderen Zeitraum „Von“ und „Bis“ ändern.</li>
-        <li>Zwischen „Umsatz je Preisliste“ und „Rangliste je Getränk“ umschalten.</li>
-        <li>Den Gesamtumsatz unten in der Tabelle in der Zeile „Gesamt“ ablesen.</li>
+        <li>Die Seite zeigt zuerst den letzten Monat bis heute. Der Knopf mit dem Namen des Vormonats zeigt diesen ganzen Monat.</li>
+        <li>Für einen anderen Zeitraum „Von“ und „Bis“ ändern, am Handy vorher auf „Zeitraum“ tippen.</li>
+        <li>Oben steht der Gesamtumsatz, darunter jedes Getränk. „Umsatz“, „Menge“ und „Verdienst“ sortieren die Liste.</li>
       </ol>
     ),
     beispiel: (
       <p>
         Was hat das Sommerfest gebracht? „Von“ auf Samstag 16 Uhr, „Bis“ auf
-        Sonntag 4 Uhr stellen und unten bei „Gesamt“ ablesen. „Rangliste je
-        Getränk“ zeigt, was am meisten ging.
+        Sonntag 4 Uhr stellen und oben den Umsatz ablesen. „Menge“ zeigt, was
+        am meisten ging.
       </p>
     ),
     gutZuWissen: (
@@ -967,6 +967,7 @@ export const HILFE = {
           Fehlt einem Getränk der Einkaufspreis, steht dort „Einkaufspreis
           unbekannt“, und der Verdienst ist unvollständig.
         </li>
+        <li>Pauschalen für Feiern zählen nicht zum Umsatz.</li>
         <li>
           „Spät übertragene Bons“: zwischen Verkauf und Eingang beim Server
           lagen mehr als 30 Minuten, meist wegen einer falsch gestellten

@@ -193,6 +193,19 @@ function ausstehendesVersprechen<T>() {
   return { versprechen, aufloesen }
 }
 
+const summenblock = () => screen.getByRole('group', { name: 'Summe' })
+
+/** Die Huelle um beide Datumsfelder; am Telefon nur per Klasse ausgeblendet. */
+const felderHuelle = () => screen.getByLabelText('Von').closest('[id]:not(input)') as HTMLElement
+const felderAmTelefonOffen = () => !felderHuelle().className.split(' ').includes('max-md:hidden')
+
+const knopf = (name: string) => screen.getByRole('button', { name })
+const gedrueckt = (name: string) => knopf(name).getAttribute('aria-pressed') === 'true'
+const vonBis = () => [
+  (screen.getByLabelText('Von') as HTMLInputElement).value,
+  (screen.getByLabelText('Bis') as HTMLInputElement).value,
+]
+
 /** Nur die "Artikel"-Zellen des Tabellenkoerpers, ohne die tfoot-Summenzeile. */
 function artikelZellenTexte(tabelle: HTMLElement): (string | null)[] {
   const tbody = tabelle.querySelector('tbody')
@@ -218,7 +231,7 @@ describe('Auswertungen', () => {
     zeigeSeite()
 
     await waitFor(() => screen.getByRole('heading', { level: 2, name: 'Umsätze' }))
-    expect(screen.getByText(/Der aktuelle Stand: Umsatz, Rangliste/).textContent).toMatch(/für einen frei gewählten Zeitraum\.$/)
+    expect(screen.getByText(/Der aktuelle Stand: Umsatz, Anteil mit zweiter Person/).textContent).toMatch(/für einen frei gewählten Zeitraum\.$/)
     expect(screen.getByRole('link', { name: 'Mehr dazu in der Hilfe' }).getAttribute('href')).toBe(
       '/hilfe?von=auswertungen#auswertungen',
     )
@@ -367,10 +380,14 @@ describe('Auswertungen', () => {
     expect(screen.getByText('Die Umsätze werden neu geladen …')).toBeDefined()
     expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true')
 
+    // Die grosse Zahl gehoert noch zum alten Zeitraum und ist abgeblendet.
+    expect(summenblock().getAttribute('aria-busy')).toBe('true')
+    expect(summenblock().className).toContain('aria-busy:opacity-50')
+
     // "Beide Tabellen" (Fix-Runde 1, Punkt 3) heisst wirklich beide: der
     // Umschalter setzt nur lokalen Zustand, keine Abhaengigkeit von
-    // useAsync, also traegt auch die Artikeltabelle dasselbe `laedtNach`.
-    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Getränk' }))
+    // useAsync, also traegt auch die Tabelle je Preisliste dasselbe `laedtNach`.
+    fireEvent.click(screen.getByRole('button', { name: 'Je Preisliste' }))
     expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true')
 
     artikelVersprechen.aufloesen(artikelFixture())
@@ -378,12 +395,14 @@ describe('Auswertungen', () => {
     verspaetetVersprechen.aufloesen([BON_VERSPAETET])
 
     await waitFor(() => expect(screen.getByRole('table').getAttribute('aria-busy')).toBeNull())
+    expect(summenblock().getAttribute('aria-busy')).toBeNull()
   })
 
   it('laedt die Zeilen je Preisliste, gruppiert mit Summe und der F-42-Fussnote nur an der Sonderliste', async () => {
     stelleDatenBereit()
     zeigeSeite()
     await setzeGueltigenZeitraum()
+    fireEvent.click(await screen.findByRole('button', { name: 'Je Preisliste' }))
 
     // Genau zweimal: einmal in der Standardliste, einmal in der Sonderliste.
     await waitFor(() => expect(screen.getAllByText(getraenkename('Pils 0,5 l'))).toHaveLength(2))
@@ -393,8 +412,7 @@ describe('Auswertungen', () => {
     // tfoot-Gesamtzeile.
     expect(screen.getAllByText('Einkaufspreis unbekannt')).toHaveLength(3)
 
-    // Fix-Runde 1/Punkt 6: der Vorgabewert der Preislisten-Ansicht ist
-    // "Umsatz" (R33) — noch bevor irgendwohin geklickt wurde.
+    // Vorgewaehlt ist "Umsatz" (F-61, Ergaenzung 3.96).
     const tabelleVorKlick = screen.getByRole('table')
     const umsatzKopf = within(tabelleVorKlick).getByRole('columnheader', { name: 'Umsatz' })
     expect(umsatzKopf.getAttribute('aria-sort')).toBe('descending')
@@ -418,27 +436,41 @@ describe('Auswertungen', () => {
 
     const gesamtzeile = screen.getByText('Gesamt').closest('tr')
     expect(gesamtzeile?.textContent).toMatch(/34,00\s€/)
-    expect(screen.getByText(/Verdienstsumme ist unvollständig/)).toBeDefined()
+    // Die Summe oben rechnet aus den Zeilen DIESER Ansicht.
+    expect(summenblock().textContent).toMatch(/34,00\s€/)
+    expect(within(summenblock()).getByText(/Verdienstsumme ist unvollständig/)).toBeDefined()
+    expect(screen.getAllByText(/Verdienstsumme ist unvollständig/)).toHaveLength(1)
   })
 
-  it('wechselt in die artikelweise Rangliste ohne Preislisten-Aufspaltung, standardmaessig nach Menge sortiert', async () => {
-    stelleDatenBereit()
+  it('beginnt mit „Je Getränk“, jedes Getränk einmal, nach Umsatz sortiert (Spez 3.96)', async () => {
     zeigeSeite()
-    await setzeGueltigenZeitraum()
-    // "Cola 0,33 l" steht in der Ansicht je Preisliste nur einmal (nur in der
-    // Standardliste) — anders als "Pils 0,5 l", das dort zweimal steht.
-    await waitFor(() => screen.getByText(getraenkename('Cola 0,33 l')))
+    await screen.findByText(getraenkename('Cola 0,33 l'))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Getränk' }))
-
+    expect(screen.getByRole('button', { name: 'Je Getränk' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Je Preisliste' }).getAttribute('aria-pressed')).toBe('false')
     // In der verdichteten Ansicht steht "Pils 0,5 l" genau EINMAL, nicht je Preisliste.
     expect(screen.getAllByText(getraenkename('Pils 0,5 l'))).toHaveLength(1)
 
     const tabelle = screen.getByRole('table')
     expect(artikelZellenTexte(tabelle)).toEqual(['Pils 0,5 l', 'Cola 0,33 l', 'Aperol'])
+    expect(within(tabelle).getByRole('columnheader', { name: 'Umsatz' }).getAttribute('aria-sort')).toBe('descending')
+  })
 
-    const mengeKopf = within(tabelle).getByRole('columnheader', { name: 'Menge' })
-    expect(mengeKopf.getAttribute('aria-sort')).toBe('descending')
+  it('behält die gewählte Sortierung beim Wechsel der Ansicht (Spez 3.96)', async () => {
+    zeigeSeite()
+    await screen.findByText(getraenkename('Cola 0,33 l'))
+    fireEvent.click(screen.getByRole('button', { name: 'Menge' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Je Preisliste' }))
+    expect(
+      within(screen.getByRole('table')).getByRole('columnheader', { name: 'Menge' }).getAttribute('aria-sort'),
+    ).toBe('descending')
+    // Nach Menge steht Cola (5) vor Pils (3), nach Umsatz waere es auch so;
+    // die Sommerfestgruppe (2) folgt.
+    expect(artikelZellenTexte(screen.getByRole('table'))).toEqual([
+      'Cola 0,33 l', 'Pils 0,5 l', 'Summe Normale Preise', 'Pils 0,5 l', 'Summe Sommerfest',
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'Je Getränk' }))
+    expect(screen.getByRole('button', { name: 'Menge' }).getAttribute('aria-pressed')).toBe('true')
   })
 
   it('nennt jede Menge mit „Stück“, in beiden Ansichten samt Summen- und Gesamtzeile', async () => {
@@ -455,12 +487,13 @@ describe('Auswertungen', () => {
         .filter((zelle) => zelle.getAttribute('data-label') === 'Menge')
         .map((zelle) => zelle.textContent)
 
+    fireEvent.click(screen.getByRole('button', { name: 'Je Preisliste' }))
     const jePreisliste = mengen(screen.getByRole('table'))
     expect(jePreisliste.length).toBeGreaterThan(0)
     for (const text of jePreisliste) expect(text).toMatch(/^\d+ Stück$/)
     expect(jePreisliste).toContain('10 Stück')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Getränk' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Je Getränk' }))
     const jeGetraenk = mengen(screen.getByRole('table'))
     expect(jeGetraenk.length).toBeGreaterThan(0)
     for (const text of jeGetraenk) expect(text).toMatch(/^\d+ Stück$/)
@@ -471,11 +504,10 @@ describe('Auswertungen', () => {
     zeigeSeite()
     await setzeGueltigenZeitraum()
     await waitFor(() => screen.getByText(getraenkename('Cola 0,33 l')))
-    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Getränk' }))
     await waitFor(() => screen.getByText('Aperol'))
 
-    expect(screen.getByRole('button', { name: 'Verdienst (Verkauf minus Einkauf)' }).getAttribute('aria-pressed')).toBe('false')
-    fireEvent.click(screen.getByRole('button', { name: 'Verdienst (Verkauf minus Einkauf)' }))
+    expect(screen.getByRole('button', { name: 'Verdienst' }).getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(screen.getByRole('button', { name: 'Verdienst' }))
 
     const tabelle = screen.getByRole('table')
     // Aperol hat den hoechsten Rohertrag, Cola keinen bekannten — der faellt ans Ende.
@@ -484,7 +516,7 @@ describe('Auswertungen', () => {
     // Ruling R58: BEIDE Signale wandern — aria-pressed am Knopf (der steht
     // ausserhalb der Tabelle und traegt seinen Zustand selbst) und aria-sort
     // an der Kopfzelle (die beschreibt die Tabelle).
-    expect(screen.getByRole('button', { name: 'Verdienst (Verkauf minus Einkauf)' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Verdienst' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: 'Menge' }).getAttribute('aria-pressed')).toBe('false')
 
     const rohertragKopf = within(tabelle).getByRole('columnheader', { name: 'Verdienst (Verkauf minus Einkauf)' })
@@ -502,7 +534,7 @@ describe('Auswertungen', () => {
     await setzeGueltigenZeitraum()
     await waitFor(() => screen.getByText(getraenkename('Cola 0,33 l')))
 
-    for (const ansicht of ['Umsatz je Preisliste', 'Rangliste je Getränk']) {
+    for (const ansicht of ['Je Preisliste', 'Je Getränk']) {
       fireEvent.click(screen.getByRole('button', { name: ansicht }))
       const tabelle = await screen.findByRole('table')
       expect(within(tabelle).getByRole('columnheader', { name: 'Verdienst (Verkauf minus Einkauf)' })).toBeDefined()
@@ -526,18 +558,18 @@ describe('Auswertungen', () => {
     const gruppe = screen.getByRole('group', { name: 'Sortierung' })
     expect(gruppe.closest('table')).toBeNull()
     expect(within(gruppe).getAllByRole('button').map((k) => k.textContent)).toEqual([
-      'Menge',
       'Umsatz',
-      'Verdienst (Verkauf minus Einkauf)',
+      'Menge',
+      'Verdienst',
     ])
 
     // Die Beschriftung wechselt NICHT (Umschalter-Regel: wechselnder Name XOR
     // aria-pressed) — der Zustand steht ausschliesslich in aria-pressed.
     fireEvent.click(within(gruppe).getByRole('button', { name: 'Menge' }))
     expect(within(gruppe).getAllByRole('button').map((k) => k.textContent)).toEqual([
-      'Menge',
       'Umsatz',
-      'Verdienst (Verkauf minus Einkauf)',
+      'Menge',
+      'Verdienst',
     ])
   })
 
@@ -599,6 +631,9 @@ describe('Auswertungen', () => {
     await setzeGueltigenZeitraum()
 
     await waitFor(() => screen.getByText('Keine Verkäufe im gewählten Zeitraum'))
+    expect(screen.queryByRole('group', { name: 'Summe' })).toBeNull()
+    // Der Knopf bleibt auch ohne Verkaeufe.
+    expect(screen.getByRole('button', { name: 'Umsatz als CSV' })).toBeDefined()
     expect(screen.getByText('Keine Abrechnungen im gewählten Zeitraum')).toBeDefined()
     expect(screen.getByText('Keine spät übertragenen Bons im gewählten Zeitraum')).toBeDefined()
   })
@@ -608,12 +643,12 @@ describe('Auswertungen', () => {
     zeigeSeite()
     await setzeGueltigenZeitraum()
 
-    await waitFor(() => screen.getByRole('button', { name: 'Umsatz je Preisliste' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Je Preisliste' }))
     fireEvent.click(screen.getByRole('button', { name: 'Umsatz als CSV' }))
     expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[0]).toMatch(/^scheunenkasse-umsatz-je-preisliste-\d{4}-\d{2}-\d{2}\.csv$/)
     expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[1]).toContain('Getränk;Größe;Preisliste;')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rangliste je Getränk' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Je Getränk' }))
     fireEvent.click(screen.getByRole('button', { name: 'Umsatz als CSV' }))
     expect(vi.mocked(dateiHerunterladen).mock.calls[1]?.[0]).toMatch(/^scheunenkasse-rangliste-je-artikel-/)
     expect(vi.mocked(dateiHerunterladen).mock.calls[1]?.[1]).toContain('Getränk;Größe;Menge (Stück);')
@@ -691,5 +726,266 @@ describe('Auswertungen: unlesbare Werte (Spez 3.55)', () => {
     expect((von as HTMLInputElement).value).toBe('')
     expect(screen.getByText('Der Zeitraum ist nicht lesbar')).toBeDefined()
     expect(screen.queryByText('Bitte einen Zeitraum wählen')).toBeNull()
+  })
+})
+
+describe('Umsätze: Zeitraum mit einem Tipp (Spez 3.96)', () => {
+  it('stellt mit dem Namen des Vormonats dessen ganzen Kalendermonat ein und lädt genau einmal', async () => {
+    zeigeSeite()
+    await nachDemOeffnen()
+    expect(gedrueckt('Bis heute')).toBe(true)
+    expect(gedrueckt('November')).toBe(false)
+
+    fireEvent.click(knopf('November'))
+    await act(async () => {})
+    // Halboffen bis zum Ersten des Folgemonats, wie die Monatsabrechnung.
+    const zeitraum = { von: '2026-11-01T00:00', bis: '2026-12-01T00:00' }
+    expect(ladeAuswertungArtikel).toHaveBeenCalledTimes(1)
+    expect(ladeAuswertungArtikel).toHaveBeenCalledWith(CLIENT, zeitraum)
+    expect(ladeVerspaeteteBons).toHaveBeenCalledWith(CLIENT, zeitraum)
+    expect(gedrueckt('November')).toBe(true)
+    expect(gedrueckt('Bis heute')).toBe(false)
+    // Der letzte Tag, der mitzaehlt, und nicht der 01.12.
+    expect(summenblock().textContent).toContain('Umsatz vom 01.11.2026 bis 30.11.2026')
+
+    fireEvent.click(knopf('Bis heute'))
+    await act(async () => {})
+    expect(vonBis()).toEqual(['2026-11-18T00:00', '2026-12-18T23:59'])
+    expect(summenblock().textContent).toContain('Umsatz vom 18.11.2026 bis 18.12.2026')
+  })
+
+  it('nimmt im Januar den Dezember des Vorjahrs', async () => {
+    vi.setSystemTime(new Date('2027-01-10T12:00:00Z'))
+    zeigeSeite()
+    await nachDemOeffnen()
+    fireEvent.click(knopf('Dezember'))
+    await act(async () => {})
+    expect(vonBis()).toEqual(['2026-12-01T00:00', '2027-01-01T00:00'])
+    expect(summenblock().textContent).toContain('vom 01.12.2026 bis 31.12.2026')
+  })
+
+  it('nennt im März den letzten Februartag', async () => {
+    vi.setSystemTime(new Date('2028-03-10T12:00:00Z'))
+    zeigeSeite()
+    await nachDemOeffnen()
+    fireEvent.click(knopf('Februar'))
+    await act(async () => {})
+    expect(summenblock().textContent).toContain('vom 01.02.2028 bis 29.02.2028')
+  })
+
+  it('holt nach Mitternacht mit einem Tipp den neuen Tag, auch ohne neues Zeichnen dazwischen', async () => {
+    zeigeSeite()
+    await nachDemOeffnen()
+    vi.setSystemTime(new Date('2026-12-18T23:30:00Z')) // 19.12., 00:30 in Berlin
+    fireEvent.click(knopf('Bis heute'))
+    await act(async () => {})
+    expect(vonBis()).toEqual(['2026-11-19T00:00', '2026-12-19T23:59'])
+    expect(ladeAuswertungArtikel).toHaveBeenCalledTimes(1)
+    expect(gedrueckt('Bis heute')).toBe(true)
+  })
+
+  it('behauptet nach Mitternacht nicht mehr „Bis heute“, und der Zeitraum wandert nicht von selbst', async () => {
+    zeigeSeite()
+    await nachDemOeffnen()
+    vi.setSystemTime(new Date('2026-12-18T23:30:00Z'))
+    fireEvent.click(knopf('Menge')) // zeichnet neu
+    expect(gedrueckt('Bis heute')).toBe(false)
+    expect(vonBis()).toEqual(['2026-11-18T00:00', '2026-12-18T23:59'])
+    expect(ladeAuswertungArtikel).not.toHaveBeenCalled()
+  })
+
+  it('stellt über den Monatswechsel den Monat ein, der am Knopf steht', async () => {
+    vi.setSystemTime(new Date('2026-12-31T22:30:00Z')) // 23:30 in Berlin
+    zeigeSeite()
+    await nachDemOeffnen()
+    const november = knopf('November')
+    vi.setSystemTime(new Date('2026-12-31T23:30:00Z')) // 01.01., 00:30
+    fireEvent.click(november)
+    await act(async () => {})
+    expect(vonBis()).toEqual(['2026-11-01T00:00', '2026-12-01T00:00'])
+  })
+
+  it.each([
+    ['ein unlesbares Jahr', false],
+    ['ein halb ausgefülltes Feld', true],
+  ])('ersetzt %s und lädt genau einmal', async (_name, halb) => {
+    zeigeSeite()
+    await nachDemOeffnen()
+    const von = screen.getByLabelText('Von')
+    if (halb) {
+      Object.defineProperty(von, 'validity', { value: { badInput: true }, configurable: true })
+      fireEvent.change(von, { target: { value: '' } })
+      fireEvent.blur(von)
+    } else {
+      fireEvent.change(von, { target: { value: '20266-09-05T00:00' } })
+    }
+    await act(async () => {})
+    expect(screen.getByText('Der Zeitraum ist nicht lesbar')).toBeDefined()
+    expect(ladeAuswertungArtikel).not.toHaveBeenCalled()
+
+    // Der Browser verwirft die halbe Eingabe, sobald ein Wert gesetzt wird.
+    if (halb) Object.defineProperty(von, 'validity', { value: { badInput: false }, configurable: true })
+    fireEvent.click(knopf('Bis heute'))
+    await act(async () => {})
+    expect(ladeAuswertungArtikel).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Der Zeitraum ist nicht lesbar')).toBeNull()
+    expect(screen.queryByText('Die Umsätze werden geladen …')).toBeNull()
+    expect(screen.getByRole('table')).toBeDefined()
+  })
+
+  describe('„Zeitraum“ am Telefon', () => {
+    it('klappt die Felder auf und zu, ohne sie auszuhängen', async () => {
+      zeigeSeite()
+      await nachDemOeffnen()
+      const zeitraum = knopf('Zeitraum')
+      expect(zeitraum.getAttribute('aria-expanded')).toBe('false')
+      expect(zeitraum.getAttribute('aria-controls')).toBe(felderHuelle().id)
+      expect(zeitraum.className).toContain('md:hidden')
+      expect(felderAmTelefonOffen()).toBe(false)
+      expect(screen.getByLabelText('Von')).toBeDefined()
+
+      fireEvent.click(zeitraum)
+      expect(zeitraum.getAttribute('aria-expanded')).toBe('true')
+      expect(felderAmTelefonOffen()).toBe(true)
+      fireEvent.click(zeitraum)
+      expect(felderAmTelefonOffen()).toBe(false)
+    })
+
+    it('lässt die Felder bei eigenem Zeitraum offen; „Bis heute“ schließt sie', async () => {
+      zeigeSeite()
+      await nachDemOeffnen()
+      await setzeGueltigenZeitraum()
+      expect(gedrueckt('Bis heute') || gedrueckt('November')).toBe(false)
+      expect(felderAmTelefonOffen()).toBe(true)
+      fireEvent.click(knopf('Zeitraum'))
+      expect(felderAmTelefonOffen()).toBe(true)
+      // Die Felder mit der Uhrzeit stehen da, ein Datum allein waere falsch.
+      expect(summenblock().textContent).not.toContain('vom')
+
+      fireEvent.click(knopf('Bis heute'))
+      expect(felderAmTelefonOffen()).toBe(false)
+    })
+
+    it('blendet die Felder nicht aus, wenn beim Tippen zufällig „Bis heute“ entsteht', async () => {
+      zeigeSeite()
+      await nachDemOeffnen()
+      fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-12-17T23:59' } })
+      fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2026-12-18T23:59' } })
+      expect(gedrueckt('Bis heute')).toBe(true)
+      expect(felderAmTelefonOffen()).toBe(true)
+    })
+  })
+})
+
+describe('Umsätze: Summe, Teilbeträge und Balken (Spez 3.96)', () => {
+  const zeileVon = (name: string) =>
+    screen.getByText(getraenkename(name)).closest('tr') as HTMLTableRowElement
+  const anteil = (name: string) => zeileVon(name).style.getPropertyValue('--anteil')
+
+  function mitArtikeln(jeArtikel: Awaited<ReturnType<typeof ladeAuswertungArtikel>>['jeArtikel']) {
+    vi.mocked(ladeAuswertungArtikel).mockResolvedValue({ jePreisliste: [], jeArtikel })
+  }
+
+  it('zeigt oben dieselben Zahlen wie die Zeile „Gesamt“', async () => {
+    mitArtikeln([PILS_GESAMT, APEROL_GESAMT])
+    zeigeSeite()
+    await screen.findByText('Aperol')
+    const oben = summenblock().textContent
+    expect(oben).toMatch(/22,50\s€/)
+    expect(oben).toMatch(/Verdienst \(Verkauf minus Einkauf\)\s*33,50\s€/)
+    expect(oben).toMatch(/Verkauft\s*6 Stück/)
+    const gesamt = screen.getByText('Gesamt').closest('tr')?.textContent
+    expect(gesamt).toMatch(/6 Stück.*22,50\s€.*33,50\s€/)
+    expect(oben).not.toContain('unvollständig')
+  })
+
+  it('nennt den Verdienst unvollständig, wenn ein Einkaufspreis fehlt, und keinen Betrag', async () => {
+    zeigeSeite()
+    await screen.findByText('Aperol')
+    const oben = summenblock().textContent
+    expect(oben).toMatch(/Verkauf minus Einkauf\)\s*unvollständig/)
+    expect(oben).not.toMatch(/33,50\s€/)
+  })
+
+  it('kennzeichnet einen Teilbetrag in beiden Ansichten', async () => {
+    vi.mocked(ladeAuswertungArtikel).mockResolvedValue({
+      jePreisliste: [{ ...PILS_STANDARD, rohertragUnvollstaendig: true }],
+      jeArtikel: [{ ...PILS_GESAMT, rohertragUnvollstaendig: true }],
+    })
+    zeigeSeite()
+    await screen.findByText(getraenkename('Pils 0,5 l'))
+    expect(zeileVon('Pils 0,5 l').textContent).toMatch(/13,50\s€ unvollständig/)
+    fireEvent.click(knopf('Je Preisliste'))
+    expect(zeileVon('Pils 0,5 l').textContent).toMatch(/8,10\s€ unvollständig/)
+  })
+
+  it('misst die Balken am höchsten Wert der gewählten Spalte', async () => {
+    zeigeSeite()
+    await screen.findByText('Aperol')
+    expect(anteil('Pils 0,5 l')).toBe('100%')
+    expect(parseFloat(anteil('Aperol'))).toBeCloseTo((500 / 1750) * 100, 3)
+    fireEvent.click(knopf('Menge'))
+    expect(anteil('Cola 0,33 l')).toBe('80%')
+    // Unter „Verdienst“: unbekannt ohne Balken, der hoechste bekannte ist voll.
+    fireEvent.click(knopf('Verdienst'))
+    expect(anteil('Aperol')).toBe('100%')
+    expect(anteil('Cola 0,33 l')).toBe('0%')
+  })
+
+  it('zeichnet bei 0, unter null und bei einem Teilbetrag keinen Balken', async () => {
+    mitArtikeln([
+      { ...PILS_GESAMT, menge: 0, umsatzCent: 0 },
+      { ...COLA_GESAMT, menge: -1, umsatzCent: -330 },
+      // Der hoechste Verdienst, aber nur ein Teilbetrag: Er bestimmt auch den Massstab nicht.
+      { ...APEROL_GESAMT, rohertragCent: 9000, rohertragUnvollstaendig: true },
+    ])
+    zeigeSeite()
+    await screen.findByText('Aperol')
+    expect(anteil('Pils 0,5 l')).toBe('0%')
+    expect(anteil('Cola 0,33 l')).toBe('0%')
+    expect(anteil('Aperol')).toBe('100%')
+    fireEvent.click(knopf('Verdienst'))
+    expect(anteil('Aperol')).toBe('0%')
+    expect(anteil('Pils 0,5 l')).toBe('100%')
+  })
+
+  it('misst unter „Je Preisliste“ alle Listen am selben Maßstab, Summenzeilen ohne Balken', async () => {
+    zeigeSeite()
+    await screen.findByText('Aperol')
+    fireEvent.click(knopf('Je Preisliste'))
+    const [standard, sommerfest] = screen
+      .getAllByText(getraenkename('Pils 0,5 l'))
+      .map((e) => parseFloat((e.closest('tr') as HTMLElement).style.getPropertyValue('--anteil')))
+    expect(standard).toBeCloseTo((1050 / 1650) * 100, 3)
+    expect(sommerfest).toBeCloseTo((700 / 1650) * 100, 3)
+    for (const name of ['Summe Normale Preise', 'Gesamt']) {
+      const zeile = screen.getByText(name).closest('tr') as HTMLElement
+      expect(zeile.style.getPropertyValue('--anteil')).toBe('')
+      expect(zeile.className).toContain('summe')
+    }
+  })
+
+  it('zeichnet genau die gewählte Spalte als großen Wert aus', async () => {
+    zeigeSeite()
+    await screen.findByText('Aperol')
+    const gewaehlt = () =>
+      [...screen.getByRole('table').querySelectorAll('td.gewaehlt')].map((z) => z.getAttribute('data-label'))
+    expect(new Set(gewaehlt())).toEqual(new Set(['Umsatz']))
+    expect(gewaehlt()).toHaveLength(4) // drei Getraenke und „Gesamt“
+    fireEvent.click(knopf('Verdienst'))
+    expect(new Set(gewaehlt())).toEqual(new Set(['Verdienst']))
+  })
+
+  it('zeigt den Fehler beim Speichern unter dem Knopf „Umsatz als CSV“', async () => {
+    vi.mocked(dateiHerunterladen).mockImplementation(() => {
+      throw new Error('Kein Platz.')
+    })
+    zeigeSeite()
+    await screen.findByText('Aperol')
+    const csv = knopf('Umsatz als CSV')
+    fireEvent.click(csv)
+    const satz = await screen.findByText('Kein Platz.')
+    expect(csv.compareDocumentPosition(satz) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByRole('table').compareDocumentPosition(csv) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
