@@ -547,6 +547,16 @@ describe('Als App installieren (3.61)', () => {
   })
 })
 
+describe('Karte „Begriffe“ bei großer Schrift (Spezifikation 3.110)', () => {
+  it('laesst lange Woerter umbrechen und trennt sie nur bei wenig Platz', () => {
+    baue('benutzer')
+    const liste = karte('begriffe').querySelector('dl')!
+    expect([...liste.classList]).toEqual(expect.arrayContaining(['wrap-break-word', '[hyphenate-limit-chars:10]', '@max-[14rem]:hyphens-auto']))
+    // Ohne den Behaelter griffe die Abfrage nie.
+    expect(liste.parentElement!.classList.contains('@container')).toBe(true)
+  })
+})
+
 describe('Rückweg zur Seite, von der der Sprung kam (Spezifikation 3.43)', () => {
   const NAME = 'Zurück zur Seite „Inventur“'
 

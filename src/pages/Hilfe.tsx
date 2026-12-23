@@ -252,14 +252,19 @@ export function Hilfe() {
         {/* Rollenneutral: Die Begriffe erklaeren, was die Spezifikation in
             Abschnitt 2 nicht definiert, und gelten fuer jede Rolle. */}
         <Hilfekarte kennung="begriffe" titel="Begriffe" {...karte('begriffe')}>
-          <dl className="flex flex-col gap-2">
-            {GLOSSAR.map((eintrag) => (
-              <div key={eintrag.begriff}>
-                <dt className="font-medium">{eintrag.begriff}</dt>
-                <dd>{eintrag.erklaerung}</dd>
-              </div>
-            ))}
-          </dl>
+          {/* Bei 200 % Schrift ragten lange Woerter aus der Karte. Getrennt
+              wird nur dann, wie in Rueckweg.tsx (Spez 3.110), und erst ab
+              10 Zeichen; Safari kennt die Grenze nicht und trennt oefter. */}
+          <div className="@container">
+            <dl className="flex flex-col gap-2 wrap-break-word [hyphenate-limit-chars:10] @max-[14rem]:hyphens-auto">
+              {GLOSSAR.map((eintrag) => (
+                <div key={eintrag.begriff}>
+                  <dt className="font-medium">{eintrag.begriff}</dt>
+                  <dd>{eintrag.erklaerung}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </Hilfekarte>
 
         {/* Spezifikation 3.64: rollenneutral wie die Begriffe, und wie sie eine

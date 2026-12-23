@@ -93,6 +93,15 @@ describe('InventurDetail', () => {
     expect(vi.mocked(dateiHerunterladen).mock.calls[0]?.[1]).toContain('Pils;0,5 l;Bier;ja;48;48;0;0,80;0,00')
   })
 
+  // jsdom rechnet kein Layout; gemessen ist es im Browser (Spez 3.110).
+  it('laesst Ueberschrift, Name und Bemerkung bei grosser Schrift umbrechen', async () => {
+    vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT)
+    baue('i1')
+    const kopf = (await screen.findByRole('heading', { name: 'Inventur vom 15.09.2026, 18:00' })).parentElement!
+    expect(kopf.classList.contains('min-w-0')).toBe(true)
+    expect(kopf.contains(screen.getByText('Bemerkung: Sommer'))).toBe(true)
+  })
+
   it('fuehrt zum Vergleich mit der Inventur eine Woche vorher', async () => {
     vi.mocked(ladeInventurBericht).mockResolvedValue(BERICHT)
     baue('i1')

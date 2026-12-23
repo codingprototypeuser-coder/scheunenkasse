@@ -35,7 +35,9 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [],
+  "unveroeffentlicht": [
+    "Bei sehr großer Schrift bleiben auch die Begriffe in der Hilfe und der Kopf einer Inventur ganz im Bild."
+  ],
   "versionen": [
     {
       "version": "1.16.8",
