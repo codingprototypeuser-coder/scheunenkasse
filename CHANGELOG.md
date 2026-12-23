@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.16.9](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.8...v1.16.9) (2026-12-23)
+
+### Behoben
+
+* **ui:** keep glossary terms and the inventory heading on screen at 200 % text size ([6effce6](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/6effce6b7f52cc85a36c43cb804d2d99a2df2b76))
+
 ## [1.16.8](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.7...v1.16.8) (2026-12-23)
 
 ### Behoben

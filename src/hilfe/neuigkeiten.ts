@@ -35,10 +35,15 @@ export interface Neuigkeiten {
 }
 
 export const NEUIGKEITEN: Neuigkeiten = {
-  "unveroeffentlicht": [
-    "Bei sehr großer Schrift bleiben auch die Begriffe in der Hilfe und der Kopf einer Inventur ganz im Bild."
-  ],
+  "unveroeffentlicht": [],
   "versionen": [
+    {
+      "version": "1.16.9",
+      "datum": "2026-12-23",
+      "punkte": [
+        "Bei sehr großer Schrift bleiben auch die Begriffe in der Hilfe und der Kopf einer Inventur ganz im Bild."
+      ]
+    },
     {
       "version": "1.16.8",
       "datum": "2026-12-23",
