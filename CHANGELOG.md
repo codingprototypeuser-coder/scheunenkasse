@@ -2,6 +2,12 @@
 
 Diese Datei schreibt `.github/workflows/release.yml` bei jeder neuen Version selbst. Bitte nicht von Hand ändern; die Regeln stehen in der Spezifikation, Abschnitt 6.
 
+## [1.16.8](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.7...v1.16.8) (2026-12-23)
+
+### Behoben
+
+* **ui:** keep back links and purchase amounts on screen at 200 % text size ([517e809](https://github.com/codingprototypeuser-coder/scheunenkasse/commit/517e809266bd872f18a47f8ffb07cfc9bc059685))
+
 ## [1.16.7](https://github.com/codingprototypeuser-coder/scheunenkasse/compare/v1.16.6...v1.16.7) (2026-12-22)
 
 ### Behoben
